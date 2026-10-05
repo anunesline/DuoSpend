@@ -262,6 +262,7 @@ class ProductRepository {
         purchasedAt: purchase.purchaseDate,
         unitPrice: totalPrice / quantity,
         quantity: quantity,
+        scopeId: _nullableText(purchase.scopeId),
         merchantId: _singleNonEmptyValue(
           items.map((item) => item.merchantId),
           fallback: purchase.merchantId,
@@ -325,6 +326,7 @@ class ProductRepository {
   Future<List<ProductPriceObservation>> getPriceHistory({
     required String userId,
     required String productId,
+    String? scopeId,
   }) async {
     final historyRepository = _priceHistoryRepository;
     if (historyRepository == null) {
@@ -337,13 +339,17 @@ class ProductRepository {
     );
 
     return const ProductPurchaseMetricsCalculator()
-        .calculate(productId: productId, observations: observations)
+        .calculate(
+          productId: productId,
+          observations: _observationsInScope(observations, scopeId),
+        )
         .history;
   }
 
   Future<ProductPurchaseMetrics> getPurchaseMetrics({
     required String userId,
     required String productId,
+    String? scopeId,
   }) async {
     final historyRepository = _priceHistoryRepository;
     final observations = historyRepository == null
@@ -355,7 +361,26 @@ class ProductRepository {
 
     return const ProductPurchaseMetricsCalculator().calculate(
       productId: productId,
-      observations: observations,
+      observations: _observationsInScope(observations, scopeId),
+    );
+  }
+
+  /// Sem filtro, preserva o histórico cadastral existente. Consultas de consumo
+  /// usam escopo explícito e excluem observações legadas de origem desconhecida,
+  /// sem atribuí-las silenciosamente a Solo ou a qualquer household.
+  Iterable<ProductPriceObservation> _observationsInScope(
+    Iterable<ProductPriceObservation> observations,
+    String? scopeId,
+  ) {
+    if (scopeId == null) {
+      return observations;
+    }
+    final normalizedScopeId = scopeId.trim();
+    if (normalizedScopeId.isEmpty) {
+      return const <ProductPriceObservation>[];
+    }
+    return observations.where(
+      (observation) => observation.scopeId == normalizedScopeId,
     );
   }
 

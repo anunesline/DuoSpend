@@ -12,6 +12,9 @@ class PurchaseItemModel {
   final String unit;
   final double unitPrice;
   final double totalPrice;
+  final String? barcode;
+  final String? printedCode;
+  final double? discount;
 
   final String taxonomyId;
 
@@ -36,6 +39,9 @@ class PurchaseItemModel {
     required this.unit,
     required this.unitPrice,
     required this.totalPrice,
+    this.barcode,
+    this.printedCode,
+    this.discount,
     required this.taxonomyId,
     required this.financialCategory,
     required this.financialSubcategory,
@@ -66,6 +72,9 @@ class PurchaseItemModel {
     String? unit,
     double? unitPrice,
     double? totalPrice,
+    String? barcode,
+    String? printedCode,
+    double? discount,
     String? taxonomyId,
     String? financialCategory,
     String? financialSubcategory,
@@ -85,13 +94,14 @@ class PurchaseItemModel {
       unit: unit ?? this.unit,
       unitPrice: unitPrice ?? this.unitPrice,
       totalPrice: totalPrice ?? this.totalPrice,
+      barcode: barcode ?? this.barcode,
+      printedCode: printedCode ?? this.printedCode,
+      discount: discount ?? this.discount,
       taxonomyId: taxonomyId ?? this.taxonomyId,
       financialCategory: financialCategory ?? this.financialCategory,
-      financialSubcategory:
-          financialSubcategory ?? this.financialSubcategory,
+      financialSubcategory: financialSubcategory ?? this.financialSubcategory,
       productCategoryId: productCategoryId ?? this.productCategoryId,
-      productCategoryName:
-          productCategoryName ?? this.productCategoryName,
+      productCategoryName: productCategoryName ?? this.productCategoryName,
       consumptions: consumptions ?? this.consumptions,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -109,6 +119,9 @@ class PurchaseItemModel {
       'unit': unit,
       'unitPrice': unitPrice,
       'totalPrice': totalPrice,
+      'barcode': barcode,
+      'printedCode': printedCode,
+      'discount': discount,
       'taxonomyId': taxonomyId,
       'financialCategory': financialCategory,
       'financialSubcategory': financialSubcategory,
@@ -133,14 +146,16 @@ class PurchaseItemModel {
       unit: map['unit'] ?? 'un',
       unitPrice: (map['unitPrice'] ?? 0).toDouble(),
       totalPrice: (map['totalPrice'] ?? 0).toDouble(),
+      barcode: map['barcode']?.toString(),
+      printedCode: map['printedCode']?.toString(),
+      discount: (map['discount'] as num?)?.toDouble(),
       taxonomyId: map['taxonomyId'] ?? '',
-      financialCategory:
-          map['financialCategory'] ?? 'Sem categoria',
-      financialSubcategory:
-          map['financialSubcategory'] ?? 'Sem subcategoria',
+      financialCategory: map['financialCategory'] ?? 'Sem categoria',
+      financialSubcategory: map['financialSubcategory'] ?? 'Sem subcategoria',
       productCategoryId: map['productCategoryId'] ?? '',
       productCategoryName: map['productCategoryName'] ?? '',
-      consumptions: (map['consumptions'] as List<dynamic>?)
+      consumptions:
+          (map['consumptions'] as List<dynamic>?)
               ?.whereType<Map>()
               .map(
                 (consumption) => ItemConsumption.fromMap(
@@ -149,10 +164,9 @@ class PurchaseItemModel {
               )
               .toList() ??
           const [],
-      createdAt: DateTime.tryParse(
-            map['createdAt']?.toString() ?? '',
-          ) ??
-          DateTime.now(),
+      createdAt:
+          DateTime.tryParse(map['createdAt']?.toString() ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0),
     );
   }
 }

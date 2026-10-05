@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/design_system/duo_colors.dart';
+import '../widgets/routines_context_menu.dart';
 import '../../domain/models/household_routine.dart';
 import '../../domain/models/household_task.dart';
 import '../../domain/services/household_scope_id.dart';
@@ -18,6 +19,8 @@ class HouseholdRoutinesPage extends StatefulWidget {
   final String currentUserId;
   final List<String>? loadScopeIds;
   final String? sharedScopeId;
+  final String? visibleScopeId;
+  final bool sharedUnavailable;
 
   const HouseholdRoutinesPage({
     super.key,
@@ -28,6 +31,8 @@ class HouseholdRoutinesPage extends StatefulWidget {
     required this.currentUserId,
     this.loadScopeIds,
     this.sharedScopeId,
+    this.visibleScopeId,
+    this.sharedUnavailable = false,
   });
 
   @override
@@ -70,9 +75,13 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
   @override
   void didUpdateWidget(covariant HouseholdRoutinesPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.scopeId != widget.scopeId ||
-        !_sameScopes(oldWidget.loadScopeIds, widget.loadScopeIds)) {
-      _loadContent();
+    if (!_sameScopes(
+      oldWidget.loadScopeIds ?? [oldWidget.scopeId],
+      widget.loadScopeIds ?? [widget.scopeId],
+    )) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadContent();
+      });
     }
   }
 
@@ -119,7 +128,6 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
     }
   }
 
-  Future<void> _createTask() => createTask();
   Future<void> _editTask(HouseholdTask task) => _openTaskEditor(task: task);
 
   Future<void> _openTaskEditor({HouseholdTask? task}) async {
@@ -136,7 +144,11 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
     );
     var selectedScope = task?.scope ?? widget.scope;
     var selectedScopeId = task?.scopeId ?? widget.scopeId;
-    String? assigneeId = task?.assigneeId ?? widget.currentUserId;
+    String? assigneeId = task == null
+        ? (selectedScope == HouseholdTaskScope.shared
+              ? null
+              : widget.currentUserId)
+        : task.assigneeId;
     DateTime? dueAt = task?.dueAt;
     var recurrence = _recurrenceFromRepeatEveryDays(task?.repeatEveryDays);
     var selectedWeekday = dueAt?.weekday ?? DateTime.now().weekday;
@@ -316,9 +328,15 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
                                                         HouseholdTaskScope
                                                             .shared
                                                     ? widget.sharedScopeId!
-                                                    : widget.scopeId;
+                                                    : HouseholdScopeId.personal(
+                                                        widget.currentUserId,
+                                                      );
                                                 assigneeId =
                                                     widget.currentUserId;
+                                                if (scope ==
+                                                    HouseholdTaskScope.shared) {
+                                                  assigneeId = null;
+                                                }
                                               });
                                             },
                                           ),
@@ -530,30 +548,35 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
                                       icon: Icons.person_outline_rounded,
                                       label: 'Responsável',
                                       child: DropdownButtonHideUnderline(
-                                        child: DropdownButton<String>(
+                                        child: DropdownButton<String?>(
                                           value: memberIds.contains(assigneeId)
                                               ? assigneeId
                                               : null,
                                           isDense: true,
                                           isExpanded: true,
                                           dropdownColor: DuoColors.orbitSurface,
-                                          items: memberIds
-                                              .map(
-                                                (
-                                                  memberId,
-                                                ) => DropdownMenuItem<String>(
-                                                  value: memberId,
-                                                  child: Text(
-                                                    widget.controller
-                                                        .memberName(
-                                                          memberId,
-                                                          currentUserId: widget
-                                                              .currentUserId,
-                                                        ),
+                                          items: [
+                                            if (selectedScope ==
+                                                HouseholdTaskScope.shared)
+                                              const DropdownMenuItem<String?>(
+                                                value: null,
+                                                child: Text('Nós'),
+                                              ),
+                                            ...memberIds.map(
+                                              (
+                                                memberId,
+                                              ) => DropdownMenuItem<String?>(
+                                                value: memberId,
+                                                child: Text(
+                                                  widget.controller.memberName(
+                                                    memberId,
+                                                    currentUserId:
+                                                        widget.currentUserId,
                                                   ),
                                                 ),
-                                              )
-                                              .toList(growable: false),
+                                              ),
+                                            ),
+                                          ],
                                           onChanged: (value) => setDialogState(
                                             () => assigneeId = value,
                                           ),
@@ -568,14 +591,16 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
                       ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-                        child: Row(
+                        child: OverflowBar(
+                          alignment: MainAxisAlignment.end,
+                          spacing: 12,
+                          overflowSpacing: 8,
                           children: [
                             TextButton(
                               onPressed: () =>
                                   Navigator.pop(dialogContext, false),
                               child: const Text('Cancelar'),
                             ),
-                            const Spacer(),
                             FilledButton.icon(
                               onPressed: () {
                                 if (recurrence == _TaskRecurrence.custom) {
@@ -683,22 +708,22 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
   }
 
   Future<void> createRoutine() => _openRoutineEditor();
-  Future<void> _createRoutine() => createRoutine();
   Future<void> _editRoutine(HouseholdRoutine routine) =>
       _openRoutineEditor(routine: routine);
 
   Future<void> _openRoutineEditor({HouseholdRoutine? routine}) async {
+    final scopeId = routine?.scopeId ?? widget.scopeId;
+    final scope = scopeId == HouseholdScopeId.personal(widget.currentUserId)
+        ? HouseholdTaskScope.personal
+        : HouseholdTaskScope.shared;
     final saved = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (_) => CreateHouseholdRoutinePage(
           controller: widget.controller,
-          scopeId: widget.scopeId,
-          scope: widget.scope,
-          memberIds: _memberIdsForScope(
-            scope: widget.scope,
-            scopeId: widget.scopeId,
-          ),
+          scopeId: scopeId,
+          scope: scope,
+          memberIds: _memberIdsForScope(scope: scope, scopeId: scopeId),
           currentUserId: widget.currentUserId,
           routine: routine,
         ),
@@ -712,6 +737,62 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
   @override
   Widget build(BuildContext context) => _buildContent();
 
+  Future<void> _deleteTask(HouseholdTask task) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Excluir tarefa?'),
+        content: Text('“${task.title}” será removida definitivamente.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: DuoColors.error),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await widget.controller.deleteTask(
+        task: task,
+        currentUserId: widget.currentUserId,
+      );
+    }
+  }
+
+  Future<void> _deleteRoutine(HouseholdRoutine routine) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Excluir rotina?'),
+        content: Text(
+          '“${routine.name}” será excluída. As etapas pendentes e seus lembretes neste aparelho serão cancelados. O histórico de etapas concluídas será preservado.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: DuoColors.error),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await widget.controller.deleteRoutine(
+        routine: routine,
+        currentUserId: widget.currentUserId,
+      );
+    }
+  }
+
   Widget _buildContent() {
     return ListenableBuilder(
       listenable: widget.controller,
@@ -721,7 +802,30 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
             child: CircularProgressIndicator(color: DuoColors.orbitAccent),
           );
         }
-
+        if (widget.sharedUnavailable) {
+          return const Padding(
+            padding: EdgeInsets.all(16),
+            child: _CompactEmptyState(
+              icon: Icons.people_outline_rounded,
+              message:
+                  'Conecte seu parceiro para organizar tarefas e rotinas compartilhadas.',
+            ),
+          );
+        }
+        bool inScope(String scopeId) =>
+            widget.visibleScopeId == null || scopeId == widget.visibleScopeId;
+        final tasks = widget.controller.tasks
+            .where((task) => inScope(task.scopeId))
+            .toList();
+        final pending = widget.controller.pendingTasks
+            .where((task) => inScope(task.scopeId))
+            .toList();
+        final completed = widget.controller.completedTasks
+            .where((task) => inScope(task.scopeId))
+            .toList();
+        final routines = widget.controller.routines
+            .where((routine) => inScope(routine.scopeId))
+            .toList();
         final now = DateTime.now();
         final todayStart = DateTime(now.year, now.month, now.day);
         final tomorrowStart = todayStart.add(const Duration(days: 1));
@@ -734,10 +838,7 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
         final weekStart = todayStart.subtract(
           Duration(days: todayStart.weekday - DateTime.monday),
         );
-        final pending = widget.controller.pendingTasks;
-        final completed = widget.controller.completedTasks;
-        final routines = widget.controller.routines;
-        final todayTasks = widget.controller.tasks
+        final todayTasks = tasks
             .where(
               (task) =>
                   task.dueAt != null &&
@@ -745,7 +846,7 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
                   task.dueAt!.isBefore(tomorrowStart),
             )
             .toList();
-        final selectedDayTasks = widget.controller.tasks
+        final selectedDayTasks = tasks
             .where(
               (task) =>
                   task.dueAt != null &&
@@ -769,12 +870,15 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
             .where((task) => !todayTasks.contains(task))
             .take(5)
             .toList();
-        final completedThisWeek = completed.where((task) {
-          final completedAt = task.completedAt;
-          return completedAt != null && !completedAt.isBefore(weekStart);
-        }).length;
+        final completedThisWeek = completed
+            .where(
+              (task) =>
+                  task.completedAt != null &&
+                  !task.completedAt!.isBefore(weekStart),
+            )
+            .length;
 
-        _TaskTile taskTile(HouseholdTask task) {
+        Widget taskTile(HouseholdTask task) {
           final isPartnerTask =
               task.scope == HouseholdTaskScope.shared &&
               task.assigneeId != null &&
@@ -783,63 +887,21 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
             task: task,
             controller: widget.controller,
             currentUserId: widget.currentUserId,
-            onOpen: () async {
-              await Navigator.push<void>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => HouseholdTaskDetailPage(
-                    task: task,
-                    controller: widget.controller,
-                    currentUserId: widget.currentUserId,
-                    onEdit: task.isPending
-                        ? () async {
-                            await _editTask(task);
-                          }
-                        : null,
-                    onCancel: task.isPending
-                        ? () async {
-                            await widget.controller.cancelTask(task.id);
-                          }
-                        : null,
-                    onDelete: () async {
-                      final confirmed = await showDialog<bool>(
-                        context: context,
-                        builder: (dialogContext) => AlertDialog(
-                          title: const Text('Excluir tarefa?'),
-                          content: const Text(
-                            'Esta tarefa será removida definitivamente.',
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () =>
-                                  Navigator.pop(dialogContext, false),
-                              child: const Text('Cancelar'),
-                            ),
-                            FilledButton(
-                              onPressed: () =>
-                                  Navigator.pop(dialogContext, true),
-                              child: const Text('Excluir'),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (confirmed == true) {
-                        final deleted = await widget.controller.deleteTask(
-                          task: task,
-                          currentUserId: widget.currentUserId,
-                        );
-                        if (deleted && context.mounted) Navigator.pop(context);
-                      }
-                    },
-                    onRemind: isPartnerTask
-                        ? () async {
-                            await _remindTask(task);
-                          }
-                        : null,
-                  ),
+            onOpen: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => HouseholdTaskDetailPage(
+                  task: task,
+                  controller: widget.controller,
+                  currentUserId: widget.currentUserId,
+                  onEdit: task.isPending ? () => _editTask(task) : null,
+                  onCancel: task.isPending
+                      ? () => widget.controller.cancelTask(task.id)
+                      : null,
+                  onRemind: isPartnerTask ? () => _remindTask(task) : null,
                 ),
-              );
-            },
+              ),
+            ),
             onComplete: task.isPending
                 ? () => widget.controller.completeTask(
                     task.id,
@@ -850,6 +912,13 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
             onCancel: task.isPending
                 ? () => widget.controller.cancelTask(task.id)
                 : null,
+            onDelete:
+                widget.controller.canDeleteTask(
+                  task: task,
+                  currentUserId: widget.currentUserId,
+                )
+                ? () => _deleteTask(task)
+                : null,
             reminderLabel: isPartnerTask
                 ? 'Lembrar responsável'
                 : 'Agendar lembrete',
@@ -857,89 +926,19 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
           );
         }
 
-        Future<void> openSecondaryContent() => showModalBottomSheet<void>(
-          context: context,
-          backgroundColor: DuoColors.orbitSurface,
-          showDragHandle: true,
-          isScrollControlled: true,
-          builder: (sheetContext) => SafeArea(
-            top: false,
-            child: FractionallySizedBox(
-              heightFactor: .72,
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                children: [
-                  const Text(
-                    'Organizar tarefas',
-                    style: TextStyle(
-                      color: DuoColors.orbitTextPrimary,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  if (upcoming.isNotEmpty) ...[
-                    const SizedBox(height: 18),
-                    const _SectionTitle('Próximas'),
-                    const SizedBox(height: 8),
-                    _OrbitListCard(
-                      children: [for (final task in upcoming) taskTile(task)],
-                    ),
-                  ],
-                  if (recentCompleted.isNotEmpty) ...[
-                    const SizedBox(height: 18),
-                    const _SectionTitle('Concluídas recentemente'),
-                    const SizedBox(height: 8),
-                    _OrbitListCard(
-                      children: [
-                        for (final task in recentCompleted) taskTile(task),
-                      ],
-                    ),
-                  ],
-                  if (routines.isNotEmpty) ...[
-                    const SizedBox(height: 18),
-                    const _SectionTitle('Sequências'),
-                    const SizedBox(height: 8),
-                    _OrbitListCard(
-                      children: [
-                        for (final routine in routines)
-                          _RoutineTile(
-                            routine: routine,
-                            onEdit: () => _editRoutine(routine),
-                            onStart: () => widget.controller.startRoutine(
-                              routine: routine,
-                              scope: widget.scope,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                  if (upcoming.isEmpty &&
-                      recentCompleted.isEmpty &&
-                      routines.isEmpty) ...[
-                    const SizedBox(height: 18),
-                    const _CompactEmptyState(
-                      icon: Icons.inbox_outlined,
-                      message: 'Não há outras tarefas para organizar.',
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        );
-
         return RefreshIndicator(
           color: DuoColors.orbitAccent,
           onRefresh: _loadContent,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 120),
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
             children: [
               _RoutineSummary(
                 today: todayTasks.where((task) => task.isPending).length,
                 overdue: overdue.length,
                 completed: completedThisWeek,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               if (widget.controller.errorMessage != null)
                 _MessageBanner(
                   message: widget.controller.errorMessage!,
@@ -954,37 +953,85 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
                 day: selectedDayStart,
                 onPrevious: () => _changeSelectedDay(-1),
                 onNext: () => _changeSelectedDay(1),
-                trailing: 'Ordenar',
-                onTrailing: openSecondaryContent,
               ),
               const SizedBox(height: 8),
-              if (selectedDayTasks.isNotEmpty) ...[
+              if (tasks.isEmpty && routines.isEmpty)
+                _EmptyRoutines(
+                  onCreateTask: createTask,
+                  onCreateRoutine: createRoutine,
+                )
+              else if (selectedDayTasks.isNotEmpty)
                 _OrbitListCard(
-                  children: [
-                    for (final task in selectedDayTasks) taskTile(task),
-                  ],
-                ),
-              ] else ...[
+                  children: selectedDayTasks.map(taskTile).toList(),
+                )
+              else
                 const _CompactEmptyState(
                   icon: Icons.wb_sunny_outlined,
                   message: 'Nenhuma tarefa com horário neste dia.',
                 ),
-              ],
-              const SizedBox(height: 18),
-              _SectionTitle(
-                'Atrasadas (${overdue.length})',
-                color: DuoColors.error,
-              ),
-              const SizedBox(height: 8),
-              if (overdue.isNotEmpty)
-                _OrbitListCard(
-                  children: [for (final task in overdue) taskTile(task)],
-                )
-              else
-                const _CompactEmptyState(
-                  icon: Icons.schedule_rounded,
-                  message: 'Nenhuma tarefa atrasada.',
+              if (overdue.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                _SectionTitle(
+                  'Atrasadas (${overdue.length})',
+                  color: DuoColors.error,
                 ),
+                const SizedBox(height: 8),
+                _OrbitListCard(children: overdue.map(taskTile).toList()),
+              ],
+              if (upcoming.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                _SectionTitle('Próximas e sem horário (${upcoming.length})'),
+                const SizedBox(height: 8),
+                _OrbitListCard(children: upcoming.map(taskTile).toList()),
+              ],
+              if (routines.isNotEmpty) ...[
+                const SizedBox(height: 18),
+                const _SectionTitle('Sequências', color: DuoColors.orbitAccent),
+                const SizedBox(height: 8),
+                for (final routine in routines)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _OrbitListCard(
+                      children: [
+                        _RoutineTile(
+                          routine: routine,
+                          tasks: tasks
+                              .where((task) => task.routineId == routine.id)
+                              .toList(),
+                          onEdit: () => _editRoutine(routine),
+                          onStart: () => widget.controller.startRoutine(
+                            routine: routine,
+                            scope:
+                                routine.scopeId ==
+                                    HouseholdScopeId.personal(
+                                      widget.currentUserId,
+                                    )
+                                ? HouseholdTaskScope.personal
+                                : HouseholdTaskScope.shared,
+                          ),
+                          onDelete:
+                              widget.controller.canDeleteRoutine(
+                                routine: routine,
+                                currentUserId: widget.currentUserId,
+                              )
+                              ? () => _deleteRoutine(routine)
+                              : null,
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+              if (recentCompleted.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                _SectionTitle(
+                  'Concluídas recentemente',
+                  color: DuoColors.success,
+                ),
+                const SizedBox(height: 8),
+                _OrbitListCard(
+                  children: recentCompleted.map(taskTile).toList(),
+                ),
+              ],
             ],
           ),
         );
@@ -1201,7 +1248,9 @@ class _SummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 102,
+      constraints: BoxConstraints(
+        minHeight: 94 + (MediaQuery.textScalerOf(context).scale(12) - 12) * 3,
+      ),
       padding: const EdgeInsets.fromLTRB(12, 13, 10, 12),
       decoration: BoxDecoration(
         color: DuoColors.orbitCardSurface,
@@ -1221,7 +1270,7 @@ class _SummaryCard extends StatelessWidget {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const Spacer(),
+          const SizedBox(height: 8),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -1233,9 +1282,9 @@ class _SummaryCard extends StatelessWidget {
                       value,
                       style: const TextStyle(
                         color: DuoColors.orbitTextPrimary,
-                        fontSize: 27,
+                        fontSize: 26,
                         height: 1,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -1265,11 +1314,11 @@ class _OrbitListCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: DuoColors.orbitCardSurface,
+    return Material(
+      color: DuoColors.orbitCardSurface,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: DuoColors.orbitBorder.withValues(alpha: .42)),
+        side: BorderSide(color: DuoColors.orbitBorder.withValues(alpha: .42)),
       ),
       child: Column(
         children: [
@@ -1414,11 +1463,9 @@ class _EmptyRoutines extends StatelessWidget {
 
 class _SectionTitle extends StatelessWidget {
   final String title;
-  final String? trailing;
   final Color? color;
-  final VoidCallback? onTrailing;
 
-  const _SectionTitle(this.title, {this.trailing, this.color, this.onTrailing});
+  const _SectionTitle(this.title, {this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -1434,22 +1481,6 @@ class _SectionTitle extends StatelessWidget {
             ),
           ),
         ),
-        if (trailing != null)
-          InkWell(
-            onTap: onTrailing,
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-              child: Text(
-                trailing!,
-                style: const TextStyle(
-                  color: DuoColors.orbitAccent,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ),
       ],
     );
   }
@@ -1459,15 +1490,11 @@ class _DaySectionTitle extends StatelessWidget {
   final DateTime day;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
-  final String trailing;
-  final VoidCallback onTrailing;
 
   const _DaySectionTitle({
     required this.day,
     required this.onPrevious,
     required this.onNext,
-    required this.trailing,
-    required this.onTrailing,
   });
 
   @override
@@ -1500,7 +1527,7 @@ class _DaySectionTitle extends StatelessWidget {
             style: const TextStyle(
               color: DuoColors.orbitTextPrimary,
               fontSize: 14,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ),
@@ -1508,22 +1535,6 @@ class _DaySectionTitle extends StatelessWidget {
           icon: Icons.chevron_right_rounded,
           tooltip: 'Próximo dia',
           onTap: onNext,
-        ),
-        const SizedBox(width: 6),
-        InkWell(
-          onTap: onTrailing,
-          borderRadius: BorderRadius.circular(8),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-            child: Text(
-              trailing,
-              style: const TextStyle(
-                color: DuoColors.orbitAccent,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
         ),
       ],
     );
@@ -1547,77 +1558,143 @@ class _DayNavigationButton extends StatelessWidget {
     radius: 20,
     child: Tooltip(
       message: tooltip,
-      child: Icon(icon, color: DuoColors.orbitTextSecondary, size: 22),
+      child: SizedBox(
+        width: 44,
+        height: 44,
+        child: Icon(icon, color: DuoColors.orbitTextSecondary, size: 22),
+      ),
     ),
   );
 }
 
 class _RoutineTile extends StatelessWidget {
   final HouseholdRoutine routine;
+  final List<HouseholdTask> tasks;
   final VoidCallback onEdit;
   final VoidCallback onStart;
-
+  final VoidCallback? onDelete;
   const _RoutineTile({
     required this.routine,
+    required this.tasks,
     required this.onEdit,
     required this.onStart,
+    this.onDelete,
   });
 
   @override
   Widget build(BuildContext context) {
-    final repeatLabel = routine.repeatEveryDays == null
-        ? null
-        : routine.repeatEveryDays == 1
-        ? 'repete diariamente'
-        : 'repete a cada ${routine.repeatEveryDays} dias';
-    final subtitleParts = <String>[
-      routine.steps.length == 1 ? '1 etapa' : '${routine.steps.length} etapas',
-    ];
-    if (repeatLabel != null) subtitleParts.add(repeatLabel);
-    return ListTile(
-      dense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-      leading: Container(
-        width: 42,
-        height: 42,
-        decoration: BoxDecoration(
-          color: DuoColors.orbitAccent.withValues(alpha: .13),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: const Icon(
-          Icons.account_tree_rounded,
-          color: DuoColors.orbitAccent,
-          size: 22,
-        ),
-      ),
-      title: Text(routine.name),
-      titleTextStyle: const TextStyle(
-        color: DuoColors.orbitTextPrimary,
-        fontSize: 13,
-        fontWeight: FontWeight.w700,
-      ),
-      subtitle: Text(
-        subtitleParts.join(' • '),
-        style: const TextStyle(
-          color: DuoColors.orbitTextSecondary,
-          fontSize: 10.5,
-        ),
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            onPressed: onEdit,
-            tooltip: 'Editar rotina',
-            icon: const Icon(Icons.edit_outlined),
+    final pending = tasks.where((task) => task.isPending).firstOrNull;
+    final repeat = routine.repeatEveryDays;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(
+          onTap: onEdit,
+          contentPadding: const EdgeInsets.only(left: 12, top: 4, bottom: 4),
+          leading: const Icon(Icons.link_rounded, color: DuoColors.orbitAccent),
+          title: Text(
+            routine.name,
+            style: const TextStyle(
+              color: DuoColors.orbitTextPrimary,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-          IconButton(
-            onPressed: onStart,
-            tooltip: 'Iniciar rotina',
-            icon: const Icon(Icons.play_arrow_rounded),
+          subtitle: Text(
+            '${routine.steps.length} etapas${repeat == null
+                ? ''
+                : repeat == 1
+                ? ' · Diária'
+                : ' · A cada $repeat dias'}',
+            style: const TextStyle(
+              color: DuoColors.orbitTextSecondary,
+              fontSize: 12,
+            ),
           ),
-        ],
-      ),
+          trailing: RoutinesContextMenu(
+            tooltip: 'Opções da rotina ${routine.name}',
+            items: [
+              const PopupMenuItem(value: 'edit', child: Text('Editar rotina')),
+              const PopupMenuItem(
+                value: 'start',
+                child: Text('Iniciar rotina'),
+              ),
+              if (onDelete != null)
+                const PopupMenuItem(
+                  value: 'delete',
+                  child: Text(
+                    'Excluir rotina',
+                    style: TextStyle(color: DuoColors.error),
+                  ),
+                ),
+            ],
+            onSelected: (value) {
+              if (value == 'edit') onEdit();
+              if (value == 'start') onStart();
+              if (value == 'delete') onDelete?.call();
+            },
+          ),
+        ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: Row(
+            children: [
+              for (var i = 0; i < routine.steps.length; i++) ...[
+                if (i > 0)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 6),
+                    child: Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 16,
+                      color: DuoColors.orbitTextSecondary,
+                    ),
+                  ),
+                Container(
+                  constraints: const BoxConstraints(maxWidth: 160),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: pending?.routineStepIndex == i
+                        ? DuoColors.orbitAccent.withValues(alpha: .12)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: pending?.routineStepIndex == i
+                          ? DuoColors.orbitAccent.withValues(alpha: .4)
+                          : DuoColors.orbitBorder,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${i + 1}. ${routine.steps[i].title}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: DuoColors.orbitTextPrimary,
+                        ),
+                      ),
+                      if (pending?.routineStepIndex == i) ...[
+                        const SizedBox(height: 3),
+                        const Text(
+                          'Em andamento',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: DuoColors.orbitAccent,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1630,6 +1707,7 @@ class _TaskTile extends StatelessWidget {
   final VoidCallback? onComplete;
   final VoidCallback? onEdit;
   final VoidCallback? onCancel;
+  final VoidCallback? onDelete;
   final VoidCallback? onRemind;
   final String? reminderLabel;
 
@@ -1641,6 +1719,7 @@ class _TaskTile extends StatelessWidget {
     this.onComplete,
     this.onEdit,
     this.onCancel,
+    this.onDelete,
     this.onRemind,
     this.reminderLabel,
   });
@@ -1649,7 +1728,11 @@ class _TaskTile extends StatelessWidget {
     final items = <PopupMenuEntry<String>>[];
     if (onEdit != null) {
       items.add(
-        const PopupMenuItem(value: 'edit', child: Text('Editar tarefa')),
+        const PopupMenuItem(
+          value: 'edit',
+          height: 48,
+          child: Text('Editar tarefa', style: TextStyle(fontSize: 15)),
+        ),
       );
     }
     if (onRemind != null) {
@@ -1661,7 +1744,14 @@ class _TaskTile extends StatelessWidget {
       );
     }
     if (onCancel != null) {
-      items.add(const PopupMenuItem(value: 'cancel', child: Text('Cancelar')));
+      items.add(
+        const PopupMenuItem(value: 'cancel', child: Text('Cancelar tarefa')),
+      );
+    }
+    if (onDelete != null) {
+      items.add(
+        const PopupMenuItem(value: 'delete', child: Text('Excluir tarefa')),
+      );
     }
     return items;
   }
@@ -1675,7 +1765,10 @@ class _TaskTile extends StatelessWidget {
         controller.memberName(assigneeId, currentUserId: currentUserId),
       );
     }
+    final category = task.taskCategory?.trim();
+    if (category != null && category.isNotEmpty) subtitleParts.add(category);
     if (task.dueAt != null) subtitleParts.add(_taskTime(task.dueAt!));
+    if (subtitleParts.isEmpty) subtitleParts.add('Sem horário');
     if (task.isRecurring) {
       subtitleParts.add(
         task.repeatEveryDays == 1
@@ -1689,7 +1782,10 @@ class _TaskTile extends StatelessWidget {
 
     final accent = task.isCompleted
         ? DuoColors.success
-        : task.dueAt != null && task.dueAt!.isBefore(DateTime.now())
+        : task.isManuallyMarkedOverdue ||
+              (task.isPending &&
+                  task.dueAt != null &&
+                  task.dueAt!.isBefore(DateTime.now()))
         ? DuoColors.error
         : DuoColors.orbitAccent;
     return InkWell(
@@ -1709,7 +1805,11 @@ class _TaskTile extends StatelessWidget {
               child: Icon(
                 task.belongsToRoutine
                     ? Icons.account_tree_rounded
-                    : Icons.checklist_rounded,
+                    : task.isRecurring
+                    ? Icons.event_repeat_rounded
+                    : task.listId != null
+                    ? Icons.list_alt_rounded
+                    : Icons.check_circle_outline_rounded,
                 color: accent,
                 size: 22,
               ),
@@ -1722,14 +1822,14 @@ class _TaskTile extends StatelessWidget {
                 children: [
                   Text(
                     task.title,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: task.isCompleted
                           ? DuoColors.orbitTextSecondary
                           : DuoColors.orbitTextPrimary,
                       fontSize: 14,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w500,
                       decoration: task.isCompleted
                           ? TextDecoration.lineThrough
                           : null,
@@ -1739,7 +1839,7 @@ class _TaskTile extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       subtitleParts.join(' • '),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color:
@@ -1773,8 +1873,8 @@ class _TaskTile extends StatelessWidget {
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints.tightFor(
-                  width: 30,
-                  height: 40,
+                  width: 44,
+                  height: 48,
                 ),
                 tooltip: 'Concluir',
                 icon: Icon(
@@ -1783,31 +1883,29 @@ class _TaskTile extends StatelessWidget {
                   size: 22,
                 ),
               ),
-            if (task.isPending)
-              PopupMenuButton<String>(
-                color: DuoColors.orbitSurface,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(
-                  width: 27,
-                  height: 40,
+            if (!task.isPending)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Icon(
+                  task.isCompleted
+                      ? Icons.check_circle_rounded
+                      : Icons.cancel_outlined,
+                  color: task.isCompleted
+                      ? DuoColors.success
+                      : DuoColors.orbitTextSecondary,
+                  size: 22,
                 ),
-                icon: const Icon(Icons.more_vert_rounded, size: 19),
-                iconColor: DuoColors.orbitTextSecondary,
+              ),
+            if (_menuItems().isNotEmpty)
+              RoutinesContextMenu(
+                tooltip: 'Opções da tarefa ${task.title}',
+                items: _menuItems(),
                 onSelected: (value) {
                   if (value == 'edit') onEdit?.call();
                   if (value == 'remind') onRemind?.call();
                   if (value == 'cancel') onCancel?.call();
+                  if (value == 'delete') onDelete?.call();
                 },
-                itemBuilder: (context) => _menuItems(),
-              )
-            else
-              const Padding(
-                padding: EdgeInsets.fromLTRB(8, 8, 7, 8),
-                child: Icon(
-                  Icons.check_circle_rounded,
-                  color: DuoColors.success,
-                  size: 21,
-                ),
               ),
           ],
         ),

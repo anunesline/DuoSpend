@@ -4,6 +4,8 @@ import '../../../../core/theme/app_spacing.dart';
 
 class InstallmentTransactionSection extends StatelessWidget {
   final bool enabled;
+  final bool available;
+  final bool automaticFirstInstallmentDate;
   final bool isInstallment;
   final int installmentCount;
   final DateTime firstInstallmentDate;
@@ -14,6 +16,8 @@ class InstallmentTransactionSection extends StatelessWidget {
   const InstallmentTransactionSection({
     super.key,
     required this.enabled,
+    this.available = true,
+    this.automaticFirstInstallmentDate = false,
     required this.isInstallment,
     required this.installmentCount,
     required this.firstInstallmentDate,
@@ -24,6 +28,7 @@ class InstallmentTransactionSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!available) return const SizedBox.shrink();
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
@@ -62,17 +67,22 @@ class InstallmentTransactionSection extends StatelessWidget {
                         }
                       },
               ),
-              const SizedBox(height: AppSpacing.md),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.event_outlined),
-                title: const Text('Primeira parcela'),
-                subtitle: Text(_formatDate(firstInstallmentDate)),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: !enabled
-                    ? null
-                    : () => _pickDate(context),
-              ),
+              if (automaticFirstInstallmentDate) ...[
+                const SizedBox(height: AppSpacing.md),
+                const Text(
+                  'A primeira parcela será definida pela data da compra e pelo ciclo do cartão.',
+                ),
+              ] else ...[
+                const SizedBox(height: AppSpacing.md),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.event_outlined),
+                  title: const Text('Primeira parcela'),
+                  subtitle: Text(_formatDate(firstInstallmentDate)),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: !enabled ? null : () => _pickDate(context),
+                ),
+              ],
             ],
           ],
         ),

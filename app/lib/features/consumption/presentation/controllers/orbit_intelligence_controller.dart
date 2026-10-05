@@ -217,6 +217,7 @@ class OrbitIntelligenceController extends ChangeNotifier {
         final metrics = await products.getPurchaseMetrics(
           userId: userId,
           productId: product.id,
+          scopeId: scopeId,
         );
         final events = await _events.getByScopeAndProduct(
           scopeId: scopeId,

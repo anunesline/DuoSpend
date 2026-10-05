@@ -257,19 +257,12 @@ class PurchaseController extends ChangeNotifier {
           return;
         }
 
-        consumptions
-          ..add(
-            ItemConsumption(
-              consumerId: normalizedCurrentMemberId,
-              percentage: 0.5,
-            ),
-          )
-          ..add(
-            ItemConsumption(
-              consumerId: normalizedPartnerMemberId,
-              percentage: 0.5,
-            ),
-          );
+        consumptions.addAll(
+          ItemConsumption.equallyBetween(
+            normalizedCurrentMemberId,
+            normalizedPartnerMemberId,
+          ),
+        );
         break;
       default:
         _errorMessage = 'Seleção de consumo inválida.';
@@ -322,6 +315,7 @@ class PurchaseController extends ChangeNotifier {
       id: command.id,
       userId: command.userId,
       walletId: command.walletId,
+      scopeId: command.scopeId,
       merchantId: _merchantId,
       merchantName: _merchantName,
       financialCategory: _financialCategory,

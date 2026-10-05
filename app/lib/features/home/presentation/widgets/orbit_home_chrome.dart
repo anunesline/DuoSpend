@@ -13,7 +13,7 @@ class OrbitHomeBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IgnorePointer(
     child: SizedBox(
-      height: 340,
+      height: 430,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -28,10 +28,10 @@ class OrbitHomeBackdrop extends StatelessWidget {
             ),
           ),
           Positioned(
-            top: 112,
+            top: 0,
             left: 0,
             right: 0,
-            height: 178,
+            height: 340,
             child: Opacity(
               opacity: .48,
               child: Image.network(
@@ -50,11 +50,11 @@ class OrbitHomeBackdrop extends StatelessWidget {
                 end: Alignment.bottomCenter,
                 colors: [
                   OrbitHomeTokens.background,
-                  Color(0xDD030B17),
+                  Color(0xC8030B17),
                   Color(0x00030B17),
                   OrbitHomeTokens.background,
                 ],
-                stops: [0, .26, .57, 1],
+                stops: [0, .18, .70, 1],
               ),
             ),
           ),
@@ -123,7 +123,7 @@ class OrbitHomeHeader extends StatelessWidget {
   final String? partnerPhotoUrl;
   final bool valuesVisible;
   final bool hasPendingItems;
-  final VoidCallback onPrivacy;
+  final VoidCallback? onPrivacy;
   final VoidCallback onNotifications;
   final VoidCallback? onProfile;
   final VoidCallback onWallets;
@@ -135,45 +135,49 @@ class OrbitHomeHeader extends StatelessWidget {
     this.partnerPhotoUrl,
     required this.valuesVisible,
     required this.hasPendingItems,
-    required this.onPrivacy,
+    this.onPrivacy,
     required this.onNotifications,
     this.onProfile,
     required this.onWallets,
   });
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Semantics(
-        button: true,
-        label: 'Abrir configurações',
-        child: InkWell(
-          onTap: onProfile ?? onWallets,
-          borderRadius: BorderRadius.circular(30),
-          child: SizedBox(
-            width: partnerName == null ? 43 : 59,
-            height: 44,
-            child: Stack(
-              alignment: Alignment.centerLeft,
-              children: [
-                if (partnerName != null)
-                  Positioned(
-                    right: 0,
-                    child: OrbitHomeAvatar(
-                      name: partnerName!,
-                      photoUrl: partnerPhotoUrl,
-                      size: 36,
-                    ),
-                  ),
-                OrbitHomeAvatar(name: name, photoUrl: photoUrl, size: 40),
-              ],
+  Widget build(BuildContext context) => SizedBox(
+    height: 52,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        Positioned(
+          left: 0,
+          child: Semantics(
+            button: true,
+            label: 'Abrir configurações',
+            child: InkWell(
+              onTap: onProfile ?? onWallets,
+              borderRadius: BorderRadius.circular(30),
+              child: SizedBox(
+                width: partnerName == null ? 43 : 59,
+                height: 44,
+                child: Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [
+                    if (partnerName != null)
+                      Positioned(
+                        right: 0,
+                        child: OrbitHomeAvatar(
+                          name: partnerName!,
+                          photoUrl: partnerPhotoUrl,
+                          size: 36,
+                        ),
+                      ),
+                    OrbitHomeAvatar(name: name, photoUrl: photoUrl, size: 40),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
-      ),
-      const SizedBox(width: 8),
-      const Expanded(
-        child: Column(
+        const Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             FittedBox(
@@ -209,60 +213,38 @@ class OrbitHomeHeader extends StatelessWidget {
             ),
           ],
         ),
-      ),
-      const SizedBox(width: 6),
-      SizedBox(
-        width: 40,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              tooltip: valuesVisible ? 'Ocultar valores' : 'Mostrar valores',
-              onPressed: onPrivacy,
-              constraints: const BoxConstraints(minWidth: 40, minHeight: 36),
-              padding: EdgeInsets.zero,
-              icon: Icon(
-                valuesVisible
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-                color: OrbitHomeTokens.muted,
-                size: 20,
+        Positioned(
+          right: 0,
+          child: Stack(
+            children: [
+              IconButton(
+                tooltip: 'Ver pendências',
+                onPressed: onNotifications,
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                padding: EdgeInsets.zero,
+                icon: const Icon(
+                  Icons.notifications_none_rounded,
+                  color: OrbitHomeTokens.text,
+                  size: 24,
+                ),
               ),
-            ),
-            Stack(
-              children: [
-                IconButton(
-                  tooltip: 'Ver pendências',
-                  onPressed: onNotifications,
-                  constraints: const BoxConstraints(
-                    minWidth: 40,
-                    minHeight: 36,
-                  ),
-                  padding: EdgeInsets.zero,
-                  icon: const Icon(
-                    Icons.notifications_none_rounded,
-                    color: OrbitHomeTokens.text,
-                    size: 26,
+              if (hasPendingItems)
+                const Positioned(
+                  top: 6,
+                  right: 6,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: OrbitHomeTokens.green,
+                      shape: BoxShape.circle,
+                    ),
+                    child: SizedBox(width: 7, height: 7),
                   ),
                 ),
-                if (hasPendingItems)
-                  const Positioned(
-                    top: 4,
-                    right: 5,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: OrbitHomeTokens.green,
-                        shape: BoxShape.circle,
-                      ),
-                      child: SizedBox(width: 7, height: 7),
-                    ),
-                  ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 }
 
@@ -400,6 +382,8 @@ class _ScopeOption extends StatelessWidget {
 
 class OrbitHomeNavigation extends StatelessWidget {
   final bool financeActive;
+  final bool routinesActive;
+  final bool aiActive;
   final VoidCallback onHome;
   final VoidCallback onFinance;
   final VoidCallback onRoutines;
@@ -408,6 +392,8 @@ class OrbitHomeNavigation extends StatelessWidget {
   const OrbitHomeNavigation({
     super.key,
     this.financeActive = false,
+    this.routinesActive = false,
+    this.aiActive = false,
     required this.onHome,
     required this.onFinance,
     required this.onRoutines,
@@ -444,7 +430,7 @@ class OrbitHomeNavigation extends StatelessWidget {
                     child: _NavigationItem(
                       icon: Icons.home_rounded,
                       label: 'Início',
-                      active: !financeActive,
+                      active: !financeActive && !routinesActive && !aiActive,
                       onTap: onHome,
                     ),
                   ),
@@ -456,11 +442,12 @@ class OrbitHomeNavigation extends StatelessWidget {
                       onTap: onFinance,
                     ),
                   ),
-                  const SizedBox(width: 68),
+                  const SizedBox(width: 72),
                   Expanded(
                     child: _NavigationItem(
                       icon: Icons.edit_calendar_outlined,
                       label: 'Rotinas',
+                      active: routinesActive,
                       onTap: onRoutines,
                     ),
                   ),
@@ -468,6 +455,7 @@ class OrbitHomeNavigation extends StatelessWidget {
                     child: _NavigationItem(
                       icon: Icons.auto_awesome_outlined,
                       label: 'IA',
+                      active: aiActive,
                       onTap: onAi,
                     ),
                   ),
@@ -479,47 +467,53 @@ class OrbitHomeNavigation extends StatelessWidget {
             top: 0,
             left: 0,
             right: 0,
-            child: Center(
-              child: Semantics(
-                button: true,
-                label: 'Criar',
-                child: Container(
-                  width: 54,
-                  height: 54,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: onCreate == null
-                        ? null
-                        : OrbitHomeTokens.greenGradient,
-                    color: onCreate == null ? OrbitHomeTokens.border : null,
-                    boxShadow: [
-                      BoxShadow(
-                        color: OrbitHomeTokens.green.withValues(alpha: .12),
-                        blurRadius: 20,
-                      ),
-                    ],
-                  ),
-                  child: Material(
-                    color: Colors.transparent,
-                    shape: const CircleBorder(),
-                    child: InkWell(
-                      onTap: onCreate,
-                      customBorder: const CircleBorder(),
-                      child: const Icon(
-                        Icons.add_rounded,
-                        size: 32,
-                        color: OrbitHomeTokens.background,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            child: Center(child: OrbitHomeCreateButton(onTap: onCreate)),
           ),
         ],
       ),
     );
   }
+}
+
+/// The canonical create action used by the Home bottom navigation.
+class OrbitHomeCreateButton extends StatelessWidget {
+  final VoidCallback? onTap;
+
+  const OrbitHomeCreateButton({super.key, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: 'Criar',
+    child: Container(
+      width: 58,
+      height: 58,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: onTap == null ? null : OrbitHomeTokens.greenGradient,
+        color: onTap == null ? OrbitHomeTokens.border : null,
+        boxShadow: [
+          BoxShadow(
+            color: OrbitHomeTokens.green.withValues(alpha: .12),
+            blurRadius: 20,
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        shape: const CircleBorder(),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: const Icon(
+            Icons.add_rounded,
+            size: 30,
+            color: OrbitHomeTokens.background,
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _NavigationItem extends StatelessWidget {

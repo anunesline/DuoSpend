@@ -196,6 +196,7 @@ class _HouseholdListDetailPageState extends State<HouseholdListDetailPage> {
                         for (var index = 0; index < items.length; index++) ...[
                           HouseholdListItemTile(
                             item: items[index],
+                            resolveMemberName: widget.controller.resolvedMemberName,
                             onChanged: (value) =>
                                 widget.controller.setListItemPurchased(
                                   item: items[index],
@@ -312,12 +313,14 @@ class HouseholdListItemTile extends StatelessWidget {
   final ValueChanged<bool?> onChanged;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final String? Function(String userId) resolveMemberName;
   const HouseholdListItemTile({
     super.key,
     required this.item,
     required this.onChanged,
     required this.onEdit,
     required this.onDelete,
+    required this.resolveMemberName,
   });
 
   @override
@@ -389,11 +392,13 @@ class HouseholdListItemTile extends StatelessWidget {
   }
 
   String _metadata(HouseholdListItem item) {
+    String author(String? id) =>
+        id == null ? 'Membro da casa' : resolveMemberName(id) ?? 'Membro da casa';
     final added = item.createdBy == null
         ? 'Incluído em ${_day(item.createdAt)}'
-        : 'Adicionado por ${item.createdBy} · ${_day(item.createdAt)}';
+        : 'Adicionado por ${author(item.createdBy)} · ${_day(item.createdAt)}';
     if (!item.isPurchased || item.completedAt == null) return added;
-    final by = item.completedBy == null ? '' : ' por ${item.completedBy}';
+    final by = item.completedBy == null ? '' : ' por ${author(item.completedBy)}';
     return '$added · comprado em ${_day(item.completedAt!)}$by';
   }
 

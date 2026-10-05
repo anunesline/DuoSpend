@@ -228,6 +228,34 @@ class HouseholdRoutinesController extends ChangeNotifier {
     }
   }
 
+  Future<HouseholdList?> shareListWithScope({
+    required HouseholdList list,
+    required String targetScopeId,
+  }) async {
+    final updated = HouseholdList(
+      id: list.id,
+      scopeId: targetScopeId,
+      name: list.name,
+      type: list.type,
+      status: list.status,
+      createdAt: list.createdAt,
+      updatedAt: DateTime.now(),
+      financialReferenceId: list.financialReferenceId,
+    );
+    try {
+      await listRepository.shareListWithScope(
+        list: list,
+        targetScopeId: targetScopeId,
+      );
+      _replaceList(updated);
+      notifyListeners();
+      return updated;
+    } catch (_) {
+      _setError('Não foi possível compartilhar a lista.');
+      return null;
+    }
+  }
+
   Future<bool> archiveList(HouseholdList list) async {
     final archived = list.copyWith(
       status: HouseholdListStatus.archived,
@@ -675,27 +703,95 @@ class HouseholdRoutinesController extends ChangeNotifier {
     }
   }
 
+  bool canDeleteTask({
+    required HouseholdTask task,
+    required String currentUserId,
+  }) {
+    final userId = currentUserId.trim();
+    if (userId.isEmpty) return false;
+    return task.scope == HouseholdTaskScope.personal
+        ? task.scopeId == HouseholdScopeId.personal(userId)
+        : HouseholdScopeId.members(task.scopeId).contains(userId);
+  }
+
   Future<bool> deleteTask({
     required HouseholdTask task,
     required String currentUserId,
   }) async {
-    final userId = currentUserId.trim();
-    final allowed = task.scope == HouseholdTaskScope.personal
-        ? task.scopeId == HouseholdScopeId.personal(userId)
-        : HouseholdScopeId.members(task.scopeId).contains(userId);
-    if (!allowed) {
+    if (!canDeleteTask(task: task, currentUserId: currentUserId)) {
       _setError('Você não pode remover esta tarefa.');
       return false;
     }
     try {
       _clearMessages();
-      await taskRepository.deleteTask(task.id);
+      final saved = await taskRepository.getTaskById(task.id);
+      if (saved != null &&
+          !canDeleteTask(task: saved, currentUserId: currentUserId)) {
+        _setError('Você não pode remover esta tarefa.');
+        return false;
+      }
       await reminderService.cancelTaskReminder(task.id);
+      await taskRepository.deleteTask(task.id);
       _tasks.removeWhere((item) => item.id == task.id);
       notifyListeners();
       return true;
     } catch (_) {
       _setError('Não foi possível remover a tarefa.');
+      return false;
+    }
+  }
+
+  bool canDeleteRoutine({
+    required HouseholdRoutine routine,
+    required String currentUserId,
+  }) {
+    final userId = currentUserId.trim();
+    // Routines do not persist authorship or shared deletion permissions.
+    // Only the unambiguous personal owner can remove a routine definition.
+    return userId.isNotEmpty &&
+        routine.scopeId == HouseholdScopeId.personal(userId);
+  }
+
+  Future<bool> deleteRoutine({
+    required HouseholdRoutine routine,
+    required String currentUserId,
+  }) async {
+    if (!canDeleteRoutine(routine: routine, currentUserId: currentUserId)) {
+      _setError('Apenas suas rotinas pessoais podem ser excluídas.');
+      return false;
+    }
+    try {
+      _clearMessages();
+      final saved = await routineRepository.getRoutineById(routine.id);
+      if (saved != null &&
+          !canDeleteRoutine(routine: saved, currentUserId: currentUserId)) {
+        _setError('Apenas suas rotinas pessoais podem ser excluídas.');
+        return false;
+      }
+      final linkedTasks = (await taskRepository.getTasksByScope(
+        routine.scopeId,
+      )).where((task) => task.routineId == routine.id).toList();
+      final cancelledAt = DateTime.now();
+      for (final task in linkedTasks) {
+        await reminderService.cancelTaskReminder(task.id);
+        if (task.isPending) {
+          await routineService.cancelTask(
+            taskId: task.id,
+            cancelledAt: cancelledAt,
+          );
+          final updated = await taskRepository.getTaskById(task.id);
+          if (updated != null) _replaceTask(updated);
+        }
+      }
+      // Keep all occurrence records, including completion and sequence history.
+      // With no definition, the existing routine service cannot start a next step.
+      await routineRepository.deleteRoutine(routine.id);
+      _routines.removeWhere((item) => item.id == routine.id);
+      _successMessage = 'Rotina excluída. Histórico preservado.';
+      notifyListeners();
+      return true;
+    } catch (_) {
+      _setError('Não foi possível excluir a rotina.');
       return false;
     }
   }

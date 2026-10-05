@@ -8,6 +8,7 @@ class BuildPurchaseUseCase {
     required String id,
     required String userId,
     required String walletId,
+    String? scopeId,
     required List<PurchaseItemModel> items,
     String? merchantId,
     required String merchantName,
@@ -27,6 +28,7 @@ class BuildPurchaseUseCase {
     );
 
     final normalizedMerchantName = merchantName.trim();
+    final normalizedScopeId = scopeId?.trim();
 
     final normalizedItems = _normalizeItems(
       purchaseId: id,
@@ -51,6 +53,9 @@ class BuildPurchaseUseCase {
       id: id,
       userId: userId,
       walletId: walletId,
+      scopeId: normalizedScopeId == null || normalizedScopeId.isEmpty
+          ? null
+          : normalizedScopeId,
       merchantId: merchantId,
       merchantName: normalizedMerchantName,
       financialCategory: normalizedFinancialCategory,
@@ -83,10 +88,7 @@ class BuildPurchaseUseCase {
   }
 
   double _calculateSubtotal(List<PurchaseItemModel> items) {
-    return items.fold<double>(
-      0,
-      (sum, item) => sum + item.totalPrice,
-    );
+    return items.fold<double>(0, (sum, item) => sum + item.totalPrice);
   }
 
   void _validateItems(List<PurchaseItemModel> items) {
@@ -108,7 +110,9 @@ class BuildPurchaseUseCase {
       }
 
       if (item.unitPrice <= 0) {
-        throw Exception('O preço unitário dos produtos deve ser maior que zero.');
+        throw Exception(
+          'O preço unitário dos produtos deve ser maior que zero.',
+        );
       }
 
       if (item.totalPrice <= 0) {
@@ -123,10 +127,7 @@ class BuildPurchaseUseCase {
     }
   }
 
-  String _normalizeText(
-    String value, {
-    required String fallback,
-  }) {
+  String _normalizeText(String value, {required String fallback}) {
     final normalizedValue = value.trim();
 
     if (normalizedValue.isEmpty) {

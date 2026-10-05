@@ -6,7 +6,12 @@ class TransactionModel {
   final String description;
   final double value;
   final String type; // income | expense
+
+  /// Data de competência ou vencimento escolhida para a transação.
   final DateTime date;
+
+  /// Momento real em que a transação foi incluída.
+  final DateTime createdAt;
   final String walletId;
 
   /// Consumidor relacionado à compra.
@@ -188,6 +193,7 @@ class TransactionModel {
     required this.value,
     required this.type,
     required this.date,
+    DateTime? createdAt,
     required this.walletId,
     this.consumerId,
     this.paidByMemberId,
@@ -218,7 +224,7 @@ class TransactionModel {
     required this.subcategory,
     this.notes,
     this.items = const [],
-  });
+  }) : createdAt = createdAt ?? DateTime.now();
 
   bool get isFinanciallySettled => financialStatus == 'settled';
 
@@ -327,6 +333,7 @@ class TransactionModel {
       'value': value,
       'type': type,
       'date': date.toIso8601String(),
+      'createdAt': createdAt.toIso8601String(),
       'walletId': walletId,
       'consumerId': consumerId,
       'paidByMemberId': paidByMemberId,
@@ -370,6 +377,10 @@ class TransactionModel {
       value: _parseDouble(map['value']),
       type: map['type']?.toString() ?? 'expense',
       date: _parseDateTime(map['date']) ?? DateTime.now(),
+      createdAt:
+          _parseDateTime(map['createdAt']) ??
+          _parseDateTime(map['date']) ??
+          DateTime.now(),
       walletId: map['walletId']?.toString() ?? 'principal',
       consumerId: map['consumerId']?.toString(),
       paidByMemberId: map['paidByMemberId']?.toString(),
@@ -419,6 +430,7 @@ class TransactionModel {
     double? value,
     String? type,
     DateTime? date,
+    DateTime? createdAt,
     String? walletId,
     String? consumerId,
     String? paidByMemberId,
@@ -464,6 +476,7 @@ class TransactionModel {
       value: value ?? this.value,
       type: type ?? this.type,
       date: date ?? this.date,
+      createdAt: createdAt ?? this.createdAt,
       walletId: walletId ?? this.walletId,
       consumerId: consumerId ?? this.consumerId,
       paidByMemberId: paidByMemberId ?? this.paidByMemberId,

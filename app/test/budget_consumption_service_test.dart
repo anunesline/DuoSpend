@@ -44,6 +44,19 @@ void main() {
     final housingBudget = budget.copyWith(category: 'Moradia');
     expect(service.calculate(budget: housingBudget, transactions: [expense(value: 40, category: 'Moradia'), expense(value: 25, category: 'Casa')]).spentAmount, 65);
   });
+
+  test('normaliza caixa, acentos e espaços de aliases e categorias canônicas', () {
+    final housingBudget = budget.copyWith(category: 'Moradia');
+    final foodBudget = budget.copyWith(category: 'Alimentação');
+
+    for (final category in ['CASA', 'moradia', '  Casa  ']) {
+      expect(service.calculate(budget: housingBudget, transactions: [expense(category: category)]).spentAmount, 50);
+    }
+    for (final category in ['MERCADO', 'alimentacao', '  Alimentação  ']) {
+      expect(service.calculate(budget: foodBudget, transactions: [expense(category: category)]).spentAmount, 50);
+    }
+  });
+
   test('mantém filtros de categoria, período, tipo e carteira', () {
     final housingBudget = budget.copyWith(category: 'Moradia');
     final income = TransactionModel(id: 'housing-income', description: 'Reembolso', value: 50, type: 'income', date: DateTime(2026, 8, 10), walletId: 'wallet', category: 'Moradia', subcategory: 'Aluguel/Financiamento');

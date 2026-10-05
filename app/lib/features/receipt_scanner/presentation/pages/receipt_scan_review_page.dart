@@ -6,6 +6,7 @@ import '../../../transactions/data/models/product_model.dart';
 import '../../application/receipt_product_identity_resolver.dart';
 import '../../domain/models/receipt_scan_item.dart';
 import '../../domain/models/receipt_transaction_draft.dart';
+import 'product_barcode_scanner_page.dart';
 
 /// Prévia editável do resultado de OCR. Esta tela não conhece repositórios,
 /// carteiras ou controllers financeiros: ela apenas devolve um rascunho.
@@ -198,6 +199,15 @@ class _ReceiptScanReviewPageState extends State<ReceiptScanReviewPage> {
     );
   }
 
+  Future<void> _scanBarcode(int index) async {
+    final value = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const ProductBarcodeScannerPage()),
+    );
+    if (!mounted || value == null) return;
+    _updateItem(index, _items[index].copyWith(barcodeCandidate: value));
+  }
+
   Widget _buildItem(int index) {
     final item = _items[index];
     return ExpansionTile(
@@ -234,6 +244,27 @@ class _ReceiptScanReviewPageState extends State<ReceiptScanReviewPage> {
             item.productId == null
                 ? 'Vincular produto existente'
                 : 'Produto: ${widget.productRepository?.findById(item.productId!)?.name ?? item.productId}',
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        TextFormField(
+          initialValue: item.barcodeCandidate ?? '',
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+            labelText: 'Código de barras (opcional)',
+            suffixIcon: IconButton(
+              tooltip: 'Ler código de barras',
+              icon: const Icon(Icons.barcode_reader),
+              onPressed: () => _scanBarcode(index),
+            ),
+          ),
+          onChanged: (value) => _updateItem(
+            index,
+            item.copyWith(
+              barcodeCandidate: value.trim(),
+              clearBarcodeCandidate: value.trim().isEmpty,
+              clearProductId: true,
+            ),
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -283,6 +314,10 @@ class _ReceiptScanReviewPageState extends State<ReceiptScanReviewPage> {
             ),
           ),
         ),
+        if (item.discount != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text('Desconto: R\$ ${_formatAmount(item.discount)}'),
+        ],
         const SizedBox(height: AppSpacing.sm),
         TextFormField(
           initialValue: _formatAmount(item.totalPrice),
@@ -296,6 +331,14 @@ class _ReceiptScanReviewPageState extends State<ReceiptScanReviewPage> {
             ),
           ),
         ),
+        if (item.printedCode != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Código impresso: ${item.printedCode}'),
+            ),
+          ),
         TextButton.icon(
           onPressed: () => setState(() => _items.removeAt(index)),
           icon: const Icon(Icons.delete_outline),

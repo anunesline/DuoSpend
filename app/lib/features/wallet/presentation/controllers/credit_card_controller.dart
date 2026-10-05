@@ -138,9 +138,11 @@ class CreditCardController extends ChangeNotifier {
   Future<CreditCardModel?> createCard({
     required String name,
     String? walletId,
-    required double creditLimit,
-    required int closingDay,
-    required int dueDay,
+    CardModality modality = CardModality.credit,
+    double? creditLimit,
+    int? closingDay,
+    int? dueDay,
+    double? balanceAmount,
     String? lastFourDigits,
   }) async {
     if (_isLoading) {
@@ -153,9 +155,11 @@ class CreditCardController extends ChangeNotifier {
       final card = await _repository.createCard(
         name: name,
         walletId: walletId,
+        modality: modality,
         creditLimit: creditLimit,
         closingDay: closingDay,
         dueDay: dueDay,
+        balanceAmount: balanceAmount,
         lastFourDigits: lastFourDigits,
       );
 

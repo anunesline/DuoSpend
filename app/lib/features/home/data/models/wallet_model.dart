@@ -59,6 +59,8 @@ class WalletModel {
   /// Em uma carteira individual, normalmente contém apenas o proprietário.
   /// Em uma carteira compartilhada, poderá conter o proprietário e o parceiro.
   final List<String> memberIds;
+  /// Preferência compartilhada do casal para disponibilizar divisão de despesas.
+  final bool divideExpensesEnabled;
 
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -75,6 +77,7 @@ class WalletModel {
     this.type = WalletType.individual,
     this.ownerId = '',
     List<String> memberIds = const [],
+    this.divideExpensesEnabled = true,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) : memberIds = _normalizeMemberIds(memberIds, ownerId: ownerId),
@@ -201,6 +204,7 @@ class WalletModel {
     WalletType? type,
     String? ownerId,
     List<String>? memberIds,
+    bool? divideExpensesEnabled,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -216,6 +220,7 @@ class WalletModel {
       type: type ?? this.type,
       ownerId: ownerId ?? this.ownerId,
       memberIds: memberIds ?? this.memberIds,
+      divideExpensesEnabled: divideExpensesEnabled ?? this.divideExpensesEnabled,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -234,6 +239,7 @@ class WalletModel {
       'type': type.value,
       'ownerId': ownerId,
       'memberIds': memberIds,
+      'divideExpensesEnabled': divideExpensesEnabled,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
     };
@@ -254,6 +260,7 @@ class WalletModel {
       type: WalletType.fromValue(map['type']?.toString()),
       ownerId: ownerId,
       memberIds: _parseMemberIds(map['memberIds']),
+      divideExpensesEnabled: map['divideExpensesEnabled'] != false,
       createdAt: _parseDateTime(map['createdAt']),
       updatedAt: _parseDateTime(map['updatedAt']),
     );

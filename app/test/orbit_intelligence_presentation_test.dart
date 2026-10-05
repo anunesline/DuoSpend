@@ -5,6 +5,7 @@ import 'package:app/features/consumption/domain/repositories/consumption_event_r
 import 'package:app/features/consumption/presentation/controllers/orbit_intelligence_controller.dart';
 import 'package:app/features/consumption/presentation/pages/orbit_intelligence_page.dart';
 import 'package:app/features/home/presentation/pages/home_page.dart';
+import 'package:app/features/home/presentation/widgets/orbit_home_chrome.dart';
 import 'package:app/features/home/presentation/widgets/orbit_home_primitives.dart';
 import 'package:app/features/household_routines/domain/models/household_list_item.dart';
 import 'package:app/features/household_routines/presentation/pages/household_list_detail_page.dart';
@@ -149,6 +150,55 @@ void main() {
     expect(tapped, [true]);
   });
 
+  testWidgets(
+    'Central IA usa navegação principal com IA selecionada e FAB global',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final created = <bool>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: OrbitIntelligencePage(
+            userId: 'aline',
+            scopeId: 'user:aline',
+            products: ProductRepository(),
+            controller: controller(),
+            onHome: () {},
+            onFinance: () {},
+            onRoutines: () {},
+            onCreate: () => created.add(true),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(OrbitHomeNavigation), findsOneWidget);
+      expect(find.byType(OrbitHomeCreateButton), findsOneWidget);
+      expect(
+        tester
+          .getSemantics(find.text('IA').last)
+            .getSemanticsData()
+            .flagsCollection
+            .isSelected
+            .toBoolOrNull(),
+        isTrue,
+      );
+      expect(
+        tester
+            .getSemantics(find.text('Início'))
+            .getSemanticsData()
+            .flagsCollection
+            .isSelected
+            .toBoolOrNull(),
+        isFalse,
+      );
+      await tester.tap(find.byType(OrbitHomeCreateButton));
+      await tester.pump();
+      expect(created, [true]);
+      expect(tester.takeException(), isNull);
+      semantics.dispose();
+    },
+  );
+
   for (final type in [
     ConsumptionInteractionType.confirmStock,
     ConsumptionInteractionType.offerAddToShoppingList,
@@ -221,6 +271,7 @@ void main() {
             onChanged: (_) {},
             onEdit: () {},
             onDelete: () {},
+            resolveMemberName: (id) => id,
           ),
         ),
       );

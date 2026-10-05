@@ -6,14 +6,19 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   late FakeFirebaseFirestore firestore;
 
-  OrbitResetService serviceFor(String userId) => OrbitResetService(
+  OrbitResetService serviceFor(
+    String userId, {
+    Future<void> Function(String taskId)? cancelTaskReminder,
+  }) => OrbitResetService(
     firestore: firestore,
     auth: MockFirebaseAuth(mockUser: MockUser(uid: userId), signedIn: true),
+    cancelTaskReminder: cancelTaskReminder,
   );
 
   setUp(() async {
     firestore = FakeFirebaseFirestore();
     await firestore.collection('wallets').doc('shared').set({
+      'type': 'shared',
       'memberIds': ['aline', 'matheus'],
       'balance': 100,
     });
@@ -125,7 +130,72 @@ void main() {
   test(
     'individual reset removes personal derived data but preserves shared data',
     () async {
-      final aline = serviceFor('aline');
+      final cancelledTaskIds = <String>[];
+      final aline = serviceFor(
+        'aline',
+        cancelTaskReminder: (taskId) async => cancelledTaskIds.add(taskId),
+      );
+      final soloWallet = firestore.collection('wallets').doc('aline-solo');
+      final sharedWallet = firestore.collection('wallets').doc('shared');
+      await soloWallet.set({
+        'ownerId': 'aline',
+        // Legacy Solo wallets omit type; WalletType.fromValue defaults this to
+        // individual.
+        'memberIds': ['aline'],
+      });
+      await soloWallet.collection('budgets').doc('legacy-solo').set({});
+      await firestore
+          .collection('users')
+          .doc('aline')
+          .collection('budgets')
+          .doc('solo')
+          .set({'walletId': 'aline-solo'});
+      await sharedWallet.collection('budgets').doc('ours').set({});
+
+      final soloGoal = firestore.collection('savingsGoals').doc('solo-goal');
+      final sharedGoal = firestore
+          .collection('savingsGoals')
+          .doc('shared-goal');
+      await soloGoal.set({
+        'walletId': 'aline-solo',
+        'createdByUserId': 'aline',
+        'memberIds': ['aline'],
+      });
+      await soloGoal.collection('movements').doc('contribution').set({});
+      await sharedGoal.set({
+        'walletId': 'shared',
+        'createdByUserId': 'aline',
+        'memberIds': ['aline', 'matheus'],
+      });
+      await sharedGoal.collection('movements').doc('contribution').set({});
+      await firestore.collection('consumers').doc('solo-consumer').set({
+        'walletId': 'aline-solo',
+      });
+      await firestore.collection('consumers').doc('shared-consumer').set({
+        'walletId': 'shared',
+      });
+      await firestore.collection('household_tasks').doc('solo-task').set({
+        'scopeId': 'user:aline',
+        'scope': 'personal',
+      });
+      await firestore.collection('household_tasks').doc('legacy-solo-task').set(
+        {'scopeId': 'aline', 'scope': 'personal'},
+      );
+      await firestore.collection('household_tasks').doc('shared-task').set({
+        'scopeId': 'household:aline|matheus',
+        'scope': 'shared',
+      });
+      await firestore.collection('household_routines').doc('solo-routine').set({
+        'scopeId': 'user:aline',
+      });
+      await firestore
+          .collection('household_routines')
+          .doc('legacy-solo-routine')
+          .set({'scopeId': 'aline'});
+      await firestore
+          .collection('household_routines')
+          .doc('shared-routine')
+          .set({'scopeId': 'household:aline|matheus'});
       final product = firestore
           .collection('users')
           .doc('aline')
@@ -155,6 +225,91 @@ void main() {
 
       await aline.resetMyData();
 
+      expect((await soloWallet.get()).exists, isFalse);
+      expect(
+        (await soloWallet.collection('budgets').doc('legacy-solo').get())
+            .exists,
+        isFalse,
+      );
+      expect(
+        (await firestore
+                .collection('users')
+                .doc('aline')
+                .collection('budgets')
+                .doc('solo')
+                .get())
+            .exists,
+        isFalse,
+      );
+      expect(
+        (await sharedWallet.collection('budgets').doc('ours').get()).exists,
+        isTrue,
+      );
+      expect((await soloGoal.get()).exists, isFalse);
+      expect(
+        (await soloGoal.collection('movements').doc('contribution').get())
+            .exists,
+        isFalse,
+      );
+      expect((await sharedGoal.get()).exists, isTrue);
+      expect(
+        (await sharedGoal.collection('movements').doc('contribution').get())
+            .exists,
+        isTrue,
+      );
+      expect(
+        (await firestore.collection('consumers').doc('solo-consumer').get())
+            .exists,
+        isFalse,
+      );
+      expect(
+        (await firestore.collection('consumers').doc('shared-consumer').get())
+            .exists,
+        isTrue,
+      );
+      expect(
+        (await firestore.collection('household_tasks').doc('solo-task').get())
+            .exists,
+        isFalse,
+      );
+      expect(
+        (await firestore
+                .collection('household_tasks')
+                .doc('legacy-solo-task')
+                .get())
+            .exists,
+        isFalse,
+      );
+      expect(
+        (await firestore.collection('household_tasks').doc('shared-task').get())
+            .exists,
+        isTrue,
+      );
+      expect(
+        (await firestore
+                .collection('household_routines')
+                .doc('solo-routine')
+                .get())
+            .exists,
+        isFalse,
+      );
+      expect(
+        (await firestore
+                .collection('household_routines')
+                .doc('legacy-solo-routine')
+                .get())
+            .exists,
+        isFalse,
+      );
+      expect(
+        (await firestore
+                .collection('household_routines')
+                .doc('shared-routine')
+                .get())
+            .exists,
+        isTrue,
+      );
+      expect(cancelledTaskIds, containsAll(['solo-task', 'legacy-solo-task']));
       expect((await product.get()).exists, isFalse);
       expect(
         (await product.collection('priceHistory').doc('purchase').get()).exists,
@@ -200,6 +355,14 @@ void main() {
                 .doc('shared-consumption_events')
                 .get())
             .exists,
+        isTrue,
+      );
+
+      await aline.resetMyData();
+      expect(cancelledTaskIds, hasLength(2));
+      expect((await sharedGoal.get()).exists, isTrue);
+      expect(
+        (await sharedWallet.collection('budgets').doc('ours').get()).exists,
         isTrue,
       );
     },

@@ -1,36 +1,42 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../../core/design_system/duo_card.dart';
 import '../../../../core/design_system/duo_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../data/models/transaction_model.dart';
-import '../../domain/services/transaction_maintenance_service.dart';
-
-class TransactionDetailResult {
-  final TransactionModel? transaction;
-  final bool deleted;
-
-  const TransactionDetailResult.updated(TransactionModel value)
-    : transaction = value,
-      deleted = false;
-
-  const TransactionDetailResult.deleted() : transaction = null, deleted = true;
-}
+import 'transaction_detail_actions.dart';
+export 'transaction_detail_actions.dart' show TransactionDetailResult;
+import '../transaction_timestamp_presentation.dart';
+import '../../../auth/data/repositories/user_repository.dart';
+import '../../../home/data/repositories/wallet_repository.dart';
+import '../../../consumption/application/purchase_consumption_loader.dart';
+import 'purchase_detail_page.dart';
+import '../../data/repositories/firebase_purchase_repository.dart';
 
 class TransactionDetailPage extends StatefulWidget {
   final TransactionModel transaction;
+  final DateTime? recurrenceOccurrenceDate;
 
-  const TransactionDetailPage({super.key, required this.transaction});
+  const TransactionDetailPage({
+    super.key,
+    required this.transaction,
+    this.recurrenceOccurrenceDate,
+  });
 
   @override
   State<TransactionDetailPage> createState() => _TransactionDetailPageState();
 }
 
-class _TransactionDetailPageState extends State<TransactionDetailPage> {
-  final TransactionMaintenanceService _maintenanceService =
-      TransactionMaintenanceService();
+class _TransactionDetailPageState extends State<TransactionDetailPage>
+    with TransactionDetailActions<TransactionDetailPage> {
   late TransactionModel _transaction;
-  bool _processing = false;
+  @override
+  TransactionModel get actionTransaction => _transaction;
+  @override
+  set actionTransaction(TransactionModel value) => _transaction = value;
+  @override
+  DateTime? get recurrenceOccurrenceDate => widget.recurrenceOccurrenceDate;
 
   @override
   void initState() {
@@ -57,6 +63,9 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     return '$hour:$minute';
   }
 
+  String _formatDateTime(DateTime value) =>
+      '${_formatDate(value)} às ${_formatTime(value)}';
+
   void _showMessage(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -66,213 +75,38 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
       );
   }
 
-  Future<void> _editTransaction() async {
-    if (_processing) return;
-
-    final descriptionController = TextEditingController(
-      text: _transaction.description,
-    );
-    final valueController = TextEditingController(
-      text: _transaction.value.toStringAsFixed(2).replaceAll('.', ','),
-    );
-    final categoryController = TextEditingController(
-      text: _transaction.category,
-    );
-    final subcategoryController = TextEditingController(
-      text: _transaction.subcategory,
-    );
-    final notesController = TextEditingController(
-      text: _transaction.notes ?? '',
-    );
-    var selectedDate = _transaction.date;
-
-    final draft = await showDialog<_TransactionEditDraft>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Editar transação'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: descriptionController,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(labelText: 'Descrição'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: valueController,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: 'Valor',
-                    prefixText: 'R\$ ',
-                    helperText: _transaction.paymentMethod == 'creditCard'
-                        ? 'Valor de compra no crédito é controlado pela fatura.'
-                        : _transaction.hasFinancialSplit
-                        ? 'Para mudar o valor, refaça a divisão financeira.'
-                        : null,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.calendar_month_rounded),
-                  title: const Text('Data'),
-                  subtitle: Text(_formatDate(selectedDate)),
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: selectedDate,
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime.now().add(const Duration(days: 3650)),
-                    );
-                    if (picked != null && dialogContext.mounted) {
-                      setDialogState(() {
-                        selectedDate = DateTime(
-                          picked.year,
-                          picked.month,
-                          picked.day,
-                          selectedDate.hour,
-                          selectedDate.minute,
-                        );
-                      });
-                    }
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: categoryController,
-                  decoration: const InputDecoration(labelText: 'Categoria'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: subcategoryController,
-                  decoration: const InputDecoration(labelText: 'Subcategoria'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: notesController,
-                  minLines: 2,
-                  maxLines: 4,
-                  decoration: const InputDecoration(labelText: 'Observações'),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () {
-                Navigator.pop(
-                  dialogContext,
-                  _TransactionEditDraft(
-                    description: descriptionController.text,
-                    value: valueController.text,
-                    date: selectedDate,
-                    category: categoryController.text,
-                    subcategory: subcategoryController.text,
-                    notes: notesController.text,
-                  ),
-                );
-              },
-              child: const Text('Salvar'),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    await Future<void>.delayed(const Duration(milliseconds: 320));
-    descriptionController.dispose();
-    valueController.dispose();
-    categoryController.dispose();
-    subcategoryController.dispose();
-    notesController.dispose();
-
-    if (draft == null || !mounted) return;
-    final value = double.tryParse(
-      draft.value.trim().replaceAll('.', '').replaceAll(',', '.'),
-    );
-    if (value == null || value <= 0 || draft.description.trim().isEmpty) {
-      _showMessage('Confira descrição e valor.');
-      return;
-    }
-
-    setState(() => _processing = true);
+  Future<void> _openConsumption() async {
+    if (processingTransaction) return;
+    final userId = FirebaseAuth.instance.currentUser?.uid;
+    if (userId == null) return;
+    setState(() => processingTransaction = true);
     try {
-      final updated = await _maintenanceService.updateTransaction(
-        original: _transaction,
-        description: draft.description,
-        value: value,
-        date: draft.date,
-        category: draft.category,
-        subcategory: draft.subcategory,
-        notes: draft.notes,
-      );
+      final repository = FirebasePurchaseRepository();
+      final data = await PurchaseConsumptionLoader(
+        purchases: repository,
+        wallets: WalletRepository(),
+        users: UserRepository(),
+      ).load(transaction: _transaction, currentUserId: userId);
       if (!mounted) return;
-      setState(() {
-        _transaction = updated;
-        _processing = false;
-      });
-      Navigator.pop(context, TransactionDetailResult.updated(updated));
+      final result = await Navigator.of(context).push<TransactionDetailResult>(
+        MaterialPageRoute(
+          builder: (_) => PurchaseDetailPage(
+            transaction: _transaction,
+            data: data,
+            repository: repository,
+          ),
+        ),
+      );
+      if (mounted && result != null) Navigator.pop(context, result);
     } catch (error) {
       if (!mounted) return;
-      setState(() => _processing = false);
       _showMessage(
-        error
-            .toString()
-            .replaceFirst('Bad state: ', '')
-            .replaceFirst('Invalid argument(s): ', '')
-            .replaceFirst('Exception: ', ''),
+        error is StateError
+            ? error.message.toString()
+            : 'Não foi possível abrir o consumo desta compra. Tente novamente.',
       );
-    }
-  }
-
-  Future<void> _deleteTransaction() async {
-    if (_processing) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Excluir transação?'),
-        content: Text(
-          '“${_transaction.description}” será removida do histórico. '
-          'Se ela já movimentou saldo, o valor será estornado automaticamente.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Excluir'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-
-    setState(() => _processing = true);
-    try {
-      await _maintenanceService.deleteTransaction(_transaction);
-      if (!mounted) return;
-      Navigator.pop(context, const TransactionDetailResult.deleted());
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _processing = false);
-      _showMessage(
-        error
-            .toString()
-            .replaceFirst('Bad state: ', '')
-            .replaceFirst('Invalid argument(s): ', '')
-            .replaceFirst('Exception: ', ''),
-      );
+    } finally {
+      if (mounted) setState(() => processingTransaction = false);
     }
   }
 
@@ -322,15 +156,29 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                   const Divider(),
                   _DetailRow(
                     icon: Icons.calendar_today,
-                    label: 'Data',
+                    label: 'Data prevista',
                     value: _formatDate(_transaction.date),
                   ),
                   const Divider(),
                   _DetailRow(
                     icon: Icons.access_time,
-                    label: 'Horário',
-                    value: _formatTime(_transaction.date),
+                    label: 'Incluída em',
+                    value: _formatDateTime(
+                      localTransactionTimestamp(_transaction.createdAt),
+                    ),
                   ),
+                  if (_transaction.financialSettledAt != null) ...[
+                    const Divider(),
+                    _DetailRow(
+                      icon: Icons.check_circle_outline_rounded,
+                      label: 'Liquidada em',
+                      value: _formatDateTime(
+                        localTransactionTimestamp(
+                          _transaction.financialSettledAt!,
+                        ),
+                      ),
+                    ),
+                  ],
                   const Divider(),
                   _DetailRow(
                     icon: Icons.category_outlined,
@@ -351,15 +199,24 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
               ),
             ),
             const SizedBox(height: AppSpacing.xl),
+            if (!_isIncome && _transaction.items.isNotEmpty) ...[
+              OutlinedButton.icon(
+                key: const ValueKey('open-purchase-consumption'),
+                onPressed: processingTransaction ? null : _openConsumption,
+                icon: const Icon(Icons.people_outline_rounded),
+                label: const Text('Consumo por item'),
+              ),
+              const SizedBox(height: AppSpacing.md),
+            ],
             FilledButton.icon(
-              onPressed: _processing ? null : _editTransaction,
+              onPressed: processingTransaction ? null : editTransaction,
               icon: const Icon(Icons.edit_rounded),
               label: const Text('Editar transação'),
             ),
             const SizedBox(height: AppSpacing.sm),
             OutlinedButton.icon(
-              onPressed: _processing ? null : _deleteTransaction,
-              icon: _processing
+              onPressed: processingTransaction ? null : deleteTransaction,
+              icon: processingTransaction
                   ? const SizedBox(
                       width: 18,
                       height: 18,
@@ -411,22 +268,4 @@ class _DetailRow extends StatelessWidget {
       ),
     );
   }
-}
-
-class _TransactionEditDraft {
-  final String description;
-  final String value;
-  final DateTime date;
-  final String category;
-  final String subcategory;
-  final String notes;
-
-  const _TransactionEditDraft({
-    required this.description,
-    required this.value,
-    required this.date,
-    required this.category,
-    required this.subcategory,
-    required this.notes,
-  });
 }

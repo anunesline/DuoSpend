@@ -3,18 +3,28 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/design_system/duo_colors.dart';
 import '../../../home/data/models/wallet_model.dart';
+import '../../../home/presentation/widgets/orbit_home_chrome.dart';
 import '../../data/models/transaction_model.dart';
 import '../../domain/calendar/financial_calendar_entry.dart';
 import '../controllers/financial_calendar_controller.dart';
+import '../transaction_timestamp_presentation.dart';
+
+enum FinancialCalendarEntryContext { general, bills, commitments }
 
 class FinancialCalendarPage extends StatefulWidget {
   final WalletModel wallet;
   final List<TransactionModel> transactions;
+  final FinancialCalendarEntryContext entryContext;
+  final FinancialCalendarController? calendarController;
+  final VoidCallback? onAdd;
 
   const FinancialCalendarPage({
     super.key,
     required this.wallet,
     required this.transactions,
+    this.entryContext = FinancialCalendarEntryContext.general,
+    this.calendarController,
+    this.onAdd,
   });
 
   @override
@@ -28,7 +38,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
   @override
   void initState() {
     super.initState();
-    controller = FinancialCalendarController();
+    controller = widget.calendarController ?? FinancialCalendarController();
     controller.load(wallet: widget.wallet, transactions: widget.transactions);
   }
 
@@ -57,6 +67,34 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
     return '${label[0].toUpperCase()}${label.substring(1)}';
   }
 
+  bool get _obligationsMode =>
+      widget.entryContext != FinancialCalendarEntryContext.general;
+
+  String get _pageTitle => switch (widget.entryContext) {
+    FinancialCalendarEntryContext.general => 'Calendário',
+    FinancialCalendarEntryContext.bills => 'Contas a pagar',
+    FinancialCalendarEntryContext.commitments => 'Contas a pagar',
+  };
+
+  String get _scopeLabel => widget.wallet.isShared
+      ? 'Nós · ${widget.wallet.name}'
+      : 'Solo · ${widget.wallet.name}';
+
+  String get _pageSubtitle => _obligationsMode
+      ? 'Obrigações e vencimentos · $_scopeLabel'
+      : 'Planeje e organize suas finanças · $_scopeLabel';
+
+  bool _isObligation(FinancialCalendarEntry entry) =>
+      entry.isExpense &&
+      (entry.isProjected ||
+          entry.status == FinancialCalendarEntryStatus.overdue);
+
+  List<FinancialCalendarEntry> _entriesForContext(
+    List<FinancialCalendarEntry> entries,
+  ) => _obligationsMode
+      ? List.unmodifiable(entries.where(_isObligation))
+      : entries;
+
   String _entryLabel(FinancialCalendarEntry entry) {
     switch (entry.kind) {
       case FinancialCalendarEntryKind.installment:
@@ -66,7 +104,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
           return 'Parcela ${transaction!.installmentNumber}/'
               '${transaction.installmentCount}';
         }
-        return 'Compromisso';
+        return 'Parcela';
       case FinancialCalendarEntryKind.recurring:
         return 'Recorrência';
       case FinancialCalendarEntryKind.creditCardInvoice:
@@ -154,7 +192,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
       animation: controller,
       builder: (context, _) {
         final selectedDay = controller.selectedDay ?? DateTime.now();
-        final visibleEntries = controller.visibleEntries;
+        final visibleEntries = _entriesForContext(controller.visibleEntries);
         final dayNet = visibleEntries.fold<double>(
           0,
           (total, entry) =>
@@ -168,14 +206,15 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
             surfaceTintColor: Colors.transparent,
             leading: IconButton(
               onPressed: () => Navigator.maybePop(context),
-              icon: const Icon(Icons.menu_rounded),
+              tooltip: 'Voltar',
+              icon: const Icon(Icons.arrow_back_rounded),
             ),
             titleSpacing: 4,
-            title: const Column(
+            title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Calendário',
+                  _pageTitle,
                   style: TextStyle(
                     color: DuoColors.textPrimary,
                     fontWeight: FontWeight.w900,
@@ -183,7 +222,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
                   ),
                 ),
                 Text(
-                  'Planeje, acompanhe e organize suas finanças',
+                  _pageSubtitle,
                   style: TextStyle(
                     color: DuoColors.textSecondary,
                     fontSize: 10,
@@ -193,11 +232,6 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
               ],
             ),
             actions: [
-              IconButton(
-                tooltip: 'Filtros',
-                onPressed: () {},
-                icon: const Icon(Icons.tune_rounded),
-              ),
               Padding(
                 padding: const EdgeInsets.only(right: 10),
                 child: IconButton.filled(
@@ -242,7 +276,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
                       _CalendarPanel(
                         monthLabel: _monthLabel(controller.selectedMonth),
                         month: controller.selectedMonth,
-                        entries: controller.monthEntries,
+                        entries: _entriesForContext(controller.monthEntries),
                         selectedDay: controller.selectedDay,
                         entryColor: _entryColor,
                         onPrevious: () =>
@@ -263,6 +297,9 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
                         isSettling: controller.isSettling,
                         onSettle: _settleEntry,
                         errorMessage: controller.errorMessage,
+                        emptyMessage: _obligationsMode
+                            ? 'Nenhuma obrigação financeira neste período.'
+                            : 'Nenhuma movimentação financeira neste dia.',
                         onShowMonth: controller.selectedDay == null
                             ? null
                             : controller.clearDaySelection,
@@ -272,7 +309,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
                     ],
                   ),
                 ),
-          bottomNavigationBar: const _CalendarBottomNav(),
+          bottomNavigationBar: _CalendarBottomNav(onAdd: widget.onAdd),
         );
       },
     );
@@ -378,7 +415,7 @@ class _ProjectionCard extends StatelessWidget {
                     '${positive ? '↑' : '↓'} ${formatMoney(difference.abs())} desde hoje',
                     style: TextStyle(
                       color: positive ? DuoColors.success : DuoColors.error,
-                      fontSize: 9,
+                      fontSize: 10,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -486,11 +523,12 @@ class _CalendarPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 9, 10, 11),
+      padding: const EdgeInsets.fromLTRB(12, 11, 12, 13),
       decoration: BoxDecoration(
-        color: DuoColors.surface,
-        borderRadius: BorderRadius.circular(18),
+        gradient: DuoColors.cardGradient,
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: DuoColors.border),
+        boxShadow: DuoColors.softShadow,
       ),
       child: Column(
         children: [
@@ -504,14 +542,14 @@ class _CalendarPanel extends StatelessWidget {
                   style: const TextStyle(
                     color: DuoColors.textPrimary,
                     fontWeight: FontWeight.w800,
-                    fontSize: 14,
+                    fontSize: 16,
                   ),
                 ),
               ),
               _RoundArrow(icon: Icons.chevron_right_rounded, onTap: onNext),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           _CalendarGrid(
             month: month,
             entries: entries,
@@ -537,13 +575,13 @@ class _RoundArrow extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: Container(
-        width: 30,
-        height: 30,
+        width: 40,
+        height: 40,
         decoration: BoxDecoration(
-          color: DuoColors.surfaceLight,
+          color: DuoColors.surfaceLight.withValues(alpha: .8),
           borderRadius: BorderRadius.circular(20),
         ),
-        child: Icon(icon, size: 18, color: DuoColors.textSecondary),
+        child: Icon(icon, size: 22, color: DuoColors.textPrimary),
       ),
     );
   }
@@ -584,7 +622,7 @@ class _CalendarGrid extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: DuoColors.textHint,
-                      fontSize: 8,
+                      fontSize: 9,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -632,13 +670,11 @@ class _CalendarGrid extends StatelessWidget {
                   onTap: isCurrentMonth ? () => onDaySelected(date) : null,
                   borderRadius: BorderRadius.circular(14),
                   child: Container(
-                    height: 42,
-                    margin: const EdgeInsets.all(.5),
+                    height: 50,
+                    margin: const EdgeInsets.all(1),
                     decoration: BoxDecoration(
-                      color: selected
-                          ? DuoColors.primary.withValues(alpha: .55)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(14),
+                      color: selected ? DuoColors.primary : Colors.transparent,
+                      borderRadius: BorderRadius.circular(18),
                     ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -649,13 +685,13 @@ class _CalendarGrid extends StatelessWidget {
                             color: isCurrentMonth
                                 ? DuoColors.textPrimary
                                 : DuoColors.textHint.withValues(alpha: .45),
-                            fontSize: 12,
+                            fontSize: 15,
                             fontWeight: selected
                                 ? FontWeight.w900
                                 : FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 5),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
@@ -685,8 +721,8 @@ class _CalendarDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 4,
-      height: 4,
+      width: 6,
+      height: 6,
       decoration: BoxDecoration(color: color, shape: BoxShape.circle),
     );
   }
@@ -703,6 +739,7 @@ class _DayPanel extends StatelessWidget {
   final bool isSettling;
   final Future<void> Function(FinancialCalendarEntry) onSettle;
   final String? errorMessage;
+  final String emptyMessage;
   final VoidCallback? onShowMonth;
 
   const _DayPanel({
@@ -716,6 +753,7 @@ class _DayPanel extends StatelessWidget {
     required this.isSettling,
     required this.onSettle,
     required this.errorMessage,
+    required this.emptyMessage,
     required this.onShowMonth,
   });
 
@@ -723,14 +761,15 @@ class _DayPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: DuoColors.surface,
-        borderRadius: BorderRadius.circular(18),
+        gradient: DuoColors.cardGradient,
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: DuoColors.border),
+        boxShadow: DuoColors.softShadow,
       ),
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
             child: Row(
               children: [
                 Expanded(
@@ -738,7 +777,7 @@ class _DayPanel extends StatelessWidget {
                     title,
                     style: const TextStyle(
                       color: DuoColors.textPrimary,
-                      fontSize: 13,
+                      fontSize: 14,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
@@ -747,7 +786,7 @@ class _DayPanel extends StatelessWidget {
                   '${entries.length} ${entries.length == 1 ? 'item' : 'itens'} · ${formatMoney(dayNet.abs())} previstos',
                   style: const TextStyle(
                     color: DuoColors.textSecondary,
-                    fontSize: 8,
+                    fontSize: 9,
                   ),
                 ),
               ],
@@ -756,18 +795,21 @@ class _DayPanel extends StatelessWidget {
           const Divider(height: 1, color: DuoColors.divider),
           if (errorMessage != null)
             Padding(
-              padding: const EdgeInsets.all(18),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               child: Text(
                 errorMessage!,
                 style: const TextStyle(color: DuoColors.error),
               ),
             )
           else if (entries.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(18),
+            Padding(
+              padding: const EdgeInsets.all(18),
               child: Text(
-                'Nenhuma movimentação financeira neste dia.',
-                style: TextStyle(color: DuoColors.textSecondary, fontSize: 11),
+                emptyMessage,
+                style: const TextStyle(
+                  color: DuoColors.textSecondary,
+                  fontSize: 11,
+                ),
               ),
             )
           else
@@ -830,29 +872,37 @@ class _EntryRow extends StatelessWidget {
     required this.onSettle,
   });
 
+  String get _temporalLabel {
+    final settledAt = entry.transaction?.financialSettledAt;
+    if (entry.transaction?.isFinanciallySettled == true && settledAt != null) {
+      return 'Efetivada em ${DateFormat('dd/MM às HH:mm').format(localTransactionTimestamp(settledAt))}';
+    }
+    return entry.financialStatusLabel;
+  }
+
   @override
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onSettle == null || isSettling ? null : onSettle,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
           children: [
             Container(
-              width: 34,
-              height: 34,
+              width: 38,
+              height: 38,
               decoration: BoxDecoration(
                 color: color.withValues(alpha: .16),
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, color: color, size: 17),
+              child: Icon(icon, color: color, size: 18),
             ),
             const SizedBox(width: 8),
             SizedBox(
-              width: 34,
+              width: 38,
               child: Text(
                 DateFormat('HH:mm').format(entry.date),
-                style: const TextStyle(color: DuoColors.textHint, fontSize: 8),
+                style: const TextStyle(color: DuoColors.textHint, fontSize: 9),
               ),
             ),
             Expanded(
@@ -865,16 +915,16 @@ class _EntryRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: DuoColors.textPrimary,
-                      fontSize: 10,
+                      fontSize: 11,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    entry.financialStatusLabel,
+                    _temporalLabel,
                     style: const TextStyle(
                       color: DuoColors.textSecondary,
-                      fontSize: 8,
+                      fontSize: 9,
                     ),
                   ),
                 ],
@@ -897,7 +947,7 @@ class _EntryRow extends StatelessWidget {
                     label,
                     style: TextStyle(
                       color: color,
-                      fontSize: 7,
+                      fontSize: 8,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -907,7 +957,7 @@ class _EntryRow extends StatelessWidget {
                   '${entry.isIncome ? '+' : '-'} $formattedValue',
                   style: TextStyle(
                     color: color,
-                    fontSize: 9,
+                    fontSize: 10,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
@@ -936,7 +986,7 @@ class _Legend extends StatelessWidget {
       ('Despesas', DuoColors.error),
       ('Faturas', Color(0xFFFFA726)),
       ('Recorrências', Color(0xFF9B6CFF)),
-      ('Compromissos', Color(0xFF4AA3FF)),
+      ('Parcelas', Color(0xFF4AA3FF)),
     ];
 
     return Container(
@@ -961,7 +1011,7 @@ class _Legend extends StatelessWidget {
                   item.$1,
                   style: const TextStyle(
                     color: DuoColors.textSecondary,
-                    fontSize: 8,
+                    fontSize: 9,
                   ),
                 ),
               ],
@@ -973,7 +1023,9 @@ class _Legend extends StatelessWidget {
 }
 
 class _CalendarBottomNav extends StatelessWidget {
-  const _CalendarBottomNav();
+  final VoidCallback? onAdd;
+
+  const _CalendarBottomNav({this.onAdd});
 
   @override
   Widget build(BuildContext context) {
@@ -989,29 +1041,7 @@ class _CalendarBottomNav extends StatelessWidget {
           children: [
             const _NavItem(icon: Icons.home_outlined, label: 'Início'),
             const _NavItem(icon: Icons.swap_horiz_rounded, label: 'Transações'),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 7),
-              child: Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: DuoColors.primary,
-                  boxShadow: [
-                    BoxShadow(
-                      color: DuoColors.primary.withValues(alpha: .35),
-                      blurRadius: 18,
-                      spreadRadius: 2,
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.add_rounded,
-                  color: Colors.white,
-                  size: 27,
-                ),
-              ),
-            ),
+            OrbitHomeCreateButton(onTap: onAdd),
             const _NavItem(
               icon: Icons.calendar_month_rounded,
               label: 'Calendário',

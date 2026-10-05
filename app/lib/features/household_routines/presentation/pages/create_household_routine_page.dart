@@ -35,12 +35,14 @@ class _CreateHouseholdRoutinePageState
   final List<_RoutineStepDraft> _steps = [];
   bool _saving = false;
   bool _recurring = false;
+  late DateTime _firstExecutionAt;
 
   bool get _isEditing => widget.routine != null;
 
   @override
   void initState() {
     super.initState();
+    _firstExecutionAt = DateTime.now();
     final routine = widget.routine;
     if (routine == null) {
       _steps.add(_RoutineStepDraft(assigneeId: widget.currentUserId));
@@ -76,6 +78,38 @@ class _CreateHouseholdRoutinePageState
     final removed = _steps.removeAt(index);
     removed.dispose();
     setState(() {});
+  }
+
+  String _formatDateTime(DateTime value) {
+    final day = value.day.toString().padLeft(2, '0');
+    final month = value.month.toString().padLeft(2, '0');
+    final hour = value.hour.toString().padLeft(2, '0');
+    final minute = value.minute.toString().padLeft(2, '0');
+    return '$day/$month/${value.year} às $hour:$minute';
+  }
+
+  Future<void> _pickFirstExecution() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _firstExecutionAt,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_firstExecutionAt),
+    );
+    if (time == null || !mounted) return;
+    setState(() {
+      _firstExecutionAt = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
+    });
   }
 
   Future<void> _save() async {
@@ -122,7 +156,7 @@ class _CreateHouseholdRoutinePageState
             scope: widget.scope,
             name: _nameController.text,
             steps: steps,
-            startsAt: DateTime.now(),
+            startsAt: _firstExecutionAt,
             repeatEveryDays: repeatDays,
           )
         : await widget.controller.updateRoutine(
@@ -200,6 +234,17 @@ class _CreateHouseholdRoutinePageState
               ),
             ),
           ],
+          if (!_isEditing) ...[
+            const SizedBox(height: 16),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.schedule_rounded),
+              title: const Text('Primeira execução e lembrete'),
+              subtitle: Text(_formatDateTime(_firstExecutionAt)),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: _pickFirstExecution,
+            ),
+          ],
           const SizedBox(height: 24),
           Text(
             'Etapas',
@@ -264,7 +309,7 @@ class _CreateHouseholdRoutinePageState
                 ? 'Salvando...'
                 : _isEditing
                     ? 'Salvar alterações'
-                    : 'Criar e iniciar rotina',
+                    : 'Criar primeira tarefa',
           ),
           ),
         ),

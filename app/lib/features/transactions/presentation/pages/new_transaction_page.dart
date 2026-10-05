@@ -14,7 +14,9 @@ import '../../../../shared/knowledge/taxonomy/taxonomy_item.dart';
 import '../../../receipt_scanner/application/receipt_transaction_item_mapper.dart';
 import '../../../receipt_scanner/application/receipt_product_identity_resolver.dart';
 import '../../../receipt_scanner/domain/models/receipt_transaction_draft.dart';
+import '../../../receipt_scanner/presentation/pages/fiscal_qr_scanner_page.dart';
 import '../../../receipt_scanner/presentation/pages/receipt_scanner_page.dart';
+import '../../../receipt_scanner/presentation/pages/product_barcode_scanner_page.dart';
 import '../../../consumers/presentation/controllers/consumer_controller.dart';
 import '../../../home/data/models/credit_card_model.dart';
 import '../../../home/data/models/wallet_model.dart';
@@ -64,6 +66,7 @@ class NewTransactionPage extends StatefulWidget {
 
 class _NewTransactionPageState extends State<NewTransactionPage> {
   final TextEditingController descriptionController = TextEditingController();
+  final TextEditingController merchantController = TextEditingController();
   final TextEditingController valueController = TextEditingController();
   final TextEditingController notesController = TextEditingController();
   final TransactionController transactionController = TransactionController();
@@ -74,6 +77,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
   final CreditCardRepository _creditCardRepository = CreditCardRepository();
   final ReceiptTransactionItemMapper _receiptItemMapper =
       const ReceiptTransactionItemMapper();
+  final Set<String> _receiptItemIds = {};
 
   String? _partnerDisplayName;
   String? _loadedPartnerMemberId;
@@ -90,6 +94,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
   double currentUserSplitPercent = 50;
   PaymentMethod selectedPaymentMethod = PaymentMethod.pix;
   String? selectedCreditCardId;
+  late String _contextWalletId;
   List<CreditCardModel> _creditCards = const [];
   bool isRecurring = false;
   String recurringFrequency = 'monthly';
@@ -109,9 +114,10 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
   @override
   void initState() {
     super.initState();
+    _contextWalletId = widget.walletId;
     type = widget.initialType == 'income' ? 'income' : 'expense';
     purchaseController.clearPurchase();
-    selectedOriginWalletId = widget.walletId;
+    selectedOriginWalletId = _contextWalletId;
     _syncFinancialCategory();
     _applyReceiptDraft();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -121,19 +127,23 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
     });
   }
 
-  void _applyReceiptDraft() {
-    final draft = widget.receiptDraft;
+  void _applyReceiptDraft([ReceiptTransactionDraft? importedDraft]) {
+    final draft = importedDraft ?? widget.receiptDraft;
     if (draft == null) return;
-    descriptionController.text = draft.description;
-    if (draft.amount != null)
+    if (descriptionController.text.trim().isEmpty) {
+      descriptionController.text = draft.description;
+    }
+    if (draft.amount != null && valueController.text.trim().isEmpty)
       valueController.text = draft.amount!
           .toStringAsFixed(2)
           .replaceAll('.', ',');
-    if (draft.purchaseDate != null) transactionDate = draft.purchaseDate!;
+    if (draft.purchaseDate != null && importedDraft == null)
+      transactionDate = draft.purchaseDate!;
     final suggestedPayment = PaymentMethod.fromValue(
       draft.paymentMethodSuggestion,
     );
-    if (suggestedPayment != null) selectedPaymentMethod = suggestedPayment;
+    if (suggestedPayment != null && importedDraft == null)
+      selectedPaymentMethod = suggestedPayment;
     final now = DateTime.now();
     final items = _receiptItemMapper.map(
       items: draft.items,
@@ -150,8 +160,15 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
         draft.amount == null ||
         (itemsTotal - (draft.discount ?? 0) - draft.amount!).abs() < 0.01;
     if (!canLoadItems) return;
-    purchaseController.setDiscount(draft.discount ?? 0);
+    final merchantName = draft.merchantName?.trim();
+    if (!purchaseController.hasMerchant && merchantName?.isNotEmpty == true) {
+      merchantController.text = merchantName!;
+      purchaseController.setMerchant(merchantName: merchantName);
+    }
+    if (!purchaseController.hasItems)
+      purchaseController.setDiscount(draft.discount ?? 0);
     for (final item in items) {
+      _receiptItemIds.add(item.id);
       purchaseController.addTransactionItem(item);
       transactionController.addItem(item);
     }
@@ -161,6 +178,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
   @override
   void dispose() {
     descriptionController.dispose();
+    merchantController.dispose();
     valueController.dispose();
     notesController.dispose();
     transactionController.dispose();
@@ -169,10 +187,10 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
 
   WalletModel? _resolveActiveWallet() {
     final selectedWallet = widget.walletContext.selectedWallet;
-    if (selectedWallet != null && selectedWallet.id == widget.walletId)
+    if (selectedWallet != null && selectedWallet.id == _contextWalletId)
       return selectedWallet;
     for (final wallet in widget.walletContext.wallets) {
-      if (wallet.id == widget.walletId) return wallet;
+      if (wallet.id == _contextWalletId) return wallet;
     }
     return null;
   }
@@ -404,7 +422,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
 
   WalletModel? _resolveOriginWallet() {
     final wallets = _availableOriginWallets();
-    final id = selectedOriginWalletId ?? widget.walletId;
+    final id = selectedOriginWalletId ?? _contextWalletId;
     for (final wallet in wallets) {
       if (wallet.id == id) return wallet;
     }
@@ -425,6 +443,47 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
     final id = _resolveSelectedFinancialWalletId();
     if (id != selectedFinancialWalletId)
       setState(() => selectedFinancialWalletId = id);
+  }
+
+  WalletModel? get _sharedContextWallet {
+    final userId = FirebaseAuth.instance.currentUser?.uid;
+    if (userId == null) return null;
+    return widget.walletContext.sharedWallets
+        .where((wallet) => wallet.hasPartner && wallet.hasMember(userId))
+        .firstOrNull;
+  }
+
+  WalletModel? get _personalContextWallet {
+    final userId = FirebaseAuth.instance.currentUser?.uid;
+    if (userId == null) return null;
+    return widget.walletContext.wallets
+        .where((wallet) => wallet.isIndividual && wallet.hasMember(userId))
+        .firstOrNull;
+  }
+
+  void _changeTransactionContext(WalletModel target) {
+    if (target.id == _contextWalletId) return;
+    final resetCreditCard = selectedPaymentMethod.isCreditCard;
+    setState(() {
+      _contextWalletId = target.id;
+      selectedOriginWalletId = target.id;
+      selectedPayerMemberId = null;
+      selectedPurchaseDestination = target.isShared
+          ? null
+          : FinancialSplitRules.purchaseForSelf;
+      selectedSplitType = FinancialSplitRules.splitTypeNone;
+      currentUserSplitPercent = 50;
+      if (resetCreditCard) {
+        selectedCreditCardId = null;
+        selectedPaymentMethod = PaymentMethod.pix;
+      }
+      selectedFinancialWalletId = target.isIndividual
+          ? target.id
+          : _resolveSelectedFinancialWalletId();
+    });
+    if (resetCreditCard) {
+      _showMessage('O cartão selecionado foi limpo ao trocar o contexto.');
+    }
   }
 
   Future<void> _loadCreditCards() async {
@@ -452,11 +511,34 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
         _creditCards.isNotEmpty)
       selectedCreditCardId = _creditCards.first.id;
   });
+
+  void _changeCreditCard(String? id) => setState(() {
+    selectedCreditCardId = id;
+    if (!_selectedCreditCardHasInstallmentCycle) {
+      isInstallment = false;
+    }
+  });
   CreditCardModel? _selectedCreditCard() {
     for (final card in _creditCards) {
       if (card.id == selectedCreditCardId) return card;
     }
     return null;
+  }
+
+  bool get _selectedCreditCardHasInstallmentCycle {
+    final card = _selectedCreditCard();
+    return card?.isCredit == true &&
+        card?.closingDay != null &&
+        card?.dueDay != null;
+  }
+
+  bool get _selectedCreditCardIsBalance =>
+      _selectedCreditCard()?.isBalance ?? false;
+
+  bool get _selectedCreditCardMissingInstallmentCycle {
+    final card = _selectedCreditCard();
+    return card?.isCredit == true &&
+        (card?.closingDay == null || card?.dueDay == null);
   }
 
   void _changeRecurring(bool value) => setState(() {
@@ -514,13 +596,17 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
     );
   }
 
-  Future<void> _openAddItemPage({ProductModel? product}) async {
+  Future<void> _openAddItemPage({
+    ProductModel? product,
+    String? initialBarcode,
+  }) async {
     final members = _itemMemberContext();
     final result = await Navigator.push<TransactionItemModel>(
       context,
       MaterialPageRoute(
         builder: (_) => AddTransactionItemPage(
           initialProduct: product,
+          initialBarcode: initialBarcode,
           productRepository: widget.productRepository,
           currentMemberId: members.currentId,
           partnerMemberId: members.partnerId,
@@ -632,24 +718,18 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
     _syncValueWithPurchaseTotal();
   }
 
-  /// Resolve somente itens confirmados na revisão OCR. A identidade é a do
+  /// Resolve somente itens confirmados na revisão fiscal. A identidade é a do
   /// produto específico; categoria financeira nunca participa do vínculo.
   Future<void> _resolveReceiptProducts(String userId) async {
     final resolver = ReceiptProductIdentityResolver(widget.productRepository);
     for (final item in List<PurchaseItemModel>.of(purchaseController.items)) {
-      if (item.productId?.trim().isNotEmpty == true) {
-        if (widget.productRepository.findById(item.productId!) == null) {
-          throw StateError('Produto selecionado não está mais disponível.');
-        }
-        continue;
-      }
-      final product = await resolver.resolveConfirmedItem(
+      if (!_receiptItemIds.contains(item.id)) continue;
+      final resolved = await resolver.resolvePurchaseItem(
         userId: userId,
         item: item,
       );
-      if (product == null) continue;
       final updated = purchaseController.toTransactionItem(
-        item: item.copyWith(productId: product.id),
+        item: resolved,
         transactionId: item.purchaseId,
       );
       purchaseController.updateTransactionItem(
@@ -721,6 +801,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
       return;
     }
     final originWallet = _resolveOriginWallet() ?? activeWallet;
+    final transactionWallet = originWallet;
     final config = _resolveFinancialSplitConfiguration(
       wallet: originWallet,
       currentUserMemberId: user.uid,
@@ -729,8 +810,17 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
     final purchaseDestination = config.resolvePurchaseDestination(
       selectedPurchaseDestination,
     );
+    final isSharedTransactionContext = transactionWallet.isShared;
+    final splitEnabled =
+        isSharedTransactionContext && transactionWallet.divideExpensesEnabled;
+    final effectiveSplitType = splitEnabled
+        ? selectedSplitType
+        : FinancialSplitRules.splitTypeNone;
+    final effectivePurchaseDestination = isSharedTransactionContext
+        ? purchaseDestination
+        : FinancialSplitRules.purchaseForSelf;
     final partnerMemberId = config.partnerMemberId;
-    if (selectedSplitType != FinancialSplitRules.splitTypeNone &&
+    if (effectiveSplitType != FinancialSplitRules.splitTypeNone &&
         (partnerMemberId == null || partnerMemberId.isEmpty)) {
       _showMessage('Conecte o parceiro para dividir esta transação.');
       return;
@@ -751,16 +841,25 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
         _showMessage('Cadastre ou selecione um cartão de crédito.');
         return;
       }
+      if (isInstallment && card.isBalance) {
+        _showMessage('Cartão de saldo não permite compras parceladas.');
+        return;
+      }
+      if (isInstallment && (card.closingDay == null || card.dueDay == null)) {
+        _showMessage(
+          'Este cartão não possui ciclo de fatura para parcelamento.',
+        );
+        return;
+      }
       financialWalletId = card.walletId;
       paymentSourceId = card.id;
     } else if (selectedPaymentMethod.requiresPaymentSource) {
       paymentSourceId = financialWalletId;
     }
-    final transactionWallet = originWallet;
     if (!selectedPaymentMethod.isCreditCard) {
       financialWalletId = transactionWallet.id;
     }
-    if (financialWalletId == null) {
+    if (!selectedPaymentMethod.isCreditCard && financialWalletId == null) {
       _showMessage(
         'Selecione uma conta de origem para registrar esta movimentação.',
       );
@@ -768,7 +867,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
     }
     final id = DateTime.now().millisecondsSinceEpoch.toString();
     try {
-      if (widget.receiptDraft != null) {
+      if (_receiptItemIds.isNotEmpty) {
         await _resolveReceiptProducts(user.uid);
       }
       final consumerId = await _resolveConsumerId(transactionWallet.id);
@@ -779,6 +878,11 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
             id: id,
             userId: user.uid,
             walletId: transactionWallet.id,
+            scopeId: HouseholdScopeId.forContext(
+              currentUserId: user.uid,
+              isShared: transactionWallet.isShared,
+              memberIds: transactionWallet.memberIds,
+            ),
             consumerId: consumerId,
             purchaseDate: transactionDate,
           ),
@@ -804,9 +908,9 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
         category: selectedCategory.name,
         subcategory: selectedSubcategory?.name ?? 'Sem subcategoria',
         paidByMemberId: payerMemberId,
-        purchaseFor: purchaseDestination,
+        purchaseFor: effectivePurchaseDestination,
         partnerMemberId: partnerMemberId,
-        splitType: selectedSplitType,
+        splitType: effectiveSplitType,
         memberShares: _buildCustomMemberShares(
           value: value,
           currentUserId: user.uid,
@@ -819,7 +923,10 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
         recurringNeverEnds: isRecurring ? recurringNeverEnds : true,
         isInstallment: isInstallment,
         installmentCount: installmentCount,
-        firstInstallmentDate: isInstallment ? firstInstallmentDate : null,
+        firstInstallmentDate:
+            isInstallment && !selectedPaymentMethod.isCreditCard
+            ? firstInstallmentDate
+            : null,
         notes: notesController.text,
         financialWalletId: financialWalletId,
         paymentMethod: selectedPaymentMethod,
@@ -828,8 +935,10 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
         householdListScopeId: HouseholdScopeId.forContext(
           currentUserId: user.uid,
           isShared:
-              purchaseDestination == FinancialSplitRules.purchaseForPartner ||
-              purchaseDestination == FinancialSplitRules.purchaseForBoth,
+              effectivePurchaseDestination ==
+                  FinancialSplitRules.purchaseForPartner ||
+              effectivePurchaseDestination ==
+                  FinancialSplitRules.purchaseForBoth,
           memberIds: transactionWallet.memberIds,
         ),
       );
@@ -888,18 +997,71 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
       ),
     );
     if (!mounted || draft == null) return;
-    await Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (_) => NewTransactionPage(
-          walletContext: widget.walletContext,
-          walletId: widget.walletId,
-          consumerController: widget.consumerController,
-          purchaseController: widget.purchaseController,
-          productRepository: widget.productRepository,
-          receiptDraft: draft,
+    final hasDraft =
+        descriptionController.text.trim().isNotEmpty ||
+        valueController.text.trim().isNotEmpty ||
+        purchaseController.hasItems;
+    if (hasDraft) {
+      final apply = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Adicionar leitura ao rascunho?'),
+          content: const Text(
+            'Os campos já preenchidos serão preservados. Os itens lidos serão adicionados para sua revisão antes de salvar.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Adicionar para revisar'),
+            ),
+          ],
         ),
-      ),
+      );
+      if (apply != true || !mounted) return;
+    }
+    setState(() => _applyReceiptDraft(draft));
+    _showMessage(
+      'Leitura adicionada ao rascunho. Revise os itens antes de salvar.',
+    );
+  }
+
+  // TEMPORÁRIO QA: remover após a captura do QR fiscal no Galaxy S20.
+  // Este acesso apenas abre o scanner instrumentado e descarta o retorno.
+  Future<void> _openFiscalQrScannerQa() async {
+    await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const FiscalQrScannerPage()),
+    );
+  }
+
+  Future<void> _openBarcodeScanner() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      try {
+        await widget.productRepository.initialize(userId: user.uid);
+      } catch (_) {
+        _showMessage(
+          'Não foi possível carregar os produtos para a conferência.',
+        );
+        return;
+      }
+    }
+    final barcode = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const ProductBarcodeScannerPage()),
+    );
+    if (!mounted || barcode == null) return;
+    final product = widget.productRepository.findByIdentity(
+      name: '',
+      barcode: barcode,
+    );
+    await _openAddItemPage(
+      product: product,
+      initialBarcode: product == null ? barcode : null,
     );
   }
 
@@ -937,8 +1099,9 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
             label: 'Cartão',
             value: _selectedCreditCard()?.id,
             icon: Icons.credit_card_rounded,
-            helperText:
-                'A compra entrará na fatura e não debitará a conta agora.',
+            helperText: _selectedCreditCard()?.isBalance ?? false
+                ? 'A compra debitará diretamente o saldo deste cartão.'
+                : 'A compra entrará na fatura e não debitará a conta agora.',
             items: _creditCards
                 .map(
                   (card) => DropdownMenuItem(
@@ -955,7 +1118,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
             onChanged: !enabled || _creditCards.isEmpty
                 ? null
                 : (id) {
-                    setState(() => selectedCreditCardId = id);
+                    _changeCreditCard(id);
                     onSelectionChanged?.call();
                   },
           ),
@@ -1081,6 +1244,15 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
           Navigator.pop(context);
           _openReceiptScanner();
         },
+        // TEMPORÁRIO QA: não habilita consulta estruturada nem importa dados.
+        onScanFiscalQrQa: () {
+          Navigator.pop(context);
+          _openFiscalQrScannerQa();
+        },
+        onScanBarcode: () {
+          Navigator.pop(context);
+          _openBarcodeScanner();
+        },
       ),
     );
   }
@@ -1172,7 +1344,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
                 title: Text(wallet.name),
                 subtitle: Text(_money(wallet.balance)),
                 trailing:
-                    wallet.id == (selectedOriginWalletId ?? widget.walletId)
+                    wallet.id == (selectedOriginWalletId ?? _contextWalletId)
                     ? const Icon(Icons.check, color: transactionAccent)
                     : null,
                 onTap: () {
@@ -1377,7 +1549,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
         : null;
     final resolvedPayer = config?.resolvePayerMemberId(selectedPayerMemberId);
     final showWallet =
-        currentUser != null && selectedPaymentMethod.affectsBalanceImmediately;
+        currentUser != null && selectedPaymentMethod.requiresPaymentSource;
     final theme = Theme.of(context);
     return Theme(
       data: theme.copyWith(
@@ -1461,6 +1633,26 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
                     ],
                   ),
                 ),
+                if (_sharedContextWallet != null &&
+                    _personalContextWallet != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(value: 'personal', label: Text('Eu')),
+                        ButtonSegment(value: 'shared', label: Text('Nós')),
+                      ],
+                      selected: {
+                        activeWallet?.isShared == true ? 'shared' : 'personal',
+                      },
+                      onSelectionChanged: (selection) {
+                        final target = selection.first == 'shared'
+                            ? _sharedContextWallet
+                            : _personalContextWallet;
+                        if (target != null) _changeTransactionContext(target);
+                      },
+                    ),
+                  ),
                 Expanded(
                   child: AbsorbPointer(
                     absorbing: _isSaving,
@@ -1474,6 +1666,34 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
                             onChanged: _changeType,
                           ),
                           const SizedBox(height: 10),
+                          TransactionPanel(
+                            child: TextField(
+                              controller: descriptionController,
+                              textCapitalization: TextCapitalization.sentences,
+                              decoration: const InputDecoration(
+                                labelText: 'Nome da transação',
+                                hintText: 'Ex.: Compra no Condor',
+                                helperText:
+                                    'Identifica a transação no histórico. O estabelecimento dos itens é mantido separadamente.',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          if (purchaseController.hasItems) ...[
+                            TransactionPanel(
+                              child: TextField(
+                                controller: merchantController,
+                                textCapitalization: TextCapitalization.words,
+                                onChanged: (value) => purchaseController
+                                    .setMerchant(merchantName: value),
+                                decoration: const InputDecoration(
+                                  labelText: 'Estabelecimento (opcional)',
+                                  prefixIcon: Icon(Icons.storefront_outlined),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
                           TransactionPanel(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1749,6 +1969,21 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
                                         ),
                                       ),
                                     ),
+                                  if (purchaseController.discount > 0) ...[
+                                    const Divider(height: 20),
+                                    _summaryLine(
+                                      'Subtotal dos itens',
+                                      _money(purchaseController.subtotal),
+                                    ),
+                                    _summaryLine(
+                                      'Descontos',
+                                      '-${_money(purchaseController.discount)}',
+                                    ),
+                                    _summaryLine(
+                                      'Total',
+                                      _money(purchaseController.total),
+                                    ),
+                                  ],
                                   const SizedBox(height: 6),
                                   SizedBox(
                                     width: double.infinity,
@@ -1872,7 +2107,8 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
                               ),
                             ),
                             const SizedBox(height: 10),
-                            if (config != null)
+                            if (config != null &&
+                                activeWallet?.isShared == true)
                               FinancialSplitSection(
                                 enabled: !_isSaving,
                                 configuration: config,
@@ -1885,6 +2121,8 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
                                       selectedPurchaseDestination,
                                     ),
                                 selectedSplitType: selectedSplitType,
+                                showSplitOptions:
+                                    activeWallet!.divideExpensesEnabled,
                                 currentUserPercent: currentUserSplitPercent,
                                 partnerDisplayName: _partnerDisplayName,
                                 onPayerChanged: _changePayer,
@@ -1895,17 +2133,29 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
                                     _changeCurrentUserSplitPercent,
                               ),
                             const SizedBox(height: 10),
-                            InstallmentTransactionSection(
-                              enabled: !_isSaving,
-                              isInstallment: isInstallment,
-                              installmentCount: installmentCount,
-                              firstInstallmentDate: firstInstallmentDate,
-                              onInstallmentChanged: _changeInstallment,
-                              onInstallmentCountChanged:
-                                  _changeInstallmentCount,
-                              onFirstInstallmentDateChanged:
-                                  _changeFirstInstallmentDate,
-                            ),
+                            if (selectedPaymentMethod.isCreditCard &&
+                                _selectedCreditCardMissingInstallmentCycle)
+                              const TransactionPanel(
+                                child: Text(
+                                  'Este cartão não possui ciclo de fatura para parcelamento.',
+                                ),
+                              )
+                            else
+                              InstallmentTransactionSection(
+                                enabled: !_isSaving,
+                                available: !_selectedCreditCardIsBalance,
+                                automaticFirstInstallmentDate:
+                                    selectedPaymentMethod.isCreditCard &&
+                                    _selectedCreditCardHasInstallmentCycle,
+                                isInstallment: isInstallment,
+                                installmentCount: installmentCount,
+                                firstInstallmentDate: firstInstallmentDate,
+                                onInstallmentChanged: _changeInstallment,
+                                onInstallmentCountChanged:
+                                    _changeInstallmentCount,
+                                onFirstInstallmentDateChanged:
+                                    _changeFirstInstallmentDate,
+                              ),
                             const SizedBox(height: 10),
                             RecurringTransactionSection(
                               enabled: !_isSaving,

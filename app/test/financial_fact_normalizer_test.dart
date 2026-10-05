@@ -353,7 +353,7 @@ void main() {
     expect(fact.source.installmentCount, 6);
   });
 
-  test('15. parcela futura é compromisso e nunca gasto antecipado', () {
+  test('15. parcela futura no cartão é composta somente pela fatura', () {
     final fact = normalize(
       transactions: [
         transaction(
@@ -367,8 +367,42 @@ void main() {
       ],
     ).facts.single;
     expect(fact.economic, isNull);
-    expect(fact.commitment?.kind, FinancialCommitmentKind.installment);
-    expect(fact.commitment?.direction, FinancialCommitmentDirection.outflow);
+    expect(fact.commitment, isNull);
+    expect(
+      fact.commitmentSuppressionReason,
+      FinancialFactSuppressionReason.creditCardPurchaseRequiresInvoiceLink,
+    );
+  });
+
+  test('fatura aberta é o único compromisso da compra parcelada no cartão', () {
+    final result = normalize(
+      referenceAt: DateTime(2026, 8, 15),
+      until: DateTime(2026, 9, 30),
+      transactions: [
+        transaction(
+          id: 'parcela-cartao',
+          date: DateTime(2026, 9, 10),
+          financialStatus: 'invoice',
+          paymentMethod: 'creditCard',
+          isInstallment: true,
+          installmentNumber: 2,
+          installmentGroupId: 'compra-30',
+        ),
+      ],
+      invoices: [
+        FinancialCardInvoiceSource(
+          invoice: invoice(id: '2026-09', total: 10),
+          walletId: solo.id,
+        ),
+      ],
+    );
+
+    expect(result.commitments, hasLength(1));
+    expect(
+      result.commitments.single.kind,
+      FinancialCommitmentKind.creditCardInvoice,
+    );
+    expect(result.commitments.single.amount, 10);
   });
 
   test('parcelas-filhas evoluem de janeiro a março pelo estado recebido', () {
@@ -412,17 +446,14 @@ void main() {
     expect(januaryCurrent.economic?.amount, 100);
     expect(januaryCurrent.cash, isNull);
     expect(januaryFuture.economic, isNull);
-    expect(januaryFuture.commitment?.kind, FinancialCommitmentKind.installment);
+    expect(januaryFuture.commitment, isNull);
 
     final februaryCurrent = factAt(DateTime(2026, 2, 28), 'installment-2');
     final februaryFuture = factAt(DateTime(2026, 2, 28), 'installment-3');
     expect(februaryCurrent.economic?.amount, 100);
     expect(februaryCurrent.cash, isNull);
     expect(februaryFuture.economic, isNull);
-    expect(
-      februaryFuture.commitment?.kind,
-      FinancialCommitmentKind.installment,
-    );
+    expect(februaryFuture.commitment, isNull);
 
     final marchCurrent = factAt(DateTime(2026, 3, 31), 'installment-3');
     expect(marchCurrent.economic, isNull);
@@ -497,12 +528,12 @@ void main() {
       (fact) => fact.source.id == 'outside-horizon',
     );
     expect(within.economic, isNull);
-    expect(within.commitment?.kind, FinancialCommitmentKind.installment);
+    expect(within.commitment, isNull);
     expect(outside.economic, isNull);
     expect(outside.commitment, isNull);
     expect(
       outside.commitmentSuppressionReason,
-      FinancialFactSuppressionReason.installmentOutsideCommitmentHorizon,
+      FinancialFactSuppressionReason.creditCardPurchaseRequiresInvoiceLink,
     );
   });
 

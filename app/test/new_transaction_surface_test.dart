@@ -69,10 +69,12 @@ void main() {
             controller: controller,
             productRepository: products,
             onAdd: (_) async {},
+            onCreateInline: (_, _) async {},
             onEdit: (_) async {
               edits++;
             },
             onScan: () {},
+            onScanBarcode: () {},
             onRemove: (item) => controller.removeItem(item.id),
             onRestore: controller.addPurchaseItem,
             onQuantityChanged: (item, quantity) =>
@@ -145,11 +147,13 @@ void main() {
                     controller: controller,
                     productRepository: ProductRepository(),
                     onAdd: (_) async {},
+                    onCreateInline: (_, _) async {},
                     onEdit: (_) async {},
                     onRemove: (_) {},
                     onRestore: (_) {},
                     onQuantityChanged: (_, _) {},
                     onScan: () {},
+                    onScanBarcode: () {},
                   ),
                 ),
               ],

@@ -4,14 +4,22 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../home/data/models/wallet_model.dart';
 import '../../data/models/transaction_model.dart';
 import '../../domain/models/shared_transaction_confirmation_status.dart';
+import '../transaction_timestamp_presentation.dart';
 import '../controllers/transaction_controller.dart';
 import 'transaction_detail_page.dart';
+import 'purchase_detail_page.dart';
+import '../../../consumption/application/purchase_consumption_loader.dart';
+import '../../../auth/data/repositories/user_repository.dart';
+import '../../../home/data/repositories/wallet_repository.dart';
+import '../../data/repositories/firebase_purchase_repository.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class HistoryPage extends StatefulWidget {
   final WalletModel wallet;
   final List<TransactionModel> transactions;
   final TransactionController? transactionController;
   final String? currentUserId;
+  final PurchaseConsumptionLoader? purchaseLoader;
 
   const HistoryPage({
     super.key,
@@ -19,6 +27,7 @@ class HistoryPage extends StatefulWidget {
     required this.transactions,
     this.transactionController,
     this.currentUserId,
+    this.purchaseLoader,
   });
 
   @override
@@ -95,10 +104,44 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   Future<void> _openTransactionDetail(TransactionModel transaction) async {
+    if (_processingTransactionId != null) return;
+    PurchaseConsumptionData? purchaseData;
+    PurchaseConsumptionLoader? loader;
+    setState(() => _processingTransactionId = transaction.id);
+    try {
+      if (transaction.type == 'expense') {
+        final userId =
+            widget.currentUserId ?? FirebaseAuth.instance.currentUser?.uid;
+        if (userId != null) {
+          loader =
+              widget.purchaseLoader ??
+              PurchaseConsumptionLoader(
+                purchases: FirebasePurchaseRepository(),
+                wallets: WalletRepository(),
+                users: UserRepository(),
+              );
+          final resolved = await loader.load(
+            transaction: transaction,
+            currentUserId: userId,
+          );
+          if (resolved.purchase.items.isNotEmpty) purchaseData = resolved;
+        }
+      }
+    } catch (_) {
+      // Missing, unavailable or unproven purchases keep the common detail.
+    }
+    if (!mounted) return;
+    setState(() => _processingTransactionId = null);
     final result = await Navigator.push<TransactionDetailResult>(
       context,
       MaterialPageRoute(
-        builder: (_) => TransactionDetailPage(transaction: transaction),
+        builder: (_) => purchaseData == null
+            ? TransactionDetailPage(transaction: transaction)
+            : PurchaseDetailPage(
+                transaction: transaction,
+                data: purchaseData,
+                repository: loader!.purchases,
+              ),
       ),
     );
     if (result == null || !mounted) return;
@@ -228,11 +271,14 @@ class _HistoryPageState extends State<HistoryPage> {
                         const SizedBox(height: AppSpacing.sm),
                     itemBuilder: (context, index) {
                       final transaction = _transactions[index];
+                      final displayedAt = localTransactionTimestamp(
+                        transaction.financialSettledAt ?? transaction.createdAt,
+                      );
                       return _TransactionHistoryCard(
                         transaction: transaction,
                         formattedValue: _formatValue(transaction),
-                        formattedDate: _formatDate(transaction.date),
-                        formattedTime: _formatTime(transaction.date),
+                        formattedDate: _formatDate(displayedAt),
+                        formattedTime: _formatTime(displayedAt),
                         isAuthor: _isTransactionAuthor(transaction),
                         canRespond: _canCurrentUserRespond(transaction),
                         isProcessing: _isProcessing(transaction),
@@ -253,10 +299,7 @@ class _WalletHeader extends StatelessWidget {
   final WalletModel wallet;
   final int transactionCount;
 
-  const _WalletHeader({
-    required this.wallet,
-    required this.transactionCount,
-  });
+  const _WalletHeader({required this.wallet, required this.transactionCount});
 
   @override
   Widget build(BuildContext context) {
@@ -291,8 +334,8 @@ class _WalletHeader extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -367,13 +410,12 @@ class _TransactionHistoryCard extends StatelessWidget {
                           transaction.description,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         Text(
-                          '$formattedDate às $formattedTime',
+                          '${transaction.financialSettledAt == null ? 'Incluída em' : 'Efetivada em'} $formattedDate às $formattedTime',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
@@ -415,7 +457,9 @@ class _TransactionHistoryCard extends StatelessWidget {
                             ? const SizedBox(
                                 width: 18,
                                 height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               )
                             : const Icon(Icons.check_rounded),
                         label: Text(isProcessing ? 'Salvando...' : 'Aceitar'),
@@ -451,9 +495,7 @@ class _ConfirmationStatusChip extends StatelessWidget {
 
     switch (status) {
       case SharedTransactionConfirmationStatus.pending:
-        label = isAuthor
-            ? 'Aguardando confirmação'
-            : 'Aguardando sua resposta';
+        label = isAuthor ? 'Aguardando confirmação' : 'Aguardando sua resposta';
         icon = Icons.schedule_rounded;
         foregroundColor = Colors.orange.shade800;
         backgroundColor = Colors.orange.withValues(alpha: 0.12);
@@ -489,9 +531,9 @@ class _ConfirmationStatusChip extends StatelessWidget {
               child: Text(
                 label,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: foregroundColor,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  color: foregroundColor,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],

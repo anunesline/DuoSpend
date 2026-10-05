@@ -105,8 +105,16 @@ class ShoppingListTransactionSynchronizer
                 // A textual fallback remains only for legacy list entries with
                 // no canonical product. A conflicting canonical product never
                 // matches by name.
-                _legacyCandidates(pendingByIdentity[identity])
-          : pendingByIdentity[identity];
+                _legacyCandidates(pendingByIdentity[identity]) ??
+                _legacyCandidates(_legacyIdentityCandidates(
+                  pendingByIdentity,
+                  identity,
+                ))
+          : pendingByIdentity[identity] ??
+                _legacyCandidates(_legacyIdentityCandidates(
+                  pendingByIdentity,
+                  identity,
+                ));
       if (candidatesByList == null) continue;
       if (candidatesByList.length != 1) {
         ambiguousItems++;
@@ -162,5 +170,17 @@ class ShoppingListTransactionSynchronizer
       if (legacy.isNotEmpty) filtered[entry.key] = legacy;
     }
     return filtered.isEmpty ? null : filtered;
+  }
+
+  Map<String, List<HouseholdListItem>>? _legacyIdentityCandidates(
+    Map<String, Map<String, List<HouseholdListItem>>> candidates,
+    String identity,
+  ) {
+    final legacyIdentity = identity
+        .split(' ')
+        .where((token) => token != 'de')
+        .join(' ');
+    if (legacyIdentity == identity) return null;
+    return candidates[legacyIdentity];
   }
 }

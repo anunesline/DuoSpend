@@ -18,14 +18,14 @@ import '../../domain/usecases/create_recurring_transaction_usecase.dart';
 class CreateTransactionResult {
   final TransactionModel transaction;
   final WalletModel transactionWallet;
-  final WalletModel financialWallet;
+  final WalletModel? financialWallet;
   final FinancialSplitResult financialSplit;
   final List<TransactionModel> transactions;
 
   const CreateTransactionResult({
     required this.transaction,
     required this.transactionWallet,
-    required this.financialWallet,
+    this.financialWallet,
     required this.financialSplit,
     this.transactions = const [],
   });
@@ -37,12 +37,10 @@ class CreateTransactionUseCase {
   final CreditCardRepository _creditCardRepository;
   final FinancialSplitService _financialSplitService;
   final BalanceSettlementSynchronizer _settlementSynchronizer;
-  final SharedTransactionConfirmationService
-      _confirmationService;
-  final CreateRecurringTransactionUseCase?
-      _createRecurringTransactionUseCase;
+  final SharedTransactionConfirmationService _confirmationService;
+  final CreateRecurringTransactionUseCase? _createRecurringTransactionUseCase;
   final CreateInstallmentTransactionsUseCase
-      _createInstallmentTransactionsUseCase;
+  _createInstallmentTransactionsUseCase;
 
   CreateTransactionUseCase({
     required TransactionRepository transactionRepository,
@@ -52,22 +50,18 @@ class CreateTransactionUseCase {
     required BalanceSettlementSynchronizer settlementSynchronizer,
     SharedTransactionConfirmationService confirmationService =
         const SharedTransactionConfirmationService(),
-    CreateRecurringTransactionUseCase?
-        createRecurringTransactionUseCase,
-    CreateInstallmentTransactionsUseCase
-        createInstallmentTransactionsUseCase =
-            const CreateInstallmentTransactionsUseCase(),
-  })  : _transactionRepository = transactionRepository,
-        _walletRepository = walletRepository,
-        _creditCardRepository =
-            creditCardRepository ?? CreditCardRepository(),
-        _financialSplitService = financialSplitService,
-        _settlementSynchronizer = settlementSynchronizer,
-        _confirmationService = confirmationService,
-        _createRecurringTransactionUseCase =
-            createRecurringTransactionUseCase,
-        _createInstallmentTransactionsUseCase =
-            createInstallmentTransactionsUseCase;
+    CreateRecurringTransactionUseCase? createRecurringTransactionUseCase,
+    CreateInstallmentTransactionsUseCase createInstallmentTransactionsUseCase =
+        const CreateInstallmentTransactionsUseCase(),
+  }) : _transactionRepository = transactionRepository,
+       _walletRepository = walletRepository,
+       _creditCardRepository = creditCardRepository ?? CreditCardRepository(),
+       _financialSplitService = financialSplitService,
+       _settlementSynchronizer = settlementSynchronizer,
+       _confirmationService = confirmationService,
+       _createRecurringTransactionUseCase = createRecurringTransactionUseCase,
+       _createInstallmentTransactionsUseCase =
+           createInstallmentTransactionsUseCase;
 
   Future<CreateTransactionResult> call({
     required String transactionId,
@@ -98,6 +92,7 @@ class CreateTransactionUseCase {
     String? paymentSourceId,
     String? financialWalletId,
     DateTime? transactionDate,
+    DateTime? createdAt,
   }) async {
     final normalizedTransactionId = transactionId.trim();
     final normalizedDescription = description.trim();
@@ -107,10 +102,9 @@ class CreateTransactionUseCase {
     final normalizedPaidByMemberId = paidByMemberId.trim();
     final normalizedConsumerId = consumerId?.trim();
     final normalizedNotes = notes?.trim();
-    final normalizedPaymentSourceId =
-        paymentSourceId?.trim();
-    final normalizedFinancialWalletId =
-        financialWalletId?.trim();
+    final normalizedPaymentSourceId = paymentSourceId?.trim();
+    final normalizedFinancialWalletId = financialWalletId?.trim();
+    final creationTimestamp = createdAt ?? DateTime.now();
 
     _validateInput(
       transactionId: normalizedTransactionId,
@@ -128,6 +122,28 @@ class CreateTransactionUseCase {
       paymentSourceId: normalizedPaymentSourceId,
     );
 
+    var usesBalanceCard = false;
+    var creditCardHasCycle = false;
+    if (paymentMethod?.isCreditCard ?? false) {
+      final card = await _creditCardRepository.getCardById(
+        normalizedPaymentSourceId!,
+      );
+      if (card == null || !card.isActive) {
+        throw Exception('Cartão indisponível.');
+      }
+      usesBalanceCard = card.isBalance;
+      if (usesBalanceCard && isInstallment) {
+        throw Exception('Cartão de saldo não permite compras parceladas.');
+      }
+      creditCardHasCycle =
+          card.isCredit && card.closingDay != null && card.dueDay != null;
+      if (isInstallment && !creditCardHasCycle) {
+        throw StateError(
+          'Cartão de crédito sem ciclo de fatura para parcelamento.',
+        );
+      }
+    }
+
     if (isRecurring && isInstallment) {
       throw Exception(
         'Uma transação não pode ser recorrente e parcelada ao mesmo tempo.',
@@ -139,15 +155,19 @@ class CreateTransactionUseCase {
       wallet: wallet,
     );
 
-    final financialWallet = await _resolveFinancialWallet(
-      paidByMemberId: normalizedPaidByMemberId,
-      financialWalletId: normalizedFinancialWalletId,
-    );
+    // Compras em cartão não movimentam uma carteira externa no momento do
+    // lançamento. Crédito cria uma fatura e cartão de saldo movimenta o saldo
+    // do próprio instrumento; portanto, ambos podem existir sem walletId.
+    final financialWallet = paymentMethod?.isCreditCard ?? false
+        ? null
+        : await _resolveFinancialWallet(
+            paidByMemberId: normalizedPaidByMemberId,
+            financialWalletId: normalizedFinancialWalletId,
+          );
 
-    final resolvedSplitType = splitType ??
-        FinancialSplitRules.automaticSplitTypeForPurchase(
-          purchaseFor,
-        );
+    final resolvedSplitType =
+        splitType ??
+        FinancialSplitRules.automaticSplitTypeForPurchase(purchaseFor);
 
     final financialSplit = _financialSplitService.calculateSplit(
       value: value,
@@ -160,7 +180,7 @@ class CreateTransactionUseCase {
 
     final hasFinancialSplit =
         financialSplit.splitType != 'none' &&
-            financialSplit.memberShares.isNotEmpty;
+        financialSplit.memberShares.isNotEmpty;
 
     final confirmationDecision = _confirmationService.resolve(
       wallet: transactionWallet,
@@ -174,13 +194,12 @@ class CreateTransactionUseCase {
       description: normalizedDescription,
       value: value,
       type: type,
-      date: transactionDate ?? DateTime.now(),
+      date: transactionDate ?? creationTimestamp,
+      createdAt: creationTimestamp,
       walletId: transactionWallet.id,
-      consumerId:
-          normalizedConsumerId == null ||
-                  normalizedConsumerId.isEmpty
-              ? null
-              : normalizedConsumerId,
+      consumerId: normalizedConsumerId == null || normalizedConsumerId.isEmpty
+          ? null
+          : normalizedConsumerId,
       category: normalizedCategory,
       subcategory: normalizedSubcategory,
       paidByMemberId: normalizedPaidByMemberId,
@@ -188,8 +207,7 @@ class CreateTransactionUseCase {
       splitType: financialSplit.splitType,
       memberShares: financialSplit.memberShares,
       confirmationStatus: confirmationDecision.status,
-      confirmationRequestedAt:
-          confirmationDecision.requestedAt,
+      confirmationRequestedAt: confirmationDecision.requestedAt,
       isRecurring: isRecurring,
       recurringFrequency: recurringFrequency,
       recurringStartDate: recurringStartDate,
@@ -204,31 +222,27 @@ class CreateTransactionUseCase {
           ? null
           : normalizedNotes,
       items: items
-          .map(
-            (item) => item.copyWith(
-              transactionId: normalizedTransactionId,
-            ),
-          )
+          .map((item) => item.copyWith(transactionId: normalizedTransactionId))
           .toList(),
     );
 
     final recurringUseCase =
         _createRecurringTransactionUseCase ??
-            CreateRecurringTransactionUseCase(
-              recurringService:
-                  const RecurringTransactionService(),
-            );
+        CreateRecurringTransactionUseCase(
+          recurringService: const RecurringTransactionService(),
+        );
 
     final generatedTransactions = isInstallment
         ? _createInstallmentTransactionsUseCase.execute(
             transaction: baseTransaction,
             installmentCount: installmentCount,
-            firstInstallmentDate:
-                firstInstallmentDate ?? DateTime.now(),
+            // Crédito usa a data real da compra. O repositório aplica o mesmo
+            // ciclo do cartão a cada parcela ao criar as faturas.
+            firstInstallmentDate: paymentMethod?.isCreditCard == true
+                ? baseTransaction.date
+                : firstInstallmentDate ?? DateTime.now(),
           )
-        : <TransactionModel>[
-            recurringUseCase.execute(baseTransaction),
-          ];
+        : <TransactionModel>[recurringUseCase.execute(baseTransaction)];
     final transactionsWithShares = isInstallment
         ? _applyInstallmentShares(
             transactions: generatedTransactions,
@@ -238,6 +252,7 @@ class CreateTransactionUseCase {
     final transactions = _applyFinancialStatuses(
       transactions: transactionsWithShares,
       paymentMethod: paymentMethod,
+      forceSettled: usesBalanceCard,
     );
     final transaction = transactions.first;
 
@@ -246,11 +261,19 @@ class CreateTransactionUseCase {
       // O limite total fica comprometido e cada parcela entra
       // na fatura correspondente à sua data.
       for (final installment in transactions) {
-        await _creditCardRepository.registerPurchase(
-          cardId: normalizedPaymentSourceId!,
-          transactionModel: installment,
-          transactionWallet: transactionWallet,
-        );
+        if (usesBalanceCard) {
+          await _creditCardRepository.registerBalancePurchase(
+            cardId: normalizedPaymentSourceId!,
+            transactionModel: installment,
+            transactionWallet: transactionWallet,
+          );
+        } else {
+          await _creditCardRepository.registerPurchase(
+            cardId: normalizedPaymentSourceId!,
+            transactionModel: installment,
+            transactionWallet: transactionWallet,
+          );
+        }
       }
     } else {
       await _transactionRepository.addTransactions(
@@ -259,7 +282,7 @@ class CreateTransactionUseCase {
       );
     }
 
-    if (transaction.isFinanciallySettled) {
+    if (transaction.isFinanciallySettled && financialWallet != null) {
       await _applyImmediateFinancialImpact(
         paymentMethod: paymentMethod,
         financialWallet: financialWallet,
@@ -270,9 +293,7 @@ class CreateTransactionUseCase {
 
     if (transactionWallet.isShared &&
         confirmationDecision.shouldSynchronizeSettlement) {
-      await _settlementSynchronizer.synchronize(
-        walletId: transactionWallet.id,
-      );
+      await _settlementSynchronizer.synchronize(walletId: transactionWallet.id);
     }
 
     return CreateTransactionResult(
@@ -287,12 +308,19 @@ class CreateTransactionUseCase {
   List<TransactionModel> _applyFinancialStatuses({
     required List<TransactionModel> transactions,
     required PaymentMethod? paymentMethod,
+    bool forceSettled = false,
   }) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
 
     return List<TransactionModel>.unmodifiable(
       transactions.map((transaction) {
+        if (forceSettled) {
+          return transaction.copyWith(
+            financialStatus: 'settled',
+            financialSettledAt: now,
+          );
+        }
         if (paymentMethod?.isCreditCard ?? false) {
           return transaction.copyWith(
             financialStatus: 'invoice',
@@ -308,10 +336,11 @@ class CreateTransactionUseCase {
           effectiveDate.month,
           effectiveDate.day,
         );
-        final isDeferred = paymentMethod != null &&
-            !paymentMethod.affectsBalanceImmediately;
+        final isDeferred =
+            paymentMethod != null && !paymentMethod.affectsBalanceImmediately;
         final isFuture = transactionDay.isAfter(today);
-        final isLaterInstallment = transaction.isInstallment &&
+        final isLaterInstallment =
+            transaction.isInstallment &&
             (transaction.installmentNumber ?? 1) > 1;
 
         if (isDeferred || isFuture || isLaterInstallment) {
@@ -344,43 +373,36 @@ class CreateTransactionUseCase {
     };
     final totalInCents = transactions.fold<int>(
       0,
-      (sum, transaction) =>
-          sum + (transaction.value * 100).round(),
+      (sum, transaction) => sum + (transaction.value * 100).round(),
     );
     var processedInCents = 0;
     final result = <TransactionModel>[];
 
     for (var index = 0; index < transactions.length; index++) {
       final transaction = transactions[index];
-      final installmentInCents =
-          (transaction.value * 100).round();
+      final installmentInCents = (transaction.value * 100).round();
       final isLast = index == transactions.length - 1;
       final shares = <String, double>{};
       var allocatedInCents = 0;
 
-      for (var memberIndex = 0;
-          memberIndex < memberIds.length;
-          memberIndex++) {
+      for (var memberIndex = 0; memberIndex < memberIds.length; memberIndex++) {
         final memberId = memberIds[memberIndex];
-        final isLastMember =
-            memberIndex == memberIds.length - 1;
-        final remaining =
-            remainingByMember[memberId] ?? 0;
+        final isLastMember = memberIndex == memberIds.length - 1;
+        final remaining = remainingByMember[memberId] ?? 0;
         final memberCents = isLast
             ? remaining
             : isLastMember
-                ? installmentInCents - allocatedInCents
-                : ((totalShares[memberId] ?? 0) *
-                            100 *
-                            installmentInCents /
-                            totalInCents)
-                        .round()
-                        .clamp(0, remaining)
-                        .toInt();
+            ? installmentInCents - allocatedInCents
+            : ((totalShares[memberId] ?? 0) *
+                      100 *
+                      installmentInCents /
+                      totalInCents)
+                  .round()
+                  .clamp(0, remaining)
+                  .toInt();
 
         shares[memberId] = memberCents / 100;
-        remainingByMember[memberId] =
-            remaining - memberCents;
+        remainingByMember[memberId] = remaining - memberCents;
         allocatedInCents += memberCents;
       }
 
@@ -400,15 +422,10 @@ class CreateTransactionUseCase {
     required WalletModel? wallet,
   }) async {
     final resolvedWallet =
-        wallet ??
-        await _walletRepository.getWalletById(
-          walletId,
-        );
+        wallet ?? await _walletRepository.getWalletById(walletId);
 
     if (resolvedWallet == null) {
-      throw Exception(
-        'Não foi possível localizar a carteira da transação.',
-      );
+      throw Exception('Não foi possível localizar a carteira da transação.');
     }
 
     if (resolvedWallet.id.trim() != walletId) {
@@ -425,16 +442,11 @@ class CreateTransactionUseCase {
     required String? financialWalletId,
   }) async {
     final hasSelectedWallet =
-        financialWalletId != null &&
-        financialWalletId.isNotEmpty;
+        financialWalletId != null && financialWalletId.isNotEmpty;
 
     final financialWallet = hasSelectedWallet
-        ? await _walletRepository.getWalletById(
-            financialWalletId,
-          )
-        : await _walletRepository.getFinancialWalletForMember(
-            paidByMemberId,
-          );
+        ? await _walletRepository.getWalletById(financialWalletId)
+        : await _walletRepository.getFinancialWalletForMember(paidByMemberId);
 
     if (financialWallet == null) {
       throw Exception(
@@ -456,7 +468,8 @@ class CreateTransactionUseCase {
       );
     }
 
-    if (hasSelectedWallet && financialWallet.isShared &&
+    if (hasSelectedWallet &&
+        financialWallet.isShared &&
         !financialWallet.hasMember(paidByMemberId)) {
       throw Exception(
         'O pagador não pertence à carteira compartilhada selecionada.',
@@ -474,8 +487,7 @@ class CreateTransactionUseCase {
       return paymentSourceId;
     }
 
-    if (financialWalletId != null &&
-        financialWalletId.isNotEmpty) {
+    if (financialWalletId != null && financialWalletId.isNotEmpty) {
       return financialWalletId;
     }
 
@@ -535,8 +547,7 @@ class CreateTransactionUseCase {
     }
 
     if (paymentMethod.requiresPaymentSource &&
-        (paymentSourceId == null ||
-            paymentSourceId.isEmpty)) {
+        (paymentSourceId == null || paymentSourceId.isEmpty)) {
       throw Exception(
         'Selecione a origem financeira para ${paymentMethod.label}.',
       );
@@ -566,9 +577,7 @@ class CreateTransactionUseCase {
       return;
     }
 
-    throw Exception(
-      'Tipo de transação inválido: $transactionType.',
-    );
+    throw Exception('Tipo de transação inválido: $transactionType.');
   }
 
   void _validateInput({
@@ -590,39 +599,27 @@ class CreateTransactionUseCase {
     }
 
     if (value <= 0) {
-      throw Exception(
-        'O valor da transação deve ser maior que zero.',
-      );
+      throw Exception('O valor da transação deve ser maior que zero.');
     }
 
     if (type != 'income' && type != 'expense') {
-      throw Exception(
-        'Tipo de transação inválido: $type.',
-      );
+      throw Exception('Tipo de transação inválido: $type.');
     }
 
     if (walletId.isEmpty) {
-      throw Exception(
-        'Carteira da transação não informada.',
-      );
+      throw Exception('Carteira da transação não informada.');
     }
 
     if (category.isEmpty) {
-      throw Exception(
-        'Categoria financeira não informada.',
-      );
+      throw Exception('Categoria financeira não informada.');
     }
 
     if (subcategory.isEmpty) {
-      throw Exception(
-        'Subcategoria financeira não informada.',
-      );
+      throw Exception('Subcategoria financeira não informada.');
     }
 
     if (paidByMemberId.isEmpty) {
-      throw Exception(
-        'Pagador da transação não informado.',
-      );
+      throw Exception('Pagador da transação não informado.');
     }
   }
 }

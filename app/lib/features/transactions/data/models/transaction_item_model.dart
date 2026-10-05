@@ -13,6 +13,15 @@ class TransactionItemModel {
   final double unitPrice;
   final double totalPrice;
 
+  /// Código de barras confirmado pelo usuário; nunca é o cProd fiscal.
+  final String? barcode;
+
+  /// Código impresso no documento fiscal, sem semântica de GTIN/EAN.
+  final String? printedCode;
+
+  /// Desconto próprio do item, quando a origem o fornece estruturalmente.
+  final double? discount;
+
   final String taxonomyId;
 
   // Classificação financeira/contextual
@@ -38,6 +47,9 @@ class TransactionItemModel {
     required this.unit,
     required this.unitPrice,
     required this.totalPrice,
+    this.barcode,
+    this.printedCode,
+    this.discount,
     required this.taxonomyId,
     required this.category,
     required this.subcategory,
@@ -59,6 +71,9 @@ class TransactionItemModel {
     String? transactionId,
     String? productId,
     String? merchantId,
+    String? barcode,
+    String? printedCode,
+    double? discount,
     List<ItemConsumption>? consumptions,
   }) {
     return TransactionItemModel(
@@ -72,6 +87,9 @@ class TransactionItemModel {
       unit: unit,
       unitPrice: unitPrice,
       totalPrice: totalPrice,
+      barcode: barcode ?? this.barcode,
+      printedCode: printedCode ?? this.printedCode,
+      discount: discount ?? this.discount,
       taxonomyId: taxonomyId,
       category: category,
       subcategory: subcategory,
@@ -94,13 +112,17 @@ class TransactionItemModel {
       'unit': unit,
       'unitPrice': unitPrice,
       'totalPrice': totalPrice,
+      'barcode': barcode,
+      'printedCode': printedCode,
+      'discount': discount,
       'taxonomyId': taxonomyId,
       'category': category,
       'subcategory': subcategory,
       'productCategoryId': productCategoryId,
       'productCategoryName': productCategoryName,
-      'consumptions':
-          consumptions.map((consumption) => consumption.toMap()).toList(),
+      'consumptions': consumptions
+          .map((consumption) => consumption.toMap())
+          .toList(),
       'createdAt': createdAt.toIso8601String(),
     };
   }
@@ -117,12 +139,16 @@ class TransactionItemModel {
       unit: map['unit'] ?? 'un',
       unitPrice: (map['unitPrice'] ?? 0).toDouble(),
       totalPrice: (map['totalPrice'] ?? 0).toDouble(),
+      barcode: map['barcode']?.toString(),
+      printedCode: map['printedCode']?.toString(),
+      discount: (map['discount'] as num?)?.toDouble(),
       taxonomyId: map['taxonomyId'] ?? '',
       category: map['category'] ?? 'Sem categoria',
       subcategory: map['subcategory'] ?? 'Sem subcategoria',
       productCategoryId: map['productCategoryId'] ?? '',
       productCategoryName: map['productCategoryName'] ?? '',
-      consumptions: (map['consumptions'] as List<dynamic>?)
+      consumptions:
+          (map['consumptions'] as List<dynamic>?)
               ?.whereType<Map>()
               .map(
                 (consumption) => ItemConsumption.fromMap(

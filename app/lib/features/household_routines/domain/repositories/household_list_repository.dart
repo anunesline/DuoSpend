@@ -9,6 +9,10 @@ abstract class HouseholdListRepository {
     bool includeArchived = false,
   });
   Future<void> deleteList(String listId);
+  Future<void> shareListWithScope({
+    required HouseholdList list,
+    required String targetScopeId,
+  });
 
   Future<void> saveItem(HouseholdListItem item);
   Future<void> deleteItem(String itemId);

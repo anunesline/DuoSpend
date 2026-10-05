@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../../core/notifications/local_reminder_notification_service.dart';
 import '../../household_routines/domain/services/household_scope_id.dart';
 
 class OrbitResetRequest {
@@ -34,10 +35,18 @@ class OrbitResetRequest {
 class OrbitResetService {
   final FirebaseFirestore firestore;
   final FirebaseAuth auth;
+  final Future<void> Function(String taskId) _cancelTaskReminder;
 
-  OrbitResetService({FirebaseFirestore? firestore, FirebaseAuth? auth})
-    : firestore = firestore ?? FirebaseFirestore.instance,
-      auth = auth ?? FirebaseAuth.instance;
+  OrbitResetService({
+    FirebaseFirestore? firestore,
+    FirebaseAuth? auth,
+    Future<void> Function(String taskId)? cancelTaskReminder,
+  }) : firestore = firestore ?? FirebaseFirestore.instance,
+       auth = auth ?? FirebaseAuth.instance,
+       _cancelTaskReminder =
+           cancelTaskReminder ??
+           ((taskId) =>
+               LocalReminderNotificationService().cancel('task-due:$taskId'));
 
   String get _userId {
     final id = auth.currentUser?.uid.trim();
@@ -67,26 +76,51 @@ class OrbitResetService {
       HouseholdScopeId.personal(userId),
     );
 
-    // Legacy/main individual wallet: keep the document, reset its balance.
+    // Remove the legacy/main individual wallet and its home reference. Keeping
+    // this document made old personal accounts (for example, "Inter") return
+    // after reload.
+    final personalWalletIds = <String>{'principal'};
     final principal = user.collection('wallets').doc('principal');
-    if ((await principal.get()).exists) {
-      await principal.set({
-        'balance': 0,
-        'updatedAt': DateTime.now().toIso8601String(),
-      }, SetOptions(merge: true));
-    }
-
-    // Individual wallets stored at the top level.
-    final ownedWallets = await firestore
-        .collection('wallets')
-        .where('ownerId', isEqualTo: userId)
-        .get();
-    for (final wallet in ownedWallets.docs) {
-      if (wallet.data()['type']?.toString() != 'individual') continue;
+    await principal.delete();
+    await user.set({
+      'primaryWalletId': FieldValue.delete(),
+    }, SetOptions(merge: true));
+    final legacyWallets = await user.collection('wallets').get();
+    for (final wallet in legacyWallets.docs) {
+      if (!_isIndividualWallet(wallet.data())) continue;
+      personalWalletIds.add(wallet.id);
       await _deleteCollection(wallet.reference.collection('transactions'));
       await _deleteCollection(wallet.reference.collection('budgets'));
       await _deleteCollection(wallet.reference.collection('settlements'));
       await wallet.reference.delete();
+    }
+
+    // Individual wallets stored at the top level. Read both ownership shapes
+    // used by the repository because legacy records may omit ownerId.
+    final walletSnapshots = await Future.wait([
+      firestore.collection('wallets').where('ownerId', isEqualTo: userId).get(),
+      firestore
+          .collection('wallets')
+          .where('memberIds', arrayContains: userId)
+          .get(),
+    ]);
+    final ownedWallets =
+        <String, QueryDocumentSnapshot<Map<String, dynamic>>>{};
+    for (final snapshot in walletSnapshots) {
+      for (final wallet in snapshot.docs) {
+        ownedWallets[wallet.id] = wallet;
+      }
+    }
+    for (final wallet in ownedWallets.values) {
+      if (!_isIndividualWallet(wallet.data())) continue;
+      personalWalletIds.add(wallet.id);
+      await _deleteCollection(wallet.reference.collection('transactions'));
+      await _deleteCollection(wallet.reference.collection('budgets'));
+      await _deleteCollection(wallet.reference.collection('settlements'));
+      await wallet.reference.delete();
+    }
+    for (final walletId in personalWalletIds) {
+      await _deleteWhere('consumers', 'walletId', walletId);
     }
 
     // Cards are individual by owner.
@@ -100,23 +134,20 @@ class OrbitResetService {
       await card.reference.delete();
     }
 
-    // Only individual goals. Shared goals are intentionally preserved.
+    // Goals are scoped by their wallet. This preserves a shared goal even when
+    // the current user originally created it.
     final goals = await firestore
         .collection('savingsGoals')
-        .where('createdByUserId', isEqualTo: userId)
+        .where('memberIds', arrayContains: userId)
         .get();
     for (final goal in goals.docs) {
-      final members = List<String>.from(
-        goal.data()['memberIds'] as List? ?? const [],
-      );
-      if (members.length > 1) continue;
+      final walletId = goal.data()['walletId']?.toString().trim() ?? '';
+      if (!personalWalletIds.contains(walletId)) continue;
       await _deleteCollection(goal.reference.collection('movements'));
       await goal.reference.delete();
     }
 
-    // Individual routines/tasks use the user's UID as their scope.
-    await _deleteWhere('household_routines', 'scopeId', userId);
-    await _deleteWhere('household_tasks', 'scopeId', userId);
+    await _deletePersonalRoutinesAndTasks(userId);
   }
 
   Future<void> resetSharedDataForTesting(String walletId) async {
@@ -310,6 +341,27 @@ class OrbitResetService {
       await product.reference.delete();
     }
   }
+
+  Future<void> _deletePersonalRoutinesAndTasks(String userId) async {
+    final scopeIds = <String>{HouseholdScopeId.personal(userId), userId};
+    for (final scopeId in scopeIds) {
+      final tasks = await firestore
+          .collection('household_tasks')
+          .where('scopeId', isEqualTo: scopeId)
+          .get();
+      for (final task in tasks.docs) {
+        await _cancelTaskReminder(task.id);
+      }
+      await _deleteDocuments(tasks.docs);
+      await _deleteWhere('household_routines', 'scopeId', scopeId);
+    }
+  }
+
+  /// [WalletType.fromValue] treats absent legacy type as individual. Keep the
+  /// reset aligned with that persisted wallet contract instead of requiring a
+  /// field old Solo wallets do not have.
+  bool _isIndividualWallet(Map<String, dynamic> data) =>
+      data['type']?.toString() != 'shared';
 
   Future<void> _deleteScopeData(String scopeId) async {
     await _deleteWhere('household_list_items', 'scopeId', scopeId);

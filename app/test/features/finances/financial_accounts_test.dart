@@ -64,25 +64,28 @@ void main() {
     },
   );
 
-  test('primary persists across repository instances and metadata edits preserve live balance', () async {
-    final first = await create('Conta A', balance: 100);
-    final second = await create('Conta B', balance: 250, primary: true);
-    await db.collection('wallets').doc(second.id).update({'balance': 350});
-    await repo.save(
-      id: second.id,
-      name: 'Renomeada',
-      kind: AccountKind.digital,
-      bank: '',
-      holder: 'Aline',
-      pix: 'nova',
-      initialBalance: 99999,
-    );
-    final reloaded = WalletRepository(firestore: db, auth: auth);
-    expect((await reloaded.getHomeWallet())?.id, second.id);
-    expect((await reloaded.getHomeWallet())?.balance, 350);
-    await repo.setPrimary(first.id);
-    expect((await reloaded.getHomeWallet())?.id, first.id);
-  });
+  test(
+    'primary persists across repository instances and metadata edits preserve live balance',
+    () async {
+      final first = await create('Conta A', balance: 100);
+      final second = await create('Conta B', balance: 250, primary: true);
+      await db.collection('wallets').doc(second.id).update({'balance': 350});
+      await repo.save(
+        id: second.id,
+        name: 'Renomeada',
+        kind: AccountKind.digital,
+        bank: '',
+        holder: 'Aline',
+        pix: 'nova',
+        initialBalance: 99999,
+      );
+      final reloaded = WalletRepository(firestore: db, auth: auth);
+      expect((await reloaded.getHomeWallet())?.id, second.id);
+      expect((await reloaded.getHomeWallet())?.balance, 350);
+      await repo.setPrimary(first.id);
+      expect((await reloaded.getHomeWallet())?.id, first.id);
+    },
+  );
 
   test('creation retry does not duplicate or reset the account', () async {
     final first = await create('Conta', balance: 20, creationId: 'draft');
@@ -127,47 +130,53 @@ void main() {
     },
   );
 
-  test('archive keeps history, removes primary and active selectors; restore works', () async {
-    final a = await create('A');
-    final b = await create('B', primary: true);
-    await repo.deposit(id: b.id, amount: 10, operationId: 'deposit');
-    await repo.setArchived(b.id, true);
-    expect((await repo.loadAccounts()).length, 2);
-    expect((await repo.wallets.getUserWallets()).map((a) => a.id), [a.id]);
-    expect(await repo.loadPrimaryId(), isNull);
-    expect((await repo.wallets.getHomeWallet())?.id, a.id);
-    expect(
-      (await db
-              .collection('users')
-              .doc('user')
-              .collection('transactions')
-              .get())
-          .docs
-          .length,
-      1,
-    );
-    await repo.setArchived(b.id, false);
-    await repo.setPrimary(b.id);
-    expect((await repo.wallets.getHomeWallet())?.id, b.id);
-  });
+  test(
+    'archive keeps history, removes primary and active selectors; restore works',
+    () async {
+      final a = await create('A');
+      final b = await create('B', primary: true);
+      await repo.deposit(id: b.id, amount: 10, operationId: 'deposit');
+      await repo.setArchived(b.id, true);
+      expect((await repo.loadAccounts()).length, 2);
+      expect((await repo.wallets.getUserWallets()).map((a) => a.id), [a.id]);
+      expect(await repo.loadPrimaryId(), isNull);
+      expect((await repo.wallets.getHomeWallet())?.id, a.id);
+      expect(
+        (await db
+                .collection('users')
+                .doc('user')
+                .collection('transactions')
+                .get())
+            .docs
+            .length,
+        1,
+      );
+      await repo.setArchived(b.id, false);
+      await repo.setPrimary(b.id);
+      expect((await repo.wallets.getHomeWallet())?.id, b.id);
+    },
+  );
 
-  test('legacy principal ID still reads and updates its own document with modern accounts present', () async {
-    final legacy = db
-        .collection('users')
-        .doc('user')
-        .collection('wallets')
-        .doc('principal');
-    await legacy.set({'name': 'Antiga', 'balance': 40});
-    final modern = await create('Nova', balance: 100);
-    await repo.setPrimary('principal');
-    expect((await repo.wallets.getHomeWallet())?.id, 'principal');
-    expect((await repo.wallets.getWalletById('principal'))?.balance, 40);
-    await repo.wallets.updateBalance(50, walletId: 'principal');
-    expect((await legacy.get()).data()?['balance'], 50);
-    expect((await repo.wallets.getWalletById(modern.id))?.balance, 100);
-    await repo.deposit(id: 'principal', amount: 5, operationId: 'legacy');
-    expect((await legacy.get()).data()?['balance'], 55);
-  });
+  test(
+    'legacy principal ID still reads and updates its own document with modern accounts present',
+    () async {
+      final legacy = db
+          .collection('users')
+          .doc('user')
+          .collection('wallets')
+          .doc('principal');
+      await legacy.set({'name': 'Antiga', 'balance': 40});
+      final modern = await create('Nova', balance: 100);
+      await repo.setPrimary('principal');
+      expect((await repo.wallets.getHomeWallet())?.id, 'principal');
+      expect((await repo.wallets.getWalletById('principal'))?.balance, 40);
+      await repo.wallets.updateBalance(50, walletId: 'principal');
+      expect((await legacy.get()).data()?['balance'], 50);
+      expect((await repo.wallets.getWalletById(modern.id))?.balance, 100);
+      await repo.deposit(id: 'principal', amount: 5, operationId: 'legacy');
+      expect((await legacy.get()).data()?['balance'], 55);
+    },
+  );
 
   test('deposit retries are idempotent and journal + balance match', () async {
     final a = await create('A', balance: 5);
@@ -183,62 +192,86 @@ void main() {
     expect(entries.docs.single.data()['type'], 'income');
   });
 
-  test('transfer preserves total and does not create income or expense; retries are idempotent', () async {
-    final a = await create('A', balance: 100);
-    final b = await create('B', balance: 20);
-    for (var i = 0; i < 2; i++) {
-      await repo.transfer(
-        fromId: a.id,
-        toId: b.id,
-        amount: 30,
-        operationId: 'same',
+  test(
+    'transfer preserves total and does not create income or expense; retries are idempotent',
+    () async {
+      final a = await create('A', balance: 100);
+      final b = await create('B', balance: 20);
+      for (var i = 0; i < 2; i++) {
+        await repo.transfer(
+          fromId: a.id,
+          toId: b.id,
+          amount: 30,
+          operationId: 'same',
+        );
+      }
+      expect((await repo.wallets.getWalletById(a.id))?.balance, 70);
+      expect((await repo.wallets.getWalletById(b.id))?.balance, 50);
+      expect((await repo.loadTransfers(a.id)).length, 1);
+      expect((await repo.loadTransfers(b.id)).length, 1);
+      expect(
+        (await db
+                .collection('users')
+                .doc('user')
+                .collection('transactions')
+                .get())
+            .docs,
+        isEmpty,
       );
-    }
-    expect((await repo.wallets.getWalletById(a.id))?.balance, 70);
-    expect((await repo.wallets.getWalletById(b.id))?.balance, 50);
-    expect((await repo.loadTransfers(a.id)).length, 1);
-    expect((await repo.loadTransfers(b.id)).length, 1);
-    expect(
-      (await db
-              .collection('users')
-              .doc('user')
-              .collection('transactions')
-              .get())
-          .docs,
-      isEmpty,
-    );
-  });
+      for (final amount in [0.0, -1.0]) {
+        await expectLater(
+          repo.transfer(
+            fromId: a.id,
+            toId: b.id,
+            amount: amount,
+            operationId: 'invalid-transfer-$amount',
+          ),
+          throwsArgumentError,
+        );
+      }
+      expect((await repo.wallets.getWalletById(a.id))?.balance, 70);
+      expect((await repo.wallets.getWalletById(b.id))?.balance, 50);
+    },
+  );
 
-  test('insufficient funds, archived destinations and invalid amounts cannot move money', () async {
-    final a = await create('A', balance: 10);
-    final b = await create('B');
-    await expectLater(
-      repo.transfer(fromId: a.id, toId: b.id, amount: 11, operationId: 'over'),
-      throwsStateError,
-    );
-    await expectLater(
-      repo.transfer(fromId: a.id, toId: a.id, amount: 1, operationId: 'self'),
-      throwsArgumentError,
-    );
-    await repo.setArchived(b.id, true);
-    await expectLater(
-      repo.transfer(
-        fromId: a.id,
-        toId: b.id,
-        amount: 1,
-        operationId: 'archived',
-      ),
-      throwsStateError,
-    );
-    for (final amount in [0.0, -1.0, double.nan, double.infinity, .001]) {
+  test(
+    'insufficient funds, archived destinations and invalid amounts cannot move money',
+    () async {
+      final a = await create('A', balance: 10);
+      final b = await create('B');
       await expectLater(
-        repo.deposit(id: a.id, amount: amount, operationId: 'invalid'),
+        repo.transfer(
+          fromId: a.id,
+          toId: b.id,
+          amount: 11,
+          operationId: 'over',
+        ),
+        throwsStateError,
+      );
+      await expectLater(
+        repo.transfer(fromId: a.id, toId: a.id, amount: 1, operationId: 'self'),
         throwsArgumentError,
       );
-    }
-    expect((await repo.wallets.getWalletById(a.id))?.balance, 10);
-    expect(await repo.loadTransfers(a.id), isEmpty);
-  });
+      await repo.setArchived(b.id, true);
+      await expectLater(
+        repo.transfer(
+          fromId: a.id,
+          toId: b.id,
+          amount: 1,
+          operationId: 'archived',
+        ),
+        throwsStateError,
+      );
+      for (final amount in [0.0, -1.0, double.nan, double.infinity, .001]) {
+        await expectLater(
+          repo.deposit(id: a.id, amount: amount, operationId: 'invalid'),
+          throwsArgumentError,
+        );
+      }
+      expect((await repo.wallets.getWalletById(a.id))?.balance, 10);
+      expect(await repo.loadTransfers(a.id), isEmpty);
+    },
+  );
 
   test('foreign accounts cannot be edited, archived or made primary', () async {
     await db

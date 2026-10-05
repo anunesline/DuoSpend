@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 
+import 'package:app/features/auth/data/repositories/user_repository.dart';
 import 'package:app/features/household_routines/domain/models/household_routine.dart';
 import 'package:app/features/household_routines/domain/models/household_task.dart';
 import 'package:app/features/household_routines/domain/models/household_task_reminder.dart';
@@ -207,23 +209,130 @@ void main() {
     expect(tasks.tasks.single.status, HouseholdTaskStatus.completed);
     expect((await routines.getRoutineById(routine.id))?.steps, hasLength(3));
   });
+
+  test(
+    'primeira ocorrência da rotina usa o horário escolhido e agenda lembrete',
+    () async {
+      final tasks = _TaskRepository();
+      final routines = _RoutineRepository();
+      final reminders = _ReminderRepository();
+      final controller = _controller(tasks, routines, reminders: reminders);
+      final startsAt = DateTime(2026, 9, 30, 15, 30);
+
+      final routine = await controller.createRoutine(
+        scopeId: 'user:aline',
+        scope: HouseholdTaskScope.personal,
+        name: 'Roupas',
+        steps: const [HouseholdRoutineStep(title: 'Lavar roupa')],
+        startsAt: startsAt,
+      );
+
+      expect(routine, isNotNull);
+      expect(tasks.tasks.single.dueAt, startsAt);
+      expect(reminders.scheduled.single.$2, startsAt);
+      expect(
+        (await routines.getRoutineById(
+          routine!.id,
+        ))?.toMap().containsKey('startsAt'),
+        isFalse,
+      );
+    },
+  );
+
+  test(
+    'editar ocorrência cancela o horário anterior e agenda o novo',
+    () async {
+      final tasks = _TaskRepository();
+      final routines = _RoutineRepository();
+      final reminders = _ReminderRepository();
+      final controller = _controller(tasks, routines, reminders: reminders);
+      final task = HouseholdTask(
+        id: 'routine-task',
+        scopeId: 'user:aline',
+        scope: HouseholdTaskScope.personal,
+        title: 'Lavar roupa',
+        status: HouseholdTaskStatus.pending,
+        dueAt: DateTime(2026, 9, 30, 15),
+        createdAt: DateTime(2026, 9, 30),
+        updatedAt: DateTime(2026, 9, 30),
+        routineId: 'routine',
+        routineStepIndex: 0,
+      );
+      await tasks.saveTask(task);
+
+      final updated = await controller.updateTask(
+        task: task,
+        title: task.title,
+        notes: null,
+        assigneeId: null,
+        dueAt: DateTime(2026, 9, 30, 16),
+        repeatEveryDays: null,
+      );
+
+      expect(updated?.dueAt, DateTime(2026, 9, 30, 16));
+      expect(reminders.cancelled, contains(task.id));
+      expect(reminders.scheduled.single.$2, DateTime(2026, 9, 30, 16));
+    },
+  );
+
+  test(
+    'tarefa Solo passa para Nós sem duplicar e aceita responsável coletivo',
+    () async {
+      final tasks = _TaskRepository();
+      final routines = _RoutineRepository();
+      final controller = _controller(tasks, routines);
+      final task = HouseholdTask(
+        id: 'task-solo',
+        scopeId: 'user:aline',
+        scope: HouseholdTaskScope.personal,
+        title: 'Mercado',
+        assigneeId: 'aline',
+        status: HouseholdTaskStatus.pending,
+        createdAt: DateTime(2026, 9, 30),
+        updatedAt: DateTime(2026, 9, 30),
+      );
+      await tasks.saveTask(task);
+
+      final updated = await controller.updateTask(
+        task: task,
+        scopeId: 'household:aline|matheus',
+        scope: HouseholdTaskScope.shared,
+        title: task.title,
+        notes: null,
+        assigneeId: null,
+        dueAt: null,
+        repeatEveryDays: null,
+      );
+
+      expect(updated?.id, task.id);
+      expect(updated?.scopeId, 'household:aline|matheus');
+      expect(updated?.assigneeId, isNull);
+      expect(tasks.tasks, hasLength(1));
+      expect(
+        (await tasks.getTasksByScope('household:aline|matheus')).single.id,
+        task.id,
+      );
+    },
+  );
 }
 
 HouseholdRoutinesController _controller(
   _TaskRepository tasks,
-  _RoutineRepository routines,
-) {
+  _RoutineRepository routines, {
+  _ReminderRepository? reminders,
+}) {
   final routineService = HouseholdRoutineService(
     taskRepository: tasks,
     routineRepository: routines,
   );
   return HouseholdRoutinesController(
+    userRepository: UserRepository(firestore: FakeFirebaseFirestore()),
     taskRepository: tasks,
     routineRepository: routines,
     listRepository: _ListRepository(),
     routineService: routineService,
     reminderService: HouseholdTaskReminderService(
-      repository: _ReminderRepository(),
+      repository: reminders ?? _ReminderRepository(),
     ),
   );
 }
@@ -284,6 +393,11 @@ class _RoutineRepository implements HouseholdRoutineRepository {
   final List<HouseholdRoutine> routines = [];
 
   @override
+  Future<void> deleteRoutine(String routineId) async {
+    routines.removeWhere((routine) => routine.id == routineId);
+  }
+
+  @override
   Future<void> saveRoutine(HouseholdRoutine routine) async {
     final index = routines.indexWhere((item) => item.id == routine.id);
     if (index == -1) {
@@ -307,13 +421,21 @@ class _RoutineRepository implements HouseholdRoutineRepository {
 }
 
 class _ReminderRepository implements HouseholdTaskReminderRepository {
+  final List<(HouseholdTask, DateTime)> scheduled = [];
+  final List<String> cancelled = [];
   @override
   Future<void> scheduleTaskReminder({
     required HouseholdTask task,
     required DateTime remindAt,
-  }) async {}
+  }) async {
+    scheduled.add((task, remindAt));
+  }
+
   @override
-  Future<void> cancelTaskReminder(String taskId) async {}
+  Future<void> cancelTaskReminder(String taskId) async {
+    cancelled.add(taskId);
+  }
+
   @override
   Future<void> saveReminder(HouseholdTaskReminder reminder) async {}
 
@@ -326,6 +448,11 @@ class _ReminderRepository implements HouseholdTaskReminderRepository {
 }
 
 class _ListRepository implements HouseholdListRepository {
+  @override
+  Future<void> shareListWithScope({
+    required HouseholdList list,
+    required String targetScopeId,
+  }) async {}
   @override
   Future<void> deleteItem(String itemId) async {}
   @override

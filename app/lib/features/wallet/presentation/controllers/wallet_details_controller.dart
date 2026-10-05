@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../../goals/data/repositories/savings_goal_repository.dart';
@@ -32,16 +34,29 @@ class WalletDetailsData {
     this.goals = const [],
   });
 
-  static Future<WalletDetailsData> load(WalletModel wallet) async {
-    final cardsRepository = CreditCardRepository();
+  static Future<WalletDetailsData> load(
+    WalletModel wallet, {
+    FirebaseFirestore? firestore,
+    FirebaseAuth? auth,
+  }) async {
+    final cardsRepository = CreditCardRepository(
+      firestore: firestore,
+      auth: auth,
+    );
     final (freshWallet, transactions, allCards, goals) = await (
-      WalletRepository().getWalletById(wallet.id),
-      TransactionRepository().getTransactionsByWallet(
-        wallet.id,
-        wallet: wallet,
-      ),
+      WalletRepository(
+        firestore: firestore,
+        auth: auth,
+      ).getWalletById(wallet.id),
+      TransactionRepository(
+        firestore: firestore,
+        auth: auth,
+      ).getTransactionsByWallet(wallet.id, wallet: wallet),
       cardsRepository.getCards(),
-      SavingsGoalRepository().getGoalsByWallet(wallet.id),
+      SavingsGoalRepository(
+        firestore: firestore,
+        auth: auth,
+      ).getGoalsByWallet(wallet.id),
     ).wait;
     if (freshWallet == null) {
       throw StateError('Carteira indisponível.');

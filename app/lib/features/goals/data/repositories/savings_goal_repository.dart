@@ -74,10 +74,19 @@ class SavingsGoalRepository {
   }
 
   Future<List<SavingsGoal>> getGoalsByWallet(String walletId) async {
-    final userId = _requireUserId();
-    final normalizedWalletId = walletId.trim();
+    return getGoalsForWallets([walletId]);
+  }
 
-    if (normalizedWalletId.isEmpty) {
+  Future<List<SavingsGoal>> getGoalsForWallets(
+    Iterable<String> walletIds,
+  ) async {
+    final userId = _requireUserId();
+    final normalizedWalletIds = walletIds
+        .map((id) => id.trim())
+        .where((id) => id.isNotEmpty)
+        .toSet();
+
+    if (normalizedWalletIds.isEmpty) {
       return const [];
     }
 
@@ -94,7 +103,7 @@ class SavingsGoalRepository {
                 documentId: document.id,
               ),
             )
-            .where((goal) => goal.walletId == normalizedWalletId)
+            .where((goal) => normalizedWalletIds.contains(goal.walletId))
             .toList()
           ..sort((first, second) {
             if (first.isArchived != second.isArchived) {
@@ -105,6 +114,37 @@ class SavingsGoalRepository {
           });
 
     return List.unmodifiable(goals);
+  }
+
+  Future<SavingsGoal> shareWithWallet({
+    required String goalId,
+    required WalletModel sharedWallet,
+  }) async {
+    final userId = _requireUserId();
+    if (!sharedWallet.isShared || !sharedWallet.hasMember(userId)) {
+      throw StateError('Usuário sem acesso à carteira compartilhada.');
+    }
+    final reference = _goalReference(goalId.trim());
+    return _firestore.runTransaction((transaction) async {
+      final document = await transaction.get(reference);
+      if (!document.exists || document.data() == null) {
+        throw StateError('Meta não encontrada.');
+      }
+      final goal = SavingsGoalModel.fromMap(
+        document.data()!,
+        documentId: document.id,
+      );
+      if (goal.createdByUserId != userId) {
+        throw StateError('Somente o responsável pela meta pode compartilhá-la.');
+      }
+      final shared = goal.copyWith(
+        walletId: sharedWallet.id,
+        memberIds: sharedWallet.memberIds,
+        updatedAt: DateTime.now(),
+      );
+      transaction.set(reference, SavingsGoalModel.toMap(shared));
+      return shared;
+    });
   }
 
   Future<SavingsGoal?> getGoalById(String goalId) async {

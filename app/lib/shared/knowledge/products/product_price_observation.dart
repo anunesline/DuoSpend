@@ -5,6 +5,7 @@ class ProductPriceObservation {
     required this.purchasedAt,
     required this.unitPrice,
     required this.quantity,
+    this.scopeId,
     this.merchantId,
     this.merchantName,
     this.productCategoryId,
@@ -17,6 +18,9 @@ class ProductPriceObservation {
   final DateTime purchasedAt;
   final double unitPrice;
   final double quantity;
+
+  /// Escopo comprovado da compra; nulo nas observações legadas.
+  final String? scopeId;
   final String? merchantId;
   final String? merchantName;
   final String? productCategoryId;
@@ -47,6 +51,7 @@ class ProductPriceObservation {
       'purchasedAt': purchasedAt.toIso8601String(),
       'unitPrice': unitPrice,
       'quantity': quantity,
+      'scopeId': scopeId,
       'merchantId': merchantId,
       'merchantName': merchantName,
       'productCategoryId': productCategoryId,
@@ -66,6 +71,7 @@ class ProductPriceObservation {
       purchasedAt: _dateTime(map['purchasedAt']),
       unitPrice: _double(map['unitPrice']),
       quantity: _double(map['quantity']),
+      scopeId: _nullableText(map['scopeId']),
       merchantId: _nullableText(map['merchantId']),
       merchantName: _nullableText(map['merchantName']),
       productCategoryId: _nullableText(map['productCategoryId']),

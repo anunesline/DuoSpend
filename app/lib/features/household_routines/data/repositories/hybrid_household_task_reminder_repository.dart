@@ -65,7 +65,7 @@ class HybridHouseholdTaskReminderRepository
 
   @override
   Future<void> cancelTaskReminder(String taskId) =>
-      localNotifications.cancel('task-due:$taskId');
+      localNotifications.cancelTaskReminders(taskId);
 
   Future<void> _scheduleLocalReminder(HouseholdTaskReminder reminder) async {
     final task = await taskRepository.getTaskById(reminder.taskId);

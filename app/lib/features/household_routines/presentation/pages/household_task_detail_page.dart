@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/design_system/duo_colors.dart';
 import '../../domain/models/household_task.dart';
 import '../controllers/household_routines_controller.dart';
+import '../widgets/routines_context_menu.dart';
 
 class HouseholdTaskDetailPage extends StatelessWidget {
   final HouseholdTask task;
@@ -10,7 +11,6 @@ class HouseholdTaskDetailPage extends StatelessWidget {
   final String currentUserId;
   final Future<void> Function()? onEdit;
   final Future<void> Function()? onCancel;
-  final Future<void> Function()? onDelete;
   final Future<void> Function()? onRemind;
 
   const HouseholdTaskDetailPage({
@@ -20,11 +20,26 @@ class HouseholdTaskDetailPage extends StatelessWidget {
     required this.currentUserId,
     this.onEdit,
     this.onCancel,
-    this.onDelete,
     this.onRemind,
   });
 
   bool get _isShared => task.scope == HouseholdTaskScope.shared;
+
+  bool get _canDelete =>
+      controller.canDeleteTask(task: task, currentUserId: currentUserId);
+
+  Future<void> _deleteTask(BuildContext context) async {
+    final deleted = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _DeleteTaskDialog(
+        task: task,
+        controller: controller,
+        currentUserId: currentUserId,
+      ),
+    );
+    if (deleted == true && context.mounted) Navigator.pop(context);
+  }
 
   String get _scopeLabel => _isShared ? 'Compartilhada' : 'Pessoal';
 
@@ -85,14 +100,13 @@ class HouseholdTaskDetailPage extends StatelessWidget {
         child: Column(
           children: [
             _DetailHeader(
-              task: task,
               onEdit: onEdit,
               onCancel: onCancel,
-              onDelete: onDelete,
+              onDelete: _canDelete ? () => _deleteTask(context) : null,
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(28, 9, 28, 24),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
                 children: [
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -108,7 +122,11 @@ class HouseholdTaskDetailPage extends StatelessWidget {
                           ),
                         ),
                         child: Icon(
-                          Icons.delete_outline_rounded,
+                          task.isCompleted
+                              ? Icons.task_alt_rounded
+                              : task.isRecurring
+                              ? Icons.repeat_rounded
+                              : Icons.checklist_rounded,
                           color: DuoColors.success,
                           size: 31,
                         ),
@@ -145,7 +163,7 @@ class HouseholdTaskDetailPage extends StatelessWidget {
                                 task.notes!.trim(),
                                 style: const TextStyle(
                                   color: DuoColors.orbitTextSecondary,
-                                  fontSize: 12,
+                                  fontSize: 14,
                                   height: 1.38,
                                 ),
                               ),
@@ -206,72 +224,152 @@ class HouseholdTaskDetailPage extends StatelessWidget {
 }
 
 class _DetailHeader extends StatelessWidget {
-  final HouseholdTask task;
   final Future<void> Function()? onEdit;
   final Future<void> Function()? onCancel;
   final Future<void> Function()? onDelete;
 
   const _DetailHeader({
-    required this.task,
     required this.onEdit,
     required this.onCancel,
     required this.onDelete,
   });
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 68,
-    child: Stack(
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+    child: Row(
       children: [
-        Positioned(
-          top: 26,
-          left: 8,
-          child: IconButton(
-            tooltip: 'Voltar',
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 19),
-          ),
+        IconButton(
+          tooltip: 'Voltar',
+          onPressed: () => Navigator.pop(context),
+          icon: const Icon(Icons.arrow_back_rounded, size: 22),
         ),
-        if ((task.isPending || task.isCompleted) &&
-            (onEdit != null || onCancel != null || onDelete != null))
-          Positioned(
-            top: 26,
-            right: 28,
-            child: PopupMenuButton<String>(
-              color: DuoColors.orbitSurface,
-              tooltip: 'Mais opções',
-              icon: const Icon(
-                Icons.more_vert_rounded,
-                color: DuoColors.orbitTextPrimary,
-                size: 20,
-              ),
-              onSelected: (value) async {
-                if (value == 'edit' && onEdit != null) await onEdit!();
-                if (value == 'cancel' && onCancel != null) {
-                  await onCancel!();
-                  if (context.mounted) Navigator.pop(context);
-                }
-                if (value == 'delete' && onDelete != null) await onDelete!();
-              },
-              itemBuilder: (context) => [
-                if (onEdit != null)
-                  const PopupMenuItem(
-                    value: 'edit',
-                    child: Text('Editar tarefa'),
+        const Spacer(),
+        if (onEdit != null || onCancel != null || onDelete != null)
+          RoutinesContextMenu(
+            tooltip: 'Mais opções',
+            onSelected: (value) async {
+              if (value == 'edit' && onEdit != null) await onEdit!();
+              if (value == 'cancel' && onCancel != null) {
+                await onCancel!();
+                if (context.mounted) Navigator.pop(context);
+              }
+              if (value == 'delete' && onDelete != null) await onDelete!();
+            },
+            items: [
+              if (onEdit != null)
+                const PopupMenuItem(
+                  value: 'edit',
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.edit_outlined),
+                    title: Text('Editar tarefa'),
                   ),
-                if (onCancel != null)
-                  const PopupMenuItem(
-                    value: 'cancel',
-                    child: Text('Cancelar tarefa'),
+                ),
+              if (onCancel != null)
+                const PopupMenuItem(
+                  value: 'cancel',
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.block_rounded),
+                    title: Text('Cancelar tarefa'),
                   ),
-                if (onDelete != null)
-                  const PopupMenuItem(
-                    value: 'delete',
-                    child: Text('Excluir tarefa'),
+                ),
+              if (onDelete != null)
+                const PopupMenuItem(
+                  value: 'delete',
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      Icons.delete_outline_rounded,
+                      color: DuoColors.error,
+                    ),
+                    title: Text(
+                      'Excluir tarefa',
+                      style: TextStyle(color: DuoColors.error),
+                    ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
+      ],
+    ),
+  );
+}
+
+class _DeleteTaskDialog extends StatefulWidget {
+  final HouseholdTask task;
+  final HouseholdRoutinesController controller;
+  final String currentUserId;
+
+  const _DeleteTaskDialog({
+    required this.task,
+    required this.controller,
+    required this.currentUserId,
+  });
+
+  @override
+  State<_DeleteTaskDialog> createState() => _DeleteTaskDialogState();
+}
+
+class _DeleteTaskDialogState extends State<_DeleteTaskDialog> {
+  bool _deleting = false;
+  String? _error;
+
+  Future<void> _confirm() async {
+    if (_deleting) return;
+    setState(() {
+      _deleting = true;
+      _error = null;
+    });
+    final deleted = await widget.controller.deleteTask(
+      task: widget.task,
+      currentUserId: widget.currentUserId,
+    );
+    if (!mounted) return;
+    if (deleted) {
+      Navigator.pop(context, true);
+    } else {
+      setState(() {
+        _deleting = false;
+        _error =
+            widget.controller.errorMessage ??
+            'Não foi possível remover a tarefa.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_deleting,
+    child: AlertDialog(
+      backgroundColor: DuoColors.orbitSurface,
+      title: const Text('Excluir tarefa?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('“${widget.task.title}” será removida definitivamente.'),
+          if (widget.task.scope == HouseholdTaskScope.shared) ...[
+            const SizedBox(height: 12),
+            const Text('A tarefa também será removida para os outros membros.'),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(_error!, style: const TextStyle(color: DuoColors.error)),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _deleting ? null : () => Navigator.pop(context, false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: _deleting ? null : _confirm,
+          style: FilledButton.styleFrom(backgroundColor: DuoColors.error),
+          child: Text(_deleting ? 'Excluindo…' : 'Excluir'),
+        ),
       ],
     ),
   );
@@ -375,7 +473,7 @@ class _DetailRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
     child: Row(
       children: [
         Icon(icon, color: DuoColors.orbitTextSecondary, size: 16),
@@ -385,7 +483,7 @@ class _DetailRow extends StatelessWidget {
             label,
             style: const TextStyle(
               color: DuoColors.orbitTextSecondary,
-              fontSize: 10.5,
+              fontSize: 13,
             ),
           ),
         ),
@@ -404,7 +502,7 @@ class _DetailRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: DuoColors.orbitTextPrimary,
-                    fontSize: 10.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -469,7 +567,7 @@ class _FollowUpCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(10, 11, 10, 10),
+    padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
       color: DuoColors.orbitCardSurface,
       borderRadius: BorderRadius.circular(14),
@@ -481,8 +579,8 @@ class _FollowUpCard extends StatelessWidget {
         const Text(
           'Acompanhamento',
           style: TextStyle(
-            color: DuoColors.orbitAccent,
-            fontSize: 11.5,
+            color: DuoColors.orbitTextPrimary,
+            fontSize: 14,
             fontWeight: FontWeight.w800,
           ),
         ),
@@ -540,7 +638,7 @@ class _FollowUpCard extends StatelessWidget {
                     'Nenhuma atualização por enquanto',
                     style: TextStyle(
                       color: DuoColors.orbitTextSecondary,
-                      fontSize: 10.5,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -558,7 +656,7 @@ class _FollowUpCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(9),
                 onTap: () async => onRemind!(),
                 child: Container(
-                  height: 35,
+                  height: 48,
                   decoration: BoxDecoration(
                     color: DuoColors.orbitAccent.withValues(alpha: .19),
                     borderRadius: BorderRadius.circular(9),
@@ -580,7 +678,7 @@ class _FollowUpCard extends StatelessWidget {
                         'Lembrar parceiro',
                         style: TextStyle(
                           color: DuoColors.orbitTextPrimary,
-                          fontSize: 11.5,
+                          fontSize: 14,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -594,8 +692,9 @@ class _FollowUpCard extends StatelessWidget {
         if (remindedAt != null) ...[
           const SizedBox(height: 10),
           Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 const Icon(
                   Icons.info_outline_rounded,
@@ -607,7 +706,7 @@ class _FollowUpCard extends StatelessWidget {
                   'Último lembrete enviado às ${_timeLabel(remindedAt!)}',
                   style: const TextStyle(
                     color: DuoColors.orbitTextSecondary,
-                    fontSize: 9.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -639,7 +738,7 @@ class _FollowUpEventCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    height: 86,
+    constraints: const BoxConstraints(minHeight: 98),
     padding: const EdgeInsets.fromLTRB(8, 7, 8, 7),
     decoration: BoxDecoration(
       color: color.withValues(alpha: .1),
@@ -660,7 +759,7 @@ class _FollowUpEventCard extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: color,
-                  fontSize: 9.5,
+                  fontSize: 11,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -679,15 +778,15 @@ class _FollowUpEventCard extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: DuoColors.orbitTextPrimary,
-                  fontSize: 10.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w800,
                 ),
               ),
             ),
           ],
         ),
-        const Spacer(),
-        Text(value, style: TextStyle(color: color, fontSize: 9.5)),
+        const SizedBox(height: 8),
+        Text(value, style: TextStyle(color: color, fontSize: 11)),
       ],
     ),
   );
@@ -708,11 +807,7 @@ class _StatusPill extends StatelessWidget {
     ),
     child: Text(
       label,
-      style: TextStyle(
-        color: color,
-        fontSize: 9.5,
-        fontWeight: FontWeight.w700,
-      ),
+      style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700),
     ),
   );
 }
@@ -739,7 +834,7 @@ class _OverdueAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: double.infinity,
-    height: 45,
+    height: 48,
     child: OutlinedButton(
       onPressed: onTap,
       style: OutlinedButton.styleFrom(
@@ -750,7 +845,7 @@ class _OverdueAction extends StatelessWidget {
       ),
       child: const Text(
         'Marcar como atrasada',
-        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
       ),
     ),
   );

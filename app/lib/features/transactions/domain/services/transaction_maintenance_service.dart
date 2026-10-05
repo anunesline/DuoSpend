@@ -2,11 +2,16 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../home/data/models/credit_card_invoice_model.dart';
+import '../../../home/data/models/credit_card_model.dart';
 import '../../../home/data/models/wallet_model.dart';
 import '../../../home/data/repositories/wallet_repository.dart';
 import '../../../../shared/knowledge/taxonomy/duo_taxonomy.dart';
 import '../../data/models/transaction_model.dart';
+import '../models/recurring_transaction_frequency.dart';
+import 'recurring_transaction_service.dart';
 import '../purchase/services/balance_settlement_synchronizer.dart';
+
+enum RecurringEditScope { onlyThis, thisAndFollowing }
 
 class TransactionMaintenanceService {
   final FirebaseFirestore _firestore;
@@ -119,6 +124,149 @@ class TransactionMaintenanceService {
     return updated;
   }
 
+  /// Splits a recurring template at the selected occurrence instead of
+  /// overwriting its future projection. The original segment keeps its past
+  /// values; the following segment retains the same recurringId.
+  Future<TransactionModel> updateRecurringOccurrence({
+    required TransactionModel original,
+    required DateTime occurrenceDate,
+    required RecurringEditScope scope,
+    required String description,
+    required double value,
+    required DateTime date,
+    required String category,
+    required String subcategory,
+    String? notes,
+  }) async {
+    if (!original.isRecurring) {
+      throw ArgumentError('A transação não pertence a uma recorrência.');
+    }
+    if (original.isFinanciallySettled) {
+      throw StateError(
+        'Uma ocorrência recorrente já efetivada não pode alterar a série.');
+    }
+
+    final userId = _requireUserId();
+    final wallet = await _requireTransactionWallet(original.walletId);
+    _validateCanManage(original, wallet, userId);
+    final normalizedDescription = description.trim();
+    final normalizedCategory = DuoTaxonomy.canonicalCategory(category);
+    final normalizedSubcategory = subcategory.trim();
+    if (normalizedDescription.isEmpty || !value.isFinite || value <= 0) {
+      throw ArgumentError('Confira descrição e valor.');
+    }
+    if (original.paymentMethod == 'creditCard' &&
+        (!_sameAmount(original.value, value) || !_sameMoment(original.date, date))) {
+      throw StateError('Em compras no crédito, valor e data pertencem à fatura.');
+    }
+    if (original.hasFinancialSplit && !_sameAmount(original.value, value)) {
+      throw StateError('Altere a divisão financeira recriando o lançamento.');
+    }
+
+    final recurringId = original.recurringId?.trim();
+    final frequencyValue = original.recurringFrequency;
+    if (recurringId == null || recurringId.isEmpty ||
+        frequencyValue == null || frequencyValue.trim().isEmpty) {
+      throw StateError('A recorrência está incompleta.');
+    }
+    final recurrence = const RecurringTransactionService();
+    if (!recurrence.isOccurrenceDate(
+      transaction: original,
+      occurrenceDate: occurrenceDate,
+    )) {
+      throw StateError('A ocorrência selecionada não pertence à recorrência.');
+    }
+
+    final frequency = RecurringTransactionFrequency.fromValue(frequencyValue);
+    final startDate = original.recurringStartDate ?? original.date;
+    final occurrences = recurrence.generateOccurrences(
+      transaction: original,
+      rangeStart: startDate,
+      rangeEnd: occurrenceDate,
+      limit: 10000,
+    );
+    final index = occurrences.indexWhere(
+      (item) => _sameDay(item, occurrenceDate),
+    );
+    if (index == -1) {
+      throw StateError('Não foi possível localizar a ocorrência selecionada.');
+    }
+    final previous = index == 0 ? null : occurrences[index - 1];
+    final next = recurrence.calculateNextOccurrence(
+      currentDate: occurrences[index],
+      frequency: frequency,
+    );
+    final hasNext = original.recurringNeverEnds ||
+        (original.recurringEndDate != null &&
+            !next.isAfter(original.recurringEndDate!));
+
+    final editedOccurrence = original.copyWith(
+      id: _recurringOccurrenceId(original.id, occurrences[index]),
+      description: normalizedDescription,
+      value: value,
+      date: date,
+      category: normalizedCategory.isEmpty ? original.category : normalizedCategory,
+      subcategory: normalizedSubcategory.isEmpty
+          ? original.subcategory
+          : normalizedSubcategory,
+      notes: notes?.trim(),
+      isRecurring: false,
+      financialStatus: 'pending',
+      clearFinancialSettledAt: true,
+    );
+    final futureSource = scope == RecurringEditScope.thisAndFollowing
+        ? editedOccurrence
+        : original;
+    final transactionReference = _transactionReference(
+      userId: userId,
+      wallet: wallet,
+      transactionId: original.id,
+    );
+    final occurrenceReference = _transactionReference(
+      userId: userId,
+      wallet: wallet,
+      transactionId: editedOccurrence.id,
+    );
+
+    await _firestore.runTransaction((firestoreTransaction) async {
+      final existingOccurrence = await firestoreTransaction.get(occurrenceReference);
+      if (existingOccurrence.exists && existingOccurrence.data() != null) {
+        final persisted = TransactionModel.fromMap(existingOccurrence.data()!);
+        if (persisted.isFinanciallySettled) {
+          throw StateError('Uma ocorrência já efetivada não pode ser reescrita.');
+        }
+      }
+      if (previous == null) {
+        firestoreTransaction.delete(transactionReference);
+      } else {
+        firestoreTransaction.update(transactionReference, original.copyWith(
+          recurringEndDate: previous,
+          recurringNeverEnds: false,
+        ).toMap());
+      }
+      firestoreTransaction.set(occurrenceReference, editedOccurrence.toMap());
+      if (hasNext) {
+        final futureTemplate = futureSource.copyWith(
+          id: _firestore.collection('transactions').doc().id,
+          date: next,
+          isRecurring: true,
+          recurringId: recurringId,
+          recurringStartDate: next,
+          recurringEndDate: original.recurringEndDate,
+          clearRecurringEndDate: original.recurringNeverEnds,
+          recurringNeverEnds: original.recurringNeverEnds,
+          financialStatus: 'pending',
+          clearFinancialSettledAt: true,
+        );
+        firestoreTransaction.set(
+          _transactionReference(userId: userId, wallet: wallet, transactionId: futureTemplate.id),
+          futureTemplate.toMap(),
+        );
+      }
+    });
+    return editedOccurrence;
+  }
+
   Future<void> deleteTransaction(TransactionModel transaction) async {
     final userId = _requireUserId();
     final wallet = await _requireTransactionWallet(transaction.walletId);
@@ -221,7 +369,21 @@ class TransactionMaintenanceService {
         throw StateError('Cartão não encontrado.');
       }
       if (!chargeDocument.exists || chargeDocument.data() == null) {
-        throw StateError('Cobrança da fatura não encontrada.');
+        throw StateError('Cobrança do cartão não encontrada.');
+      }
+
+      final card = CreditCardModel.fromMap({
+        ...cardDocument.data()!,
+        'id': cardDocument.id,
+      });
+      if (card.isBalance) {
+        final amount = transaction.value;
+        firestoreTransaction.update(cardReference, {
+          'balanceAmount': FieldValue.increment(amount),
+        });
+        firestoreTransaction.delete(chargeReference);
+        firestoreTransaction.delete(transactionReference);
+        return;
       }
 
       final invoiceId = chargeDocument.data()!['invoiceId']?.toString().trim();
@@ -316,6 +478,12 @@ class TransactionMaintenanceService {
   bool _sameMoment(DateTime first, DateTime second) {
     return first.millisecondsSinceEpoch == second.millisecondsSinceEpoch;
   }
+
+  bool _sameDay(DateTime first, DateTime second) =>
+      first.year == second.year && first.month == second.month && first.day == second.day;
+
+  String _recurringOccurrenceId(String templateId, DateTime date) =>
+      '$templateId-${date.toIso8601String()}';
 
   String _requireUserId() {
     final userId = _auth.currentUser?.uid.trim();

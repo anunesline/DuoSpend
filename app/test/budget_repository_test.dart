@@ -19,14 +19,43 @@ void main() {
     expect((await firestore.collection('users').doc(owner).collection('budgets').doc('budget').get()).exists, isTrue);
   });
 
-  test('membro pode consultar, mas não alterar orçamento compartilhado', () async {
+  test('membro pode administrar orçamento compartilhado criado por outro membro', () async {
     final firestore = FakeFirebaseFirestore();
     final ownerRepository = BudgetRepository(firestore: firestore, auth: auth(owner));
     final sharedWallet = wallet(shared: true);
-    await ownerRepository.create(budget: budget(), wallet: sharedWallet);
+    final created = budget();
+    await ownerRepository.create(budget: created, wallet: sharedWallet);
     final memberRepository = BudgetRepository(firestore: firestore, auth: auth('member'));
     expect((await memberRepository.getByWallet(wallet: sharedWallet)).single.id, 'budget');
-    await expectLater(memberRepository.changeStatus(budget: budget(), status: BudgetStatus.paused, wallet: sharedWallet), throwsStateError);
+    final edited = await memberRepository.update(
+      budget: created.copyWith(category: 'Lazer', limitAmount: 500),
+      wallet: sharedWallet,
+    );
+    final paused = await memberRepository.changeStatus(
+      budget: edited,
+      status: BudgetStatus.paused,
+      wallet: sharedWallet,
+    );
+    final resumed = await memberRepository.changeStatus(
+      budget: paused,
+      status: BudgetStatus.active,
+      wallet: sharedWallet,
+    );
+    final archived = await memberRepository.changeStatus(
+      budget: resumed,
+      status: BudgetStatus.archived,
+      wallet: sharedWallet,
+    );
+    final restored = await memberRepository.changeStatus(
+      budget: archived,
+      status: BudgetStatus.active,
+      wallet: sharedWallet,
+    );
+
+    expect(restored.id, created.id);
+    expect(restored.category, 'Lazer');
+    expect(restored.limitAmount, 500);
+    expect(restored.status, BudgetStatus.active);
   });
 
 
@@ -49,6 +78,27 @@ void main() {
     );
   });
 
+  test('outro usuário não pode administrar orçamento individual', () async {
+    final firestore = FakeFirebaseFirestore();
+    final ownerRepository = BudgetRepository(firestore: firestore, auth: auth(owner));
+    final soloWallet = wallet();
+    final created = budget();
+    await ownerRepository.create(budget: created, wallet: soloWallet);
+    final otherRepository = BudgetRepository(
+      firestore: firestore,
+      auth: auth('other'),
+    );
+
+    await expectLater(
+      otherRepository.changeStatus(
+        budget: created,
+        status: BudgetStatus.paused,
+        wallet: soloWallet,
+      ),
+      throwsStateError,
+    );
+  });
+
   test('atualização mantém um único documento de orçamento', () async {
     final firestore = FakeFirebaseFirestore();
     final repository = BudgetRepository(firestore: firestore, auth: auth(owner));
@@ -58,6 +108,44 @@ void main() {
     final budgets = await repository.getByWallet(wallet: wallet());
     expect(budgets, hasLength(1));
     expect(budgets.single.limitAmount, 500);
+  });
+
+  test('criador administra orçamento compartilhado', () async {
+    final firestore = FakeFirebaseFirestore();
+    final repository = BudgetRepository(firestore: firestore, auth: auth(owner));
+    final sharedWallet = wallet(shared: true);
+    final created = budget();
+    await repository.create(budget: created, wallet: sharedWallet);
+
+    final edited = await repository.update(
+      budget: created.copyWith(category: 'Lazer', limitAmount: 500),
+      wallet: sharedWallet,
+    );
+    final paused = await repository.changeStatus(
+      budget: edited,
+      status: BudgetStatus.paused,
+      wallet: sharedWallet,
+    );
+    final resumed = await repository.changeStatus(
+      budget: paused,
+      status: BudgetStatus.active,
+      wallet: sharedWallet,
+    );
+    final archived = await repository.changeStatus(
+      budget: resumed,
+      status: BudgetStatus.archived,
+      wallet: sharedWallet,
+    );
+    final restored = await repository.changeStatus(
+      budget: archived,
+      status: BudgetStatus.active,
+      wallet: sharedWallet,
+    );
+
+    expect(restored.id, created.id);
+    expect(restored.category, 'Lazer');
+    expect(restored.limitAmount, 500);
+    expect(restored.status, BudgetStatus.active);
   });
 
   test('atualização preserva campos imutáveis persistidos', () async {

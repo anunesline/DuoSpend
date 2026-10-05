@@ -21,6 +21,7 @@ class OrbitHomeContent extends StatelessWidget {
   final VoidCallback onWallet;
   final VoidCallback onBudget;
   final VoidCallback onCalendar;
+  final VoidCallback? onObligations;
   final VoidCallback onGoals;
   final VoidCallback onInsights;
   final VoidCallback onRoutines;
@@ -38,6 +39,7 @@ class OrbitHomeContent extends StatelessWidget {
     required this.onWallet,
     required this.onBudget,
     required this.onCalendar,
+    this.onObligations,
     required this.onGoals,
     required this.onInsights,
     required this.onRoutines,
@@ -52,6 +54,7 @@ class OrbitHomeContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shared = data.wallet.isShared;
+    final obligationsAction = onObligations ?? onCalendar;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -61,7 +64,7 @@ class OrbitHomeContent extends StatelessWidget {
             visible: valuesVisible,
             onDetails: onWallet,
             onSpending: onHistory,
-            onCalendar: onCalendar,
+            onCalendar: obligationsAction,
           ),
           const SizedBox(height: OrbitHomeTokens.gap),
           _SettlementCard(
@@ -79,7 +82,7 @@ class OrbitHomeContent extends StatelessWidget {
           _CommitmentsCard(
             data: data,
             visible: valuesVisible,
-            onTap: onCalendar,
+            onTap: obligationsAction,
           ),
           const SizedBox(height: OrbitHomeTokens.gap),
           _SharedGoalsCard(data: data, visible: valuesVisible, onTap: onGoals),
@@ -96,7 +99,7 @@ class OrbitHomeContent extends StatelessWidget {
           LayoutBuilder(
             builder: (context, constraints) {
               final items = [
-                _BillsCard(data: data, onTap: onCalendar),
+                _BillsCard(data: data, onTap: obligationsAction),
                 _SoloGoalCard(
                   data: data,
                   visible: valuesVisible,
@@ -114,9 +117,9 @@ class OrbitHomeContent extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(flex: 9, child: items[0]),
+                    Expanded(child: items[0]),
                     const SizedBox(width: 12),
-                    Expanded(flex: 11, child: items[1]),
+                    Expanded(child: items[1]),
                   ],
                 ),
               );
@@ -213,7 +216,7 @@ class _SoloBalanceCard extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) => OrbitHomeSurface(
-    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+    padding: const EdgeInsets.fromLTRB(16, 15, 16, 14),
     child: LayoutBuilder(
       builder: (context, constraints) {
         final balanceColor = visible
@@ -396,7 +399,7 @@ class _BudgetCard extends StatelessWidget {
                               ? const [OrbitHomeTokens.red, OrbitHomeTokens.red]
                               : const [
                                   OrbitHomeTokens.purple,
-                                  Color(0xFF57CBDD),
+                                  OrbitHomeTokens.cyan,
                                   OrbitHomeTokens.green,
                                 ],
                         ),
@@ -440,14 +443,14 @@ class _BillsCard extends StatelessWidget {
     final first = data.commitments.firstOrNull;
     return OrbitHomeSurface(
       onTap: onTap,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const OrbitHomeIcon(
             icon: Icons.calendar_month_outlined,
             color: OrbitHomeTokens.cyan,
-            size: 34,
+            size: 38,
           ),
           const SizedBox(width: 9),
           Expanded(
@@ -462,7 +465,7 @@ class _BillsCard extends StatelessWidget {
                       : '$count ${count == 1 ? 'conta' : 'contas'}',
                   style: const TextStyle(
                     color: OrbitHomeTokens.text,
-                    fontSize: 14,
+                    fontSize: 15,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -474,7 +477,7 @@ class _BillsCard extends StatelessWidget {
                       : 'a vencer',
                   style: const TextStyle(
                     color: OrbitHomeTokens.text,
-                    fontSize: 12,
+                    fontSize: 12.5,
                   ),
                 ),
                 const SizedBox(height: 5),
@@ -486,7 +489,7 @@ class _BillsCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: OrbitHomeTokens.muted,
-                    fontSize: 10,
+                    fontSize: 11,
                     height: 1.4,
                   ),
                 ),
@@ -513,14 +516,14 @@ class _SoloGoalCard extends StatelessWidget {
     final goal = data.goals.firstOrNull;
     return OrbitHomeSurface(
       onTap: onTap,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const OrbitHomeIcon(
             icon: Icons.track_changes_rounded,
             color: OrbitHomeTokens.green,
-            size: 34,
+            size: 38,
           ),
           const SizedBox(width: 9),
           Expanded(
@@ -529,7 +532,7 @@ class _SoloGoalCard extends StatelessWidget {
               children: [
                 const Text(
                   'Meta em andamento',
-                  style: TextStyle(color: OrbitHomeTokens.muted, fontSize: 10),
+                  style: TextStyle(color: OrbitHomeTokens.muted, fontSize: 11),
                 ),
                 const SizedBox(height: 3),
                 Text(
@@ -540,7 +543,7 @@ class _SoloGoalCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: OrbitHomeTokens.text,
-                    fontSize: 12,
+                    fontSize: 13,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -552,7 +555,7 @@ class _SoloGoalCard extends StatelessWidget {
                         : 'Progresso oculto',
                     style: const TextStyle(
                       color: OrbitHomeTokens.muted,
-                      fontSize: 11,
+                      fontSize: 12,
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -562,7 +565,7 @@ class _SoloGoalCard extends StatelessWidget {
                     'Criar uma meta',
                     style: TextStyle(
                       color: OrbitHomeTokens.green,
-                      fontSize: 11,
+                      fontSize: 12,
                     ),
                   ),
               ],
@@ -1091,8 +1094,8 @@ class _CommitmentsCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         OrbitHomeSectionTitle(
-          title: 'Próximos compromissos',
-          action: 'Ver calendário',
+          title: 'Próximas contas a pagar',
+          action: 'Ver contas a pagar',
           onAction: onTap,
         ),
         if (data.projection == null)
@@ -1100,7 +1103,7 @@ class _CommitmentsCard extends StatelessWidget {
         else if (data.commitments.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 10),
-            child: _Caption('Sem compromissos nos próximos 30 dias.'),
+            child: _Caption('Sem contas a pagar nos próximos 30 dias.'),
           )
         else
           SingleChildScrollView(
@@ -1343,18 +1346,11 @@ class _InsightCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final insight = selectOrbitPriorityInsight(data.insights);
-    final color = insight?.severity == FinancialInsightSeverity.warning
-        ? OrbitHomeTokens.red
-        : OrbitHomeTokens.amber;
     return OrbitHomeSurface(
       onTap: onTap,
       child: Row(
         children: [
-          OrbitHomeIcon(
-            icon: Icons.lightbulb_outline_rounded,
-            color: color,
-            size: 45,
-          ),
+          const _InsightLightbulb(),
           const SizedBox(width: 13),
           Expanded(
             child: Text(
@@ -1379,6 +1375,52 @@ class _InsightCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _InsightLightbulb extends StatelessWidget {
+  const _InsightLightbulb();
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 50,
+    height: 50,
+    child: Stack(
+      alignment: Alignment.center,
+      children: const [
+        OrbitHomeIcon(
+          icon: Icons.lightbulb_outline_rounded,
+          color: OrbitHomeTokens.amber,
+          size: 45,
+        ),
+        Positioned(
+          top: 1,
+          child: Icon(
+            Icons.bolt_rounded,
+            color: OrbitHomeTokens.amber,
+            size: 10,
+          ),
+        ),
+        Positioned(
+          left: 1,
+          top: 18,
+          child: Icon(
+            Icons.bolt_rounded,
+            color: OrbitHomeTokens.amber,
+            size: 9,
+          ),
+        ),
+        Positioned(
+          right: 1,
+          top: 18,
+          child: Icon(
+            Icons.bolt_rounded,
+            color: OrbitHomeTokens.amber,
+            size: 9,
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _RoutineRow extends StatelessWidget {

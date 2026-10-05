@@ -19,6 +19,7 @@ class ReceiptProductIdentityResolver {
     return repository.findByIdentity(
       name: item.description,
       brand: item.brand ?? '',
+      barcode: item.barcodeCandidate ?? '',
       defaultUnit: item.unit ?? '',
     );
   }
@@ -61,6 +62,31 @@ class ReceiptProductIdentityResolver {
         createdAt: now,
         updatedAt: now,
       ),
+    );
+  }
+
+  /// Completa o handoff com a classificação comprovada do catálogo.
+  /// Dados fiscais e financeiros do item continuam sendo os da compra.
+  Future<PurchaseItemModel> resolvePurchaseItem({
+    required String userId,
+    required PurchaseItemModel item,
+  }) async {
+    final product = await resolveConfirmedItem(userId: userId, item: item);
+    if (product == null) {
+      if (item.productId?.trim().isNotEmpty == true) {
+        throw StateError('Produto selecionado não está mais disponível.');
+      }
+      return item;
+    }
+
+    return item.copyWith(
+      productId: product.id,
+      productCategoryId: product.productCategoryId.trim().isNotEmpty
+          ? product.productCategoryId
+          : item.productCategoryId,
+      productCategoryName: product.productCategoryName.trim().isNotEmpty
+          ? product.productCategoryName
+          : item.productCategoryName,
     );
   }
 }

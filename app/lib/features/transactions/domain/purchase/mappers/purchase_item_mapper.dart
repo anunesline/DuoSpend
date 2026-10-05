@@ -19,6 +19,9 @@ class PurchaseItemMapper {
       unit: item.unit,
       unitPrice: item.unitPrice,
       totalPrice: item.totalPrice,
+      barcode: item.barcode,
+      printedCode: item.printedCode,
+      discount: item.discount,
       taxonomyId: item.taxonomyId,
       financialCategory: item.category,
       financialSubcategory: item.subcategory,
@@ -34,12 +37,7 @@ class PurchaseItemMapper {
     String? purchaseId,
   }) {
     return items
-        .map(
-          (item) => fromTransactionItem(
-            item,
-            purchaseId: purchaseId,
-          ),
-        )
+        .map((item) => fromTransactionItem(item, purchaseId: purchaseId))
         .toList();
   }
 
@@ -58,6 +56,9 @@ class PurchaseItemMapper {
       unit: item.unit,
       unitPrice: item.unitPrice,
       totalPrice: item.totalPrice,
+      barcode: item.barcode,
+      printedCode: item.printedCode,
+      discount: item.discount,
       taxonomyId: item.taxonomyId,
       category: item.financialCategory,
       subcategory: item.financialSubcategory,
@@ -74,10 +75,7 @@ class PurchaseItemMapper {
   }) {
     return items
         .map(
-          (item) => toTransactionItem(
-            item: item,
-            transactionId: transactionId,
-          ),
+          (item) => toTransactionItem(item: item, transactionId: transactionId),
         )
         .toList();
   }

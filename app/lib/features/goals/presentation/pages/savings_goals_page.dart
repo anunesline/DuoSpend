@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/design_system/duo_colors.dart';
 import '../../../../core/utils/money_parser.dart';
 import '../../../home/data/models/wallet_model.dart';
+import '../../data/repositories/savings_goal_repository.dart';
 import '../../domain/models/savings_goal.dart';
 import '../../domain/models/savings_goal_movement.dart';
 import '../controllers/savings_goals_controller.dart';
@@ -14,16 +15,22 @@ enum _GoalListFilter { active, completed, archived }
 
 enum _GoalsSection { overview, all }
 
+enum _GoalCardAction { history, edit, share, archive, withdraw }
+
 class SavingsGoalsPage extends StatefulWidget {
   final WalletModel contextWallet;
   final List<WalletModel> individualWallets;
+  final List<WalletModel> scopeWallets;
   final String currentUserId;
+  final SavingsGoalRepository? repository;
 
   const SavingsGoalsPage({
     super.key,
     required this.contextWallet,
     required this.individualWallets,
+    this.scopeWallets = const [],
     required this.currentUserId,
+    this.repository,
   });
 
   @override
@@ -42,8 +49,10 @@ class _SavingsGoalsPageState extends State<SavingsGoalsPage> {
     super.initState();
     controller = SavingsGoalsController(
       contextWallet: widget.contextWallet,
+      scopeWallets: widget.scopeWallets,
       financialWallets: widget.individualWallets,
       currentUserId: widget.currentUserId,
+      repository: widget.repository,
     );
     controller.loadGoals();
   }
@@ -174,7 +183,7 @@ class _SavingsGoalsPageState extends State<SavingsGoalsPage> {
                       lastDate: DateTime(now.year + 30),
                       helpText: 'Prazo da meta',
                     );
-                    if (picked != null) {
+                    if (picked != null && sheetContext.mounted) {
                       setSheetState(() => deadline = picked);
                     }
                   },
@@ -256,6 +265,8 @@ class _SavingsGoalsPageState extends State<SavingsGoalsPage> {
   }
 
   Future<void> _createGoal() async {
+    final targetWallet = await _chooseGoalScope();
+    if (targetWallet == null || !mounted) return;
     final input = await _goalForm();
     if (input == null || !mounted) return;
     final result = await controller.createGoal(
@@ -263,6 +274,7 @@ class _SavingsGoalsPageState extends State<SavingsGoalsPage> {
       targetAmount: input.targetAmount,
       deadline: input.deadline,
       category: input.category,
+      targetWallet: targetWallet,
     );
     if (!mounted) return;
     _message(
@@ -270,6 +282,51 @@ class _SavingsGoalsPageState extends State<SavingsGoalsPage> {
           ? controller.errorMessage ?? 'Não foi possível criar a meta.'
           : 'Meta criada. Um sonho a caminho ✨',
     );
+  }
+
+  Future<WalletModel?> _chooseGoalScope() {
+    final solo = widget.scopeWallets
+        .where((wallet) => wallet.isIndividual)
+        .firstOrNull;
+    final shared = widget.scopeWallets
+        .where((wallet) => wallet.isShared)
+        .firstOrNull;
+    if (shared == null) return Future.value(solo ?? widget.contextWallet);
+    return showModalBottomSheet<WalletModel>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: const Text('Eu'),
+              onTap: () => Navigator.pop(context, solo ?? widget.contextWallet),
+            ),
+            ListTile(
+              title: const Text('Nós'),
+              onTap: () => Navigator.pop(context, shared),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _share(SavingsGoal goal) async {
+    final shared = widget.scopeWallets
+        .where((wallet) => wallet.isShared)
+        .firstOrNull;
+    if (shared == null) {
+      _message('Não há carteira compartilhada disponível.');
+      return;
+    }
+    final result = await controller.shareGoal(goal, shared);
+    if (mounted)
+      _message(
+        result == null
+            ? controller.errorMessage ?? 'Não foi possível compartilhar a meta.'
+            : 'Meta compartilhada com Nós.',
+      );
   }
 
   Future<void> _editGoal(SavingsGoal goal) async {
@@ -288,6 +345,78 @@ class _SavingsGoalsPageState extends State<SavingsGoalsPage> {
           ? controller.errorMessage ?? 'Não foi possível editar a meta.'
           : 'Meta atualizada.',
     );
+  }
+
+  Future<void> _showGoalActions(SavingsGoal goal) async {
+    if (controller.isProcessing) return;
+    final canEdit =
+        !goal.isArchived && goal.createdByUserId == widget.currentUserId;
+    final canArchive =
+        !goal.isArchived && goal.createdByUserId == widget.currentUserId;
+    final canShare =
+        !widget.contextWallet.isShared &&
+        goal.memberIds.length <= 1 &&
+        goal.createdByUserId == widget.currentUserId &&
+        widget.scopeWallets.any((wallet) => wallet.isShared);
+    final canWithdraw = goal.savedAmount > 0 && !goal.isArchived;
+
+    final action = await showModalBottomSheet<_GoalCardAction>(
+      context: context,
+      backgroundColor: DuoColors.orbitSurface,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.history_rounded),
+              title: const Text('Histórico'),
+              onTap: () => Navigator.pop(sheetContext, _GoalCardAction.history),
+            ),
+            if (canEdit)
+              ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('Editar'),
+                onTap: () => Navigator.pop(sheetContext, _GoalCardAction.edit),
+              ),
+            if (canShare)
+              ListTile(
+                leading: const Icon(Icons.group_add_outlined),
+                title: const Text('Compartilhar com Nós'),
+                onTap: () => Navigator.pop(sheetContext, _GoalCardAction.share),
+              ),
+            if (canArchive)
+              ListTile(
+                leading: const Icon(Icons.archive_outlined),
+                title: const Text('Arquivar'),
+                onTap: () =>
+                    Navigator.pop(sheetContext, _GoalCardAction.archive),
+              ),
+            if (canWithdraw)
+              ListTile(
+                leading: const Icon(Icons.remove_circle_outline_rounded),
+                title: const Text('Retirar'),
+                onTap: () =>
+                    Navigator.pop(sheetContext, _GoalCardAction.withdraw),
+              ),
+          ],
+        ),
+      ),
+    );
+
+    if (!mounted || action == null) return;
+    switch (action) {
+      case _GoalCardAction.history:
+        await _history(goal);
+      case _GoalCardAction.edit:
+        await _editGoal(goal);
+      case _GoalCardAction.share:
+        await _share(goal);
+      case _GoalCardAction.archive:
+        await _archive(goal);
+      case _GoalCardAction.withdraw:
+        await _move(goal, contribution: false);
+    }
   }
 
   Future<void> _move(SavingsGoal goal, {required bool contribution}) async {
@@ -663,7 +792,9 @@ class _SavingsGoalsPageState extends State<SavingsGoalsPage> {
           ),
           body: controller.isLoading
               ? const Center(
-                  child: CircularProgressIndicator(color: DuoColors.orbitAccent),
+                  child: CircularProgressIndicator(
+                    color: DuoColors.orbitAccent,
+                  ),
                 )
               : RefreshIndicator(
                   color: DuoColors.orbitAccent,
@@ -691,6 +822,9 @@ class _SavingsGoalsPageState extends State<SavingsGoalsPage> {
                             formatMoney: _money,
                             formatDate: _date,
                             movements: controller.movementsByGoal[goal.id],
+                            onActions: controller.isProcessing
+                                ? null
+                                : () => _showGoalActions(goal),
                           ),
                           if (goal.isActive) ...[
                             const SizedBox(height: 10),
@@ -710,9 +844,8 @@ class _SavingsGoalsPageState extends State<SavingsGoalsPage> {
                                   ),
                                 ),
                                 style: FilledButton.styleFrom(
-                                  backgroundColor: DuoColors.orbitAccent.withValues(
-                                    alpha: .28,
-                                  ),
+                                  backgroundColor: DuoColors.orbitAccent
+                                      .withValues(alpha: .28),
                                   foregroundColor: DuoColors.orbitAccent,
                                   side: BorderSide(
                                     color: DuoColors.orbitAccent.withValues(
@@ -751,24 +884,6 @@ class _SavingsGoalsPageState extends State<SavingsGoalsPage> {
                           OrbitGoalGuidanceSection(
                             goal: goal,
                             movements: controller.movementsByGoal[goal.id],
-                          ),
-                          const SizedBox(height: 18),
-                          OrbitGoalActions(
-                            processing: controller.processingGoalId == goal.id,
-                            onHistory: () => _history(goal),
-                            onEdit:
-                                !goal.isArchived &&
-                                    goal.createdByUserId == widget.currentUserId
-                                ? () => _editGoal(goal)
-                                : null,
-                            onWithdraw: goal.savedAmount > 0 && !goal.isArchived
-                                ? () => _move(goal, contribution: false)
-                                : null,
-                            onArchive:
-                                !goal.isArchived &&
-                                    goal.createdByUserId == widget.currentUserId
-                                ? () => _archive(goal)
-                                : null,
                           ),
                         ],
                       ] else ...[
@@ -826,9 +941,7 @@ class _GoalsSectionTabs extends StatelessWidget {
       decoration: BoxDecoration(
         color: DuoColors.orbitCardSurface,
         borderRadius: BorderRadius.circular(13),
-        border: Border.all(
-          color: DuoColors.orbitBorder.withValues(alpha: .68),
-        ),
+        border: Border.all(color: DuoColors.orbitBorder.withValues(alpha: .68)),
       ),
       child: Row(
         children: [
@@ -1001,9 +1114,7 @@ class _Filters extends StatelessWidget {
       label: Text('$label ($count)'),
       backgroundColor: DuoColors.orbitSurface,
       selectedColor: DuoColors.orbitAccent.withValues(alpha: .12),
-      side: BorderSide(
-        color: DuoColors.orbitBorder.withValues(alpha: .68),
-      ),
+      side: BorderSide(color: DuoColors.orbitBorder.withValues(alpha: .68)),
       labelStyle: TextStyle(
         color: selected == value
             ? DuoColors.orbitAccent

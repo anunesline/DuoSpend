@@ -424,6 +424,77 @@ void main() {
       },
     );
 
+    test('parcelas criam somente as faturas com cobrança vinculada', () async {
+      final firestore = FakeFirebaseFirestore();
+      final cardWallet = wallet(id: 'card-wallet');
+      final card = CreditCardModel(
+        id: 'card-1',
+        ownerMemberId: userId,
+        walletId: cardWallet.id,
+        name: 'Cartão',
+        creditLimit: 2000,
+        closingDay: 20,
+        dueDay: 25,
+      );
+      await firestore
+          .collection('wallets')
+          .doc(cardWallet.id)
+          .set(cardWallet.toMap());
+      await firestore.collection('creditCards').doc(card.id).set(card.toMap());
+
+      final repository = CreditCardRepository(
+        firestore: firestore,
+        auth: signedInAuth(),
+      );
+      final installments = [
+        for (final month in [9, 10, 11])
+          transaction(
+            id: 'purchase-$month',
+            walletId: cardWallet.id,
+            value: 10,
+            paymentMethod: 'creditCard',
+            paymentSourceId: card.id,
+            financialStatus: 'invoice',
+          ).copyWith(
+            date: DateTime(2026, month, 10),
+            isInstallment: true,
+            installmentCount: 3,
+            installmentNumber: month - 8,
+            installmentGroupId: 'purchase-30',
+          ),
+      ];
+
+      for (final installment in installments) {
+        await repository.registerPurchase(
+          cardId: card.id,
+          transactionModel: installment,
+          transactionWallet: cardWallet,
+        );
+      }
+      await repository.registerPurchase(
+        cardId: card.id,
+        transactionModel: transaction(
+          id: 'purchase-extra',
+          walletId: cardWallet.id,
+          value: 20,
+          paymentMethod: 'creditCard',
+          paymentSourceId: card.id,
+          financialStatus: 'invoice',
+        ).copyWith(date: DateTime(2026, 9, 10)),
+        transactionWallet: cardWallet,
+      );
+
+      final invoices = await repository.getInvoices(cardId: card.id);
+      final byReference = {
+        for (final invoice in invoices) => invoice.referenceMonth: invoice.total,
+      };
+
+      expect(installments, hasLength(3));
+      expect(installments.map((item) => item.value), everyElement(10));
+      expect(byReference, {9: 30, 10: 10, 11: 10});
+      expect(byReference.containsKey(12), isFalse);
+    });
+
     test('pagamento duplicado de fatura debita a carteira uma vez', () async {
       final firestore = FakeFirebaseFirestore();
       final cardWallet = wallet(id: 'card-wallet');

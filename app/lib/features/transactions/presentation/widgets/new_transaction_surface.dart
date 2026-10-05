@@ -300,6 +300,9 @@ class NewTransactionItemsSheet extends StatefulWidget {
   final void Function(PurchaseItemModel, double) onQuantityChanged;
   final void Function(PurchaseItemModel, double) onUnitPriceChanged;
   final VoidCallback onScan;
+  // TEMPORÁRIO QA: remover junto com a ação após a captura do QR fiscal.
+  final VoidCallback? onScanFiscalQrQa;
+  final VoidCallback onScanBarcode;
   const NewTransactionItemsSheet({
     super.key,
     required this.controller,
@@ -312,6 +315,8 @@ class NewTransactionItemsSheet extends StatefulWidget {
     required this.onQuantityChanged,
     required this.onUnitPriceChanged,
     required this.onScan,
+    this.onScanFiscalQrQa,
+    required this.onScanBarcode,
   });
 
   @override
@@ -497,8 +502,28 @@ class _NewTransactionItemsSheetState extends State<NewTransactionItemsSheet> {
                         color: transactionAccent,
                       ),
                     ),
+                    IconButton(
+                      tooltip: 'Ler código de barras do produto',
+                      onPressed: enabled ? widget.onScanBarcode : null,
+                      icon: const Icon(
+                        Icons.barcode_reader,
+                        color: transactionAccent,
+                      ),
+                    ),
                   ],
                 ),
+                if (widget.onScanFiscalQrQa != null) ...[
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      // TEMPORÁRIO QA: acesso direto ao scanner instrumentado.
+                      onPressed: enabled ? widget.onScanFiscalQrQa : null,
+                      icon: const Icon(Icons.qr_code_scanner_rounded),
+                      label: const Text('Ler QR fiscal — QA'),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 Flexible(
                   child: ListView(
@@ -747,15 +772,11 @@ class _NewTransactionItemsSheetState extends State<NewTransactionItemsSheet> {
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(
-                  color: Color(0xFF39274E),
-                ),
+                borderSide: const BorderSide(color: Color(0xFF39274E)),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(
-                  color: transactionAccent,
-                ),
+                borderSide: const BorderSide(color: transactionAccent),
               ),
             ),
             style: const TextStyle(fontSize: 12, color: Colors.white),

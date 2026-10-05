@@ -96,7 +96,7 @@ class OrbitHomeIcon extends StatelessWidget {
     super.key,
     required this.icon,
     required this.color,
-    this.size = 34,
+    this.size = 36,
   });
 
   @override
@@ -184,7 +184,7 @@ class OrbitHomeAction extends StatelessWidget {
         backgroundColor: outlined
             ? OrbitHomeTokens.purple.withValues(alpha: .045)
             : null,
-        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -218,14 +218,14 @@ class OrbitHomeSectionTitle extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     children: [
       if (icon != null) ...[
-        Icon(icon, color: color, size: 25),
+        Icon(icon, color: color, size: 23),
         const SizedBox(width: 9),
       ],
       Expanded(
         child: Text(
           title,
           style: TextStyle(
-            fontSize: icon == null ? 13 : 15,
+            fontSize: icon == null ? 14 : 16,
             fontWeight: FontWeight.w600,
             color: OrbitHomeTokens.text,
           ),

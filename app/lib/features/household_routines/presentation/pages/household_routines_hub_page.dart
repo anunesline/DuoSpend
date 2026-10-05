@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/design_system/duo_colors.dart';
+import '../../../home/presentation/widgets/orbit_home_chrome.dart';
+import '../../../home/presentation/widgets/orbit_home_primitives.dart';
+import '../widgets/routines_context_menu.dart';
 import '../../domain/models/household_list.dart';
 import '../../domain/models/household_task.dart';
 import '../../domain/services/household_scope_id.dart';
@@ -16,6 +19,10 @@ class HouseholdRoutinesHubPage extends StatefulWidget {
   /// longer derived from a financial wallet id.
   final String? sharedHouseholdId;
   final List<String> sharedMemberIds;
+  final VoidCallback? onHome;
+  final VoidCallback? onFinance;
+  final VoidCallback? onAi;
+  final VoidCallback? onCreate;
 
   const HouseholdRoutinesHubPage({
     super.key,
@@ -23,6 +30,10 @@ class HouseholdRoutinesHubPage extends StatefulWidget {
     required this.currentUserId,
     this.sharedHouseholdId,
     this.sharedMemberIds = const [],
+    this.onHome,
+    this.onFinance,
+    this.onAi,
+    this.onCreate,
   });
 
   bool get hasSharedHousehold {
@@ -39,11 +50,13 @@ class HouseholdRoutinesHubPage extends StatefulWidget {
 }
 
 class _HouseholdRoutinesHubPageState extends State<HouseholdRoutinesHubPage> {
-  bool _showLists = false;
-  bool _quickActionsExpanded = true;
+  _HubSection _section = _HubSection.personal;
+
+  bool get _showLists => _section == _HubSection.lists;
   final GlobalKey<HouseholdRoutinesPageState> _tasksPageKey = GlobalKey();
 
-  String get _personalScopeId => HouseholdScopeId.personal(widget.currentUserId);
+  String get _personalScopeId =>
+      HouseholdScopeId.personal(widget.currentUserId);
 
   void _showUnavailable(String message) {
     ScaffoldMessenger.of(context)
@@ -58,7 +71,7 @@ class _HouseholdRoutinesHubPageState extends State<HouseholdRoutinesHubPage> {
     required String unavailableMessage,
   }) async {
     if (_showLists) {
-      setState(() => _showLists = false);
+      setState(() => _section = _HubSection.personal);
       await WidgetsBinding.instance.endOfFrame;
     }
 
@@ -133,7 +146,7 @@ class _HouseholdRoutinesHubPageState extends State<HouseholdRoutinesHubPage> {
                 selected: {type},
                 onSelectionChanged: initialType == null
                     ? (selection) =>
-                        setDialogState(() => type = selection.first)
+                          setDialogState(() => type = selection.first)
                     : null,
               ),
             ],
@@ -158,7 +171,7 @@ class _HouseholdRoutinesHubPageState extends State<HouseholdRoutinesHubPage> {
         type: type,
       );
       if (created != null && mounted) {
-        setState(() => _showLists = true);
+        setState(() => _section = _HubSection.lists);
       } else if (mounted) {
         _showUnavailable('Não foi possível criar a lista. Tente novamente.');
       }
@@ -167,288 +180,344 @@ class _HouseholdRoutinesHubPageState extends State<HouseholdRoutinesHubPage> {
     name.dispose();
   }
 
+  Future<void> _showCreationMenu() async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: DuoColors.orbitSurface,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Criar em Rotinas',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                  color: DuoColors.orbitTextPrimary,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _CreationAction(
+                    value: 'task',
+                    label: 'Nova tarefa',
+                    icon: Icons.check_circle_outline_rounded,
+                    color: DuoColors.orbitAccent,
+                  ),
+                  _CreationAction(
+                    value: 'list',
+                    label: 'Nova lista',
+                    icon: Icons.list_alt_rounded,
+                    color: OrbitHomeTokens.cyan,
+                  ),
+                  _CreationAction(
+                    value: 'routine',
+                    label: 'Criar rotina',
+                    icon: Icons.link_rounded,
+                    color: DuoColors.orbitAccent,
+                  ),
+                  _CreationAction(
+                    value: 'reminder',
+                    label: 'Lembrar parceiro',
+                    icon: Icons.notifications_none_rounded,
+                    color: DuoColors.warning,
+                  ),
+                  _CreationAction(
+                    value: 'shopping',
+                    label: 'Lista de compras',
+                    icon: Icons.shopping_cart_outlined,
+                    color: OrbitHomeTokens.cyan,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (_section == _HubSection.shared && !widget.hasSharedHousehold) {
+      _showUnavailable(
+        'Conecte seu parceiro para criar no espaço compartilhado.',
+      );
+      return;
+    }
+    final scopeId = _section == _HubSection.shared && widget.hasSharedHousehold
+        ? HouseholdScopeId.shared(widget.sharedMemberIds)
+        : _personalScopeId;
+    switch (action) {
+      case 'task':
+        await _runOnTasksPage(
+          (page) => page.createTask(),
+          unavailableMessage: 'A tela de tarefas ainda está sendo preparada.',
+        );
+      case 'routine':
+        await _runOnTasksPage(
+          (page) => page.createRoutine(),
+          unavailableMessage: 'A tela de tarefas ainda está sendo preparada.',
+        );
+      case 'list':
+        await _createList(scopeId);
+      case 'shopping':
+        await _createList(scopeId, initialType: HouseholdListType.shopping);
+      case 'reminder':
+        if (widget.hasSharedHousehold) {
+          setState(() => _section = _HubSection.shared);
+          _showUnavailable(
+            'Abra uma tarefa compartilhada para lembrar o responsável.',
+          );
+        } else {
+          _showUnavailable(
+            'Conecte seu parceiro para usar tarefas compartilhadas.',
+          );
+        }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final sharedScopeId = widget.hasSharedHousehold
         ? HouseholdScopeId.shared(widget.sharedMemberIds)
         : null;
-    final loadScopeIds = <String>[
-      _personalScopeId,
-      if (sharedScopeId != null) sharedScopeId,
-    ];
+    final loadScopeIds = <String>[_personalScopeId, ?sharedScopeId];
     final members = <String>{
       widget.currentUserId,
       if (sharedScopeId != null) ...HouseholdScopeId.members(sharedScopeId),
     }.toList(growable: false);
+    final shared = _section == _HubSection.shared;
+    final selectedScopeId = shared ? sharedScopeId : _personalScopeId;
 
     return Scaffold(
       backgroundColor: DuoColors.orbitBackground,
       appBar: AppBar(
-        toolbarHeight: 60,
+        automaticallyImplyLeading: false,
+        toolbarHeight: 64,
         backgroundColor: DuoColors.orbitBackground,
         foregroundColor: DuoColors.orbitTextPrimary,
         surfaceTintColor: Colors.transparent,
         title: const Text(
-          'Tarefas',
+          'Rotinas',
           style: TextStyle(
-            fontSize: 21,
-            fontWeight: FontWeight.w900,
-            letterSpacing: -.45,
+            fontSize: 24,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -.5,
           ),
         ),
         actions: [
-          IconButton(
-            onPressed: null,
-            tooltip: 'Busca disponível em uma próxima etapa',
-            icon: const Icon(Icons.search_rounded),
+          TextButton.icon(
+            onPressed: _showCreationMenu,
+            icon: const Icon(Icons.add_rounded, size: 20),
+            label: const Text('Nova'),
+            style: TextButton.styleFrom(foregroundColor: DuoColors.orbitAccent),
           ),
-          PopupMenuButton<String>(
-            color: DuoColors.orbitSurface,
-            tooltip: 'Mais opções',
-            icon: const Icon(Icons.more_vert_rounded),
-            onSelected: (value) {
-              if (value == 'refresh') widget.controller.loadScopes(loadScopeIds);
-              if (value == 'lists') setState(() => _showLists = true);
-              if (value == 'tasks') setState(() => _showLists = false);
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(value: 'tasks', child: Text('Tarefas')),
-              PopupMenuItem(value: 'lists', child: Text('Listas')),
+          RoutinesContextMenu(
+            tooltip: 'Mais opções de Rotinas',
+            items: const [
               PopupMenuItem(value: 'refresh', child: Text('Atualizar')),
+              PopupMenuItem(value: 'create', child: Text('Criar em Rotinas')),
             ],
+            onSelected: (value) {
+              if (value == 'refresh') {
+                widget.controller.loadScopes(loadScopeIds);
+              }
+              if (value == 'create') _showCreationMenu();
+            },
           ),
-          const SizedBox(width: 2),
+          const SizedBox(width: 4),
         ],
       ),
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
-            child: _ExpandableQuickActions(
-              expanded: _quickActionsExpanded,
-              onToggle: () => setState(
-                () => _quickActionsExpanded = !_quickActionsExpanded,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: DuoColors.orbitSurface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: DuoColors.orbitBorder),
               ),
-              onTask: () => _runOnTasksPage(
-                (page) => page.createTask(),
-                unavailableMessage:
-                    'A tela de tarefas ainda está sendo preparada.',
+              child: Row(
+                children: [
+                  for (final section in _HubSection.values)
+                    Expanded(
+                      child: _ScopeTab(
+                        section: section,
+                        selected: _section == section,
+                        onTap: () => setState(() => _section = section),
+                      ),
+                    ),
+                ],
               ),
-              onList: () => _createList(_personalScopeId),
-              onRoutine: () => _runOnTasksPage(
-                (page) => page.createRoutine(),
-                unavailableMessage:
-                    'A tela de tarefas ainda está sendo preparada.',
-              ),
-              onPartnerReminder: () async {
-                _showUnavailable(
-                  'Abra uma tarefa compartilhada para lembrar o responsável.',
-                );
-              },
             ),
           ),
           Expanded(
-            child: _showLists
-                ? HouseholdListsPage(
-                    key: const ValueKey('lists-unified'),
-                    controller: widget.controller,
-                    scopeId: _personalScopeId,
-                    currentUserId: widget.currentUserId,
-                    showFloatingAction: false,
-                  )
-                : HouseholdRoutinesPage(
-                    key: _tasksPageKey,
-                    controller: widget.controller,
-                    scopeId: _personalScopeId,
-                    scope: HouseholdTaskScope.personal,
-                    memberIds: members,
-                    currentUserId: widget.currentUserId,
-                    loadScopeIds: loadScopeIds,
-                    sharedScopeId: sharedScopeId,
-                  ),
+            child: IndexedStack(
+              index: _showLists ? 1 : 0,
+              children: [
+                HouseholdRoutinesPage(
+                  key: _tasksPageKey,
+                  controller: widget.controller,
+                  scopeId: selectedScopeId ?? _personalScopeId,
+                  scope: shared && sharedScopeId != null
+                      ? HouseholdTaskScope.shared
+                      : HouseholdTaskScope.personal,
+                  visibleScopeId: shared && sharedScopeId == null
+                      ? 'unconnected-shared-scope'
+                      : selectedScopeId,
+                  sharedUnavailable: shared && sharedScopeId == null,
+                  memberIds: members,
+                  currentUserId: widget.currentUserId,
+                  loadScopeIds: loadScopeIds,
+                  sharedScopeId: sharedScopeId,
+                ),
+                HouseholdListsPage(
+                  key: const ValueKey('lists-unified'),
+                  controller: widget.controller,
+                  scopeId: _personalScopeId,
+                  sharedScopeId: sharedScopeId,
+                  currentUserId: widget.currentUserId,
+                  showFloatingAction: false,
+                ),
+              ],
+            ),
           ),
         ],
+      ),
+      bottomNavigationBar: widget.onCreate == null
+          ? null
+          : OrbitHomeNavigation(
+              routinesActive: true,
+              onHome: widget.onHome ?? () {},
+              onFinance: widget.onFinance ?? () {},
+              onRoutines: () {},
+              onAi: widget.onAi ?? () {},
+              onCreate: widget.onCreate,
+            ),
+    );
+  }
+}
+
+enum _HubSection { personal, shared, lists }
+
+class _ScopeTab extends StatelessWidget {
+  final _HubSection section;
+  final bool selected;
+  final VoidCallback onTap;
+  const _ScopeTab({
+    required this.section,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final label = switch (section) {
+      _HubSection.personal => 'Minhas',
+      _HubSection.shared => 'Compartilhadas',
+      _HubSection.lists => 'Listas',
+    };
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: section == _HubSection.personal ? 'Minhas, espaço pessoal' : label,
+      child: Material(
+        color: selected
+            ? DuoColors.orbitAccent.withValues(alpha: .15)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: selected
+                  ? Border.all(
+                      color: DuoColors.orbitAccent.withValues(alpha: .4),
+                    )
+                  : null,
+            ),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                color: selected
+                    ? DuoColors.orbitTextPrimary
+                    : DuoColors.orbitTextSecondary,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
-class _ExpandableQuickActions extends StatelessWidget {
-  final bool expanded;
-  final VoidCallback onToggle;
-  final Future<void> Function() onTask;
-  final Future<void> Function() onList;
-  final Future<void> Function() onRoutine;
-  final Future<void> Function() onPartnerReminder;
-
-  const _ExpandableQuickActions({
-    required this.expanded,
-    required this.onToggle,
-    required this.onTask,
-    required this.onList,
-    required this.onRoutine,
-    required this.onPartnerReminder,
-  });
-
-  @override
-  Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(
-          color: DuoColors.orbitCardSurface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: DuoColors.orbitBorder.withValues(alpha: .46),
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            InkWell(
-              onTap: onToggle,
-              borderRadius: BorderRadius.circular(16),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.add_circle_outline_rounded,
-                      color: DuoColors.orbitAccent,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 9),
-                    const Expanded(
-                      child: Text(
-                        'Criar e organizar',
-                        style: TextStyle(
-                          color: DuoColors.orbitTextPrimary,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    Icon(
-                      expanded
-                          ? Icons.keyboard_arrow_up_rounded
-                          : Icons.keyboard_arrow_down_rounded,
-                      color: DuoColors.orbitTextSecondary,
-                      size: 22,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            AnimatedCrossFade(
-              duration: const Duration(milliseconds: 180),
-              crossFadeState: expanded
-                  ? CrossFadeState.showFirst
-                  : CrossFadeState.showSecond,
-              firstChild: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _QuickAction(
-                            icon: Icons.check_circle_outline_rounded,
-                            label: 'Nova tarefa',
-                            color: DuoColors.orbitAccent,
-                            onTap: onTask,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _QuickAction(
-                            icon: Icons.list_alt_rounded,
-                            label: 'Nova lista',
-                            color: DuoColors.success,
-                            onTap: onList,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _QuickAction(
-                            icon: Icons.notifications_none_rounded,
-                            label: 'Lembrar parceiro',
-                            color: DuoColors.orbitAccent,
-                            onTap: onPartnerReminder,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _QuickAction(
-                            icon: Icons.link_rounded,
-                            label: 'Criar rotina',
-                            color: DuoColors.warning,
-                            onTap: onRoutine,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              secondChild: const SizedBox.shrink(),
-            ),
-          ],
-        ),
-      );
-}
-
-class _QuickAction extends StatelessWidget {
-  final IconData icon;
+class _CreationAction extends StatelessWidget {
+  final String value;
   final String label;
+  final IconData icon;
   final Color color;
-  final Future<void> Function() onTap;
-  const _QuickAction({
-    required this.icon,
+  const _CreationAction({
+    required this.value,
     required this.label,
+    required this.icon,
     required this.color,
-    required this.onTap,
   });
 
   @override
-  Widget build(BuildContext context) => Material(
+  Widget build(BuildContext context) {
+    final width = (MediaQuery.sizeOf(context).width - 48) / 3;
+    return SizedBox(
+      width: width,
+      child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: () async {
-            await onTap();
-          },
-          borderRadius: BorderRadius.circular(12),
-          child: SizedBox(
-            height: 60,
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => Navigator.pop(context, value),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 3),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Container(
-                  width: 36,
-                  height: 36,
+                  width: 50,
+                  height: 50,
                   decoration: BoxDecoration(
-                    color: color.withValues(alpha: .14),
                     shape: BoxShape.circle,
-                    border: Border.all(color: color.withValues(alpha: .28)),
+                    color: color.withValues(alpha: .12),
+                    border: Border.all(color: color.withValues(alpha: .3)),
                   ),
-                  child: Icon(icon, color: color, size: 19),
+                  child: Icon(icon, size: 25, color: color),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 10),
                 Text(
                   label,
                   textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: DuoColors.orbitTextSecondary,
-                    fontSize: 8.5,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                    color: DuoColors.orbitTextPrimary,
                   ),
                 ),
               ],
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 }

@@ -228,6 +228,9 @@ class FinancialFactNormalizer {
     } else if (transaction.isRecurring) {
       commitmentReason =
           FinancialFactSuppressionReason.recurringHandledAsVirtualCommitment;
+    } else if (transaction.isSettledByInvoice) {
+      commitmentReason =
+          FinancialFactSuppressionReason.creditCardPurchaseRequiresInvoiceLink;
     } else if (transaction.isInstallment && isFuture) {
       if (date.isAfter(commitmentRangeEnd)) {
         commitmentReason =
@@ -251,9 +254,6 @@ class FinancialFactNormalizer {
         amount: transaction.value,
         dueAt: transaction.date,
       );
-    } else if (transaction.isSettledByInvoice) {
-      commitmentReason =
-          FinancialFactSuppressionReason.creditCardPurchaseRequiresInvoiceLink;
     } else {
       commitmentReason =
           FinancialFactSuppressionReason.settledTransactionIsNotCommitment;

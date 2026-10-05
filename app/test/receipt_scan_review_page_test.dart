@@ -112,4 +112,39 @@ void main() {
     expect(confirmed?.purchaseDate, DateTime(2026, 9, 18));
     expect(confirmed?.items.single.productId, 'buriti');
   });
+
+  testWidgets('mostra desconto somente no item que o possui', (tester) async {
+    final discountedDraft = ReceiptTransactionDraft(
+      description: 'Mercado',
+      purchaseDate: DateTime(2026, 10, 1),
+      amount: 12,
+      subtotal: 14.98,
+      discount: 2.98,
+      items: const [
+        ReceiptScanItem(
+          description: 'Leite',
+          quantity: 1,
+          unit: 'UN',
+          unitPrice: 7.89,
+          totalPrice: 7.89,
+          discount: 2.98,
+        ),
+        ReceiptScanItem(
+          description: 'Café',
+          quantity: 1,
+          unit: 'UN',
+          unitPrice: 7.09,
+          totalPrice: 7.09,
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: ReceiptScanReviewPage(draft: discountedDraft)),
+    );
+
+    await tester.tap(find.text('Leite'));
+    await tester.pumpAndSettle();
+    expect(find.text('Desconto: R\$ 2,98'), findsOneWidget);
+    expect(find.text('Desconto: R\$ 2,98'), findsOneWidget);
+  });
 }

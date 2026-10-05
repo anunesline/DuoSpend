@@ -50,6 +50,13 @@ class BudgetsController extends ChangeNotifier {
     return null;
   }
 
+  WalletModel _walletForBudget(Budget budget) {
+    for (final candidate in scopeWallets) {
+      if (candidate.id == budget.walletId) return candidate;
+    }
+    throw StateError('A carteira do orçamento não está disponível.');
+  }
+
   List<TransactionModel> transactionsFor(Budget budget) =>
       _transactionsByWallet[budget.walletId] ?? transactions;
   bool _isSharedBudget(Budget budget) {
@@ -160,7 +167,10 @@ class BudgetsController extends ChangeNotifier {
         month: month,
         limitAmount: limitAmount,
       );
-      await _repository.update(budget: updated, wallet: wallet);
+      await _repository.update(
+        budget: updated,
+        wallet: _walletForBudget(updated),
+      );
       budgets = List.unmodifiable(
         budgets.map((item) => item.id == updated.id ? updated : item),
       );
@@ -183,7 +193,7 @@ class BudgetsController extends ChangeNotifier {
       final updated = await _repository.changeStatus(
         budget: budget,
         status: status,
-        wallet: wallet,
+        wallet: _walletForBudget(budget),
       );
       budgets = List.unmodifiable(
         budgets.map((item) => item.id == updated.id ? updated : item),

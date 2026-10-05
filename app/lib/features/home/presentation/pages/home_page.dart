@@ -1,7 +1,5 @@
 import 'dart:ui';
 import '../../../finances/presentation/finances_page.dart';
-import '../../../finances/presentation/finance_widgets.dart'
-    show FinanceScaffold;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -33,10 +31,11 @@ import '../../../transactions/presentation/pages/financial_calendar_page.dart';
 import '../../../transactions/presentation/pages/history_page.dart';
 import '../../../transactions/presentation/pages/new_transaction_page.dart';
 import '../../../wallet/presentation/pages/credit_cards_page.dart';
-import '../../../wallet/presentation/pages/wallet_details_page.dart';
+import '../../../wallet/presentation/wallet_details_navigation.dart';
 import '../../../settings/presentation/pages/orbit_settings_page.dart';
 import '../../../auth/data/repositories/user_repository.dart';
 import '../../data/models/partner_invite_model.dart';
+import '../../data/models/wallet_model.dart';
 import '../../data/repositories/partner_invite_repository.dart';
 import '../../../household_routines/domain/models/household_task.dart';
 import '../../../transactions/presentation/pages/balance_settlement_page.dart';
@@ -252,6 +251,7 @@ class _HomePageState extends State<HomePage> {
           MaterialPageRoute(
             builder: (_) => OrbitSettingsPage(
               sharedWalletId: controller.connectedSharedWallet?.id,
+              sharedWallet: controller.connectedSharedWallet,
               sharedMemberIds:
                   controller.connectedSharedWallet?.memberIds ?? const [],
             ),
@@ -427,7 +427,9 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _switchScope(bool shared) async {
     if (controller.isLoading) return;
-    if (controller.wallet?.isShared == shared) return;
+    if (controller.wallet?.isShared == shared) {
+      return;
+    }
     final candidates = shared
         ? controller.sharedWallets
         : controller.individualWallets;
@@ -549,17 +551,13 @@ class _HomePageState extends State<HomePage> {
       isShared: wallet.isShared,
       memberIds: wallet.memberIds,
     );
-    await Navigator.push(
+    await openWalletDetails(
       context,
-      MaterialPageRoute<void>(
-        builder: (_) => WalletDetailsPage(
-          wallet: wallet,
-          individualWallets: controller.individualWallets,
-          currentUserId: controller.user?.uid,
-          onAdd: () => _openNewTransactionPage(),
-          onRoutines: _openHouseholdRoutinesPage,
-        ),
-      ),
+      wallet: wallet,
+      individualWallets: controller.individualWallets,
+      currentUserId: controller.user?.uid,
+      onAdd: () => _openNewTransactionPage(),
+      onRoutines: _openHouseholdRoutinesPage,
     );
     if (mounted) await _loadHome();
   }
@@ -775,17 +773,13 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       final wallet = controller.wallet;
       if (wallet == null) return;
-      await Navigator.push(
+      await openWalletDetails(
         context,
-        MaterialPageRoute<void>(
-          builder: (_) => WalletDetailsPage(
-            wallet: wallet,
-            individualWallets: controller.individualWallets,
-            currentUserId: controller.user?.uid,
-            onAdd: () => _openNewTransactionPage(),
-            onRoutines: _openHouseholdRoutinesPage,
-          ),
-        ),
+        wallet: wallet,
+        individualWallets: controller.individualWallets,
+        currentUserId: controller.user?.uid,
+        onAdd: () => _openNewTransactionPage(),
+        onRoutines: _openHouseholdRoutinesPage,
       );
       if (mounted) await _loadHome();
     }
@@ -803,24 +797,58 @@ class _HomePageState extends State<HomePage> {
   Future<void> _openNewTransactionPage({
     ReceiptTransactionDraft? draft,
     String initialType = 'expense',
+    WalletModel? contextWallet,
   }) async {
-    final wallet = controller.wallet;
+    // Settings may have changed shared-wallet preferences while the Home's
+    // in-memory WalletContext still holds the previous instance. Refresh
+    // before constructing NewTransactionPage so it receives persisted state.
+    await controller.loadHome();
+    final requestedWalletId = contextWallet?.id;
+    final visualHomeShared = controller.wallet?.isShared == true;
+    final wallet = requestedWalletId == null
+        ? (visualHomeShared
+              ? controller.connectedSharedWallet ?? controller.wallet
+              : controller.wallet)
+        : controller.wallets
+                  .where((item) => item.id == requestedWalletId)
+                  .firstOrNull ??
+              contextWallet;
     if (wallet == null) return;
 
-    final changed = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => NewTransactionPage(
-          walletContext: widget.walletContext,
-          walletId: wallet.id,
-          consumerController: widget.consumerController,
-          purchaseController: widget.purchaseController,
-          productRepository: widget.productRepository,
-          receiptDraft: draft,
-          initialType: initialType,
+    // A detail opened from Finances must not change the Home's selected wallet.
+    final scopedContext = contextWallet == null
+        ? null
+        : (WalletContext()..initialize(
+            wallets: [
+              wallet,
+              for (final item in controller.wallets)
+                if (item.id != wallet.id) item,
+            ],
+            selectedWallet: wallet,
+          ));
+    final scopedConsumer = scopedContext == null
+        ? null
+        : widget.consumerController.forContext(scopedContext);
+    bool? changed;
+    try {
+      changed = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => NewTransactionPage(
+            walletContext: scopedContext ?? widget.walletContext,
+            walletId: wallet.id,
+            consumerController: scopedConsumer ?? widget.consumerController,
+            purchaseController: widget.purchaseController,
+            productRepository: widget.productRepository,
+            receiptDraft: draft,
+            initialType: initialType,
+          ),
         ),
-      ),
-    );
+      );
+    } finally {
+      scopedConsumer?.dispose();
+      scopedContext?.dispose();
+    }
     if (changed == true) {
       await controller.refreshSelectedWallet();
     }
@@ -847,6 +875,10 @@ class _HomePageState extends State<HomePage> {
         builder: (_) => SavingsGoalsPage(
           contextWallet: wallet,
           individualWallets: controller.individualWallets,
+          scopeWallets: [
+            ...controller.individualWallets,
+            ...controller.sharedWallets,
+          ],
           currentUserId: userId,
         ),
       ),
@@ -870,34 +902,13 @@ class _HomePageState extends State<HomePage> {
             ...controller.individualWallets,
             ...controller.sharedWallets,
           ],
-          navigationBuilder: (navigate) => SizedBox(
-            height: 84 + MediaQuery.paddingOf(context).bottom,
-            child: Stack(
-              children: [
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: _OrbitBottomNavigation(
-                    financeActive: true,
-                    onHome: () => navigate(BudgetDestination.home),
-                    onFinance: () => navigate(BudgetDestination.finance),
-                    onRoutines: () => navigate(BudgetDestination.routines),
-                    onAi: () => navigate(BudgetDestination.ai),
-                  ),
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: MediaQuery.paddingOf(context).bottom + 20,
-                  child: Center(
-                    child: _CreateButton(
-                      onTap: () => navigate(BudgetDestination.create),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          navigationBuilder: (navigate) => OrbitHomeNavigation(
+            financeActive: true,
+            onHome: () => navigate(BudgetDestination.home),
+            onFinance: () => navigate(BudgetDestination.finance),
+            onRoutines: () => navigate(BudgetDestination.routines),
+            onAi: () => navigate(BudgetDestination.ai),
+            onCreate: () => navigate(BudgetDestination.create),
           ),
         ),
       ),
@@ -907,7 +918,7 @@ class _HomePageState extends State<HomePage> {
       case BudgetDestination.finance:
         await _openFinanceHub();
       case BudgetDestination.create:
-        await _showQuickCreateMenu();
+        await _openNewTransactionPage(initialType: 'expense');
       case BudgetDestination.routines:
         await _openHouseholdRoutinesPage();
       case BudgetDestination.ai:
@@ -952,12 +963,19 @@ class _HomePageState extends State<HomePage> {
           userId: userId,
           scopeId: scopeId,
           products: widget.productRepository,
+          onHome: () => Navigator.of(context).pop(),
+          onFinance: _openFinanceHub,
+          onRoutines: _openHouseholdRoutinesPage,
+          onCreate: () => _openNewTransactionPage(initialType: 'expense'),
         ),
       ),
     );
   }
 
-  Future<void> _openFinancialCalendarPage() async {
+  Future<void> _openFinancialCalendarPage({
+    FinancialCalendarEntryContext entryContext =
+        FinancialCalendarEntryContext.general,
+  }) async {
     final wallet = controller.wallet;
     if (wallet == null) return;
     await Navigator.push(
@@ -966,11 +984,19 @@ class _HomePageState extends State<HomePage> {
         builder: (_) => FinancialCalendarPage(
           wallet: wallet,
           transactions: controller.transactions,
+          entryContext: entryContext,
+          onAdd: () => _openNewTransactionPage(initialType: 'expense'),
         ),
       ),
     );
     await _loadHome();
   }
+
+  Future<void> _openObligationsPage() => _openFinancialCalendarPage(
+    entryContext: controller.wallet?.isShared == true
+        ? FinancialCalendarEntryContext.commitments
+        : FinancialCalendarEntryContext.bills,
+  );
 
   Future<void> _openHistoryPage() async {
     final wallet = controller.wallet;
@@ -1007,6 +1033,10 @@ class _HomePageState extends State<HomePage> {
           currentUserId: userId,
           sharedHouseholdId: sharedWallet?.id,
           sharedMemberIds: sharedWallet?.memberIds ?? const [],
+          onHome: () => Navigator.of(context).pop(),
+          onFinance: _openFinanceHub,
+          onAi: _openInsightsPage,
+          onCreate: () => _openNewTransactionPage(initialType: 'expense'),
         ),
       ),
     );
@@ -1038,7 +1068,9 @@ class _HomePageState extends State<HomePage> {
             hasPendingItems: orbitController.overview?.hasPendingItems ?? false,
             onHome: () =>
                 Navigator.of(context).popUntil((route) => route == homeRoute),
-            onCreate: _showQuickCreateMenu,
+            onCreate: () => _openNewTransactionPage(initialType: 'expense'),
+            onCreateForWallet: (wallet) =>
+                _openNewTransactionPage(contextWallet: wallet),
             onRoutines: _openHouseholdRoutinesPage,
             onAi: _openInsightsPage,
             onCards: _openCreditCardsPage,
@@ -1057,34 +1089,9 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _openBillsPage() async {
-    // Recurring obligations already live in the calendar; no duplicate ledger.
-    await Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (pageContext) => FinanceScaffold(
-          title: 'Contas a pagar',
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const OrbitHomeMessage(
-                  message:
-                      'Acompanhe suas despesas, vencimentos e recorrências no calendário financeiro.',
-                ),
-                const SizedBox(height: 12),
-                TextButton(
-                  onPressed: _openFinancialCalendarPage,
-                  child: const Text('Abrir calendário financeiro'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Future<void> _openBillsPage() => _openFinancialCalendarPage(
+    entryContext: FinancialCalendarEntryContext.bills,
+  );
 
   Future<void> _showQuickCreateMenu() async {
     final overlay =
@@ -1234,7 +1241,7 @@ class _HomePageState extends State<HomePage> {
             onAi: _openInsightsPage,
             onCreate: wallet == null || controller.isLoading
                 ? null
-                : _showQuickCreateMenu,
+                : () => _openNewTransactionPage(initialType: 'expense'),
           ),
           body: Stack(
             children: [
@@ -1272,44 +1279,73 @@ class _HomePageState extends State<HomePage> {
                             partnerPhotoUrl: partner?.photoUrl,
                             valuesVisible: _valuesVisible,
                             hasPendingItems: data?.hasPendingItems ?? false,
-                            onPrivacy: () => setState(
-                              () => _valuesVisible = !_valuesVisible,
-                            ),
                             onNotifications: _openPendingItems,
                             onProfile: _openProfileMenu,
                             onWallets: _openWalletSelector,
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 14),
                           OrbitHomeScopeSelector(
                             shared: shared,
                             onSolo: () => _switchScope(false),
                             onShared: () => _switchScope(true),
                           ),
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(2, 12, 2, 16),
+                            padding: const EdgeInsets.fromLTRB(2, 18, 2, 20),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  shared
-                                      ? '$_greeting, nós! 💜'
-                                      : 'Olá, ${controller.userName}! 👋',
-                                  style: const TextStyle(
-                                    color: OrbitHomeTokens.text,
-                                    fontSize: 21,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -.4,
-                                  ),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        shared
+                                            ? '$_greeting, nós! 💜'
+                                            : 'Olá, ${controller.userName}! 👋',
+                                        style: const TextStyle(
+                                          color: OrbitHomeTokens.text,
+                                          fontSize: 21,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: -.4,
+                                        ),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: _valuesVisible
+                                          ? 'Ocultar valores'
+                                          : 'Mostrar valores',
+                                      onPressed: () => setState(
+                                        () => _valuesVisible = !_valuesVisible,
+                                      ),
+                                      constraints:
+                                          const BoxConstraints.tightFor(
+                                            width: 44,
+                                            height: 44,
+                                          ),
+                                      padding: EdgeInsets.zero,
+                                      icon: Icon(
+                                        _valuesVisible
+                                            ? Icons.visibility_outlined
+                                            : Icons.visibility_off_outlined,
+                                        color: OrbitHomeTokens.muted,
+                                        size: 21,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  shared
-                                      ? 'Tudo que importa para vocês,\nem um só lugar.'
-                                      : 'Que tal deixar o dia mais leve e\nas finanças no controle?',
-                                  style: const TextStyle(
-                                    color: OrbitHomeTokens.text,
-                                    fontSize: 13,
-                                    height: 1.3,
+                                const SizedBox(height: 5),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    shared
+                                        ? 'Tudo que importa para vocês, em um só lugar.'
+                                        : 'Que tal deixar o dia mais leve e as finanças no controle?',
+                                    style: const TextStyle(
+                                      color: OrbitHomeTokens.text,
+                                      fontSize: 13,
+                                      height: 1.2,
+                                      letterSpacing: -.15,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1360,6 +1396,7 @@ class _HomePageState extends State<HomePage> {
                               onWallet: _openSelectedWallet,
                               onBudget: _openBudgetsPage,
                               onCalendar: _openFinancialCalendarPage,
+                              onObligations: _openObligationsPage,
                               onGoals: _openSavingsGoalsPage,
                               onInsights: _openInsightsPage,
                               onRoutines: _openHouseholdRoutinesPage,

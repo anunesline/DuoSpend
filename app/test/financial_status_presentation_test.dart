@@ -1,5 +1,6 @@
 import 'package:app/features/transactions/data/models/transaction_model.dart';
 import 'package:app/features/transactions/domain/calendar/financial_calendar_entry.dart';
+import 'package:app/features/transactions/presentation/transaction_timestamp_presentation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -41,5 +42,14 @@ void main() {
   test('detalhe recebe o estado financeiro do domínio', () {
     expect(transaction('pending').financialStatusLabel, 'Prevista');
     expect(transaction('settled').financialStatusLabel, 'Efetivada');
+  });
+
+  test('instante UTC perto da virada é convertido para apresentação local', () {
+    final storedAt = DateTime.utc(2026, 9, 30, 0, 56);
+
+    final displayedAt = localTransactionTimestamp(storedAt);
+
+    expect(displayedAt.isUtc, isFalse);
+    expect(displayedAt.microsecondsSinceEpoch, storedAt.microsecondsSinceEpoch);
   });
 }

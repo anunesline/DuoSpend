@@ -45,6 +45,32 @@ class FirestoreHouseholdListRepository implements HouseholdListRepository {
   Future<void> deleteList(String listId) => _lists.doc(listId).delete();
 
   @override
+  Future<void> shareListWithScope({
+    required HouseholdList list,
+    required String targetScopeId,
+  }) async {
+    final items = await getItemsByList(list.id);
+    final events = await getPurchaseEventsByList(
+      scopeId: list.scopeId,
+      listId: list.id,
+    );
+    final now = DateTime.now();
+    final batch = firestore.batch();
+    batch.set(_lists.doc(list.id), {
+      ...list.toMap(),
+      'scopeId': targetScopeId,
+      'updatedAt': now.toIso8601String(),
+    });
+    for (final item in items) {
+      batch.set(_items.doc(item.id), {...item.toMap(), 'scopeId': targetScopeId});
+    }
+    for (final event in events) {
+      batch.set(_events.doc(event.id), {...event.toMap(), 'scopeId': targetScopeId});
+    }
+    await batch.commit();
+  }
+
+  @override
   Future<void> saveItem(HouseholdListItem item) =>
       _items.doc(item.id).set(item.toMap());
 

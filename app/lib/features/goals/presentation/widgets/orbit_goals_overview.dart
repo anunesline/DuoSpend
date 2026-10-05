@@ -13,6 +13,7 @@ class OrbitGoalHeroCard extends StatelessWidget {
   final String Function(double) formatMoney;
   final String Function(DateTime) formatDate;
   final List<SavingsGoalMovement>? movements;
+  final VoidCallback? onActions;
 
   const OrbitGoalHeroCard({
     super.key,
@@ -20,6 +21,7 @@ class OrbitGoalHeroCard extends StatelessWidget {
     required this.formatMoney,
     required this.formatDate,
     required this.movements,
+    this.onActions,
   });
 
   @override
@@ -37,7 +39,14 @@ class OrbitGoalHeroCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _GoalIcon(goal: goal, accent: accent),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _GoalIcon(goal: goal, accent: accent),
+                  const SizedBox(height: 5),
+                  _GoalScopeBadge(goal: goal),
+                ],
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -61,6 +70,24 @@ class OrbitGoalHeroCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 6),
                         _StatusPill(goal: goal, accent: accent),
+                        if (onActions != null) ...[
+                          const SizedBox(width: 2),
+                          IconButton(
+                            onPressed: onActions,
+                            tooltip: 'Ações da meta',
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 32,
+                              minHeight: 32,
+                            ),
+                            icon: const Icon(
+                              Icons.more_vert_rounded,
+                              color: DuoColors.orbitTextSecondary,
+                              size: 20,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 5),
@@ -450,7 +477,8 @@ class OrbitGoalGuidanceSection extends StatelessWidget {
         const _GuidanceItem(
           icon: Icons.timeline_rounded,
           title: 'Histórico atualizado',
-          message: 'A evolução acima considera somente aportes e retiradas registrados.',
+          message:
+              'A evolução acima considera somente aportes e retiradas registrados.',
           accent: DuoColors.success,
         ),
     ];
@@ -513,6 +541,7 @@ class OrbitGoalActions extends StatelessWidget {
   final VoidCallback? onEdit;
   final VoidCallback? onWithdraw;
   final VoidCallback? onArchive;
+  final VoidCallback? onShare;
 
   const OrbitGoalActions({
     super.key,
@@ -521,6 +550,7 @@ class OrbitGoalActions extends StatelessWidget {
     this.onEdit,
     this.onWithdraw,
     this.onArchive,
+    this.onShare,
   });
 
   @override
@@ -556,6 +586,12 @@ class OrbitGoalActions extends StatelessWidget {
                 icon: Icons.archive_outlined,
                 label: 'Arquivar',
                 onTap: processing ? null : onArchive,
+              ),
+            if (onShare != null)
+              _SmallAction(
+                icon: Icons.group_add_outlined,
+                label: 'Compartilhar com Nós',
+                onTap: processing ? null : onShare,
               ),
           ],
         ),
@@ -819,6 +855,8 @@ class _PortfolioGoalTile extends StatelessWidget {
                               ),
                             ),
                           ),
+                          const SizedBox(width: 6),
+                          _GoalScopeBadge(goal: goal),
                           Text(
                             '${goal.progressPercentage.toStringAsFixed(0)}%',
                             style: TextStyle(
@@ -1178,6 +1216,8 @@ class OrbitGoalListCard extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 8),
+                          _GoalScopeBadge(goal: goal),
+                          const SizedBox(width: 8),
                           Text(
                             '${goal.progressPercentage.toStringAsFixed(0)}%',
                             style: TextStyle(
@@ -1286,6 +1326,36 @@ class OrbitGoalSelector extends StatelessWidget {
   }
 }
 
+class _GoalScopeBadge extends StatelessWidget {
+  final SavingsGoal goal;
+
+  const _GoalScopeBadge({required this.goal});
+
+  @override
+  Widget build(BuildContext context) {
+    final shared = goal.memberIds.length > 1;
+    final color = shared ? DuoColors.success : DuoColors.orbitAccent;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Text(
+        shared ? 'Nós' : 'Eu',
+        semanticsLabel: shared
+            ? 'Meta compartilhada: Nós'
+            : 'Meta individual: Eu',
+        style: TextStyle(
+          color: color,
+          fontSize: 9,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+}
+
 class _ProgressRing extends StatelessWidget {
   final SavingsGoal goal;
   final Color accent;
@@ -1366,7 +1436,10 @@ class _GoalValues extends StatelessWidget {
         const SizedBox(height: 3),
         Text(
           'de ${formatMoney(goal.targetAmount)}',
-          style: const TextStyle(color: DuoColors.orbitTextSecondary, fontSize: 12),
+          style: const TextStyle(
+            color: DuoColors.orbitTextSecondary,
+            fontSize: 12,
+          ),
         ),
         if (deadline != null) ...[
           const SizedBox(height: 9),
@@ -1457,7 +1530,10 @@ class _GoalChart extends StatelessWidget {
             const SizedBox(width: 7),
             const Text(
               'Saldo reconstruído',
-              style: TextStyle(color: DuoColors.orbitTextSecondary, fontSize: 10),
+              style: TextStyle(
+                color: DuoColors.orbitTextSecondary,
+                fontSize: 10,
+              ),
             ),
             const Spacer(),
             Text(
@@ -1628,8 +1704,8 @@ class _MovementTile extends StatelessWidget {
                 Text(
                   formatDate(movement.occurredAt),
                   style: const TextStyle(
-                  color: DuoColors.orbitTextSecondary,
-                  fontSize: 10.5,
+                    color: DuoColors.orbitTextSecondary,
+                    fontSize: 10.5,
                   ),
                 ),
               ],

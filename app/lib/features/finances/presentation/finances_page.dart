@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../home/data/models/wallet_model.dart';
 import '../../home/presentation/widgets/orbit_home_chrome.dart';
 import '../data/financial_accounts_repository.dart';
 import 'accounts_page.dart';
@@ -24,6 +25,7 @@ class FinancesPage extends StatefulWidget {
   final VoidCallback onProfile, onNotifications;
   final bool hasPendingItems;
   final FinancialAccountsRepository? repository;
+  final Future<void> Function(WalletModel)? onCreateForWallet;
   const FinancesPage({
     super.key,
     required this.userName,
@@ -45,6 +47,7 @@ class FinancesPage extends StatefulWidget {
     required this.onNotifications,
     required this.hasPendingItems,
     this.repository,
+    this.onCreateForWallet,
   });
   @override
   State<FinancesPage> createState() => _FinancesPageState();
@@ -59,9 +62,9 @@ class _FinancesPageState extends State<FinancesPage> {
   Widget _navigation(BuildContext pageContext) => OrbitHomeNavigation(
     financeActive: true,
     onHome: widget.onHome,
-    onFinance: () =>
-        Navigator.of(pageContext)
-            .popUntil((route) => route == ModalRoute.of(context)),
+    onFinance: () => Navigator.of(
+      pageContext,
+    ).popUntil((route) => route == ModalRoute.of(context)),
     onRoutines: widget.onRoutines,
     onAi: widget.onAi,
     onCreate: widget.onCreate,
@@ -74,6 +77,12 @@ class _FinancesPageState extends State<FinancesPage> {
           repository: _repository,
           navigationBuilder: _navigation,
           valuesVisible: _visible,
+          onCreateForWallet: widget.onCreateForWallet,
+          onRoutines: widget.onRoutines,
+          onHome: widget.onHome,
+          onFinance: () => Navigator.of(
+            context,
+          ).popUntil((route) => route == ModalRoute.of(context)),
         ),
       ),
     );
@@ -195,7 +204,6 @@ class _FinancesPageState extends State<FinancesPage> {
             photoUrl: widget.photoUrl,
             valuesVisible: _visible,
             hasPendingItems: widget.hasPendingItems,
-            onPrivacy: () => setState(() => _visible = !_visible),
             onNotifications: widget.onNotifications,
             onProfile: widget.onProfile,
             onWallets: _accounts,

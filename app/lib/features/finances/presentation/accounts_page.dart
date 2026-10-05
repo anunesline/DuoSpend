@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../home/data/models/wallet_model.dart';
 import '../../home/data/repositories/wallet_repository.dart';
+import '../../wallet/presentation/controllers/wallet_details_controller.dart';
+import '../../wallet/presentation/wallet_details_navigation.dart';
 import '../data/financial_accounts_repository.dart';
-import 'account_detail_page.dart';
 import 'account_form_page.dart';
 import 'finance_widgets.dart';
 
@@ -11,11 +12,18 @@ class AccountsPage extends StatefulWidget {
   final FinancialAccountsRepository repository;
   final Widget Function(BuildContext)? navigationBuilder;
   final bool valuesVisible;
+  final Future<void> Function(WalletModel)? onCreateForWallet;
+  final Future<void> Function()? onRoutines;
+  final VoidCallback? onHome, onFinance;
   const AccountsPage({
     super.key,
     required this.repository,
     this.navigationBuilder,
     this.valuesVisible = true,
+    this.onCreateForWallet,
+    this.onRoutines,
+    this.onHome,
+    this.onFinance,
   });
   @override
   State<AccountsPage> createState() => _AccountsPageState();
@@ -73,16 +81,23 @@ class _AccountsPageState extends State<AccountsPage> {
   }
 
   Future<void> _detail(WalletModel account) async {
-    await Navigator.push(
+    await openWalletDetails(
       context,
-      MaterialPageRoute(
-        builder: (_) => AccountDetailPage(
-          repository: widget.repository,
-          account: account,
-          navigationBuilder: widget.navigationBuilder,
-          valuesVisible: _visible,
-        ),
+      wallet: account,
+      individualWallets: _accounts.where((a) => !a.isArchived).toList(),
+      currentUserId: widget.repository.userId,
+      dataLoader: (wallet) => WalletDetailsData.load(
+        wallet,
+        firestore: widget.repository.firestore,
+        auth: widget.repository.auth,
       ),
+      onAdd: widget.onCreateForWallet == null || account.isArchived
+          ? null
+          : () => widget.onCreateForWallet!(account),
+      onRoutines: widget.onRoutines,
+      valuesVisible: _visible,
+      onHome: widget.onHome,
+      onFinance: widget.onFinance,
     );
     if (mounted) await _load();
   }

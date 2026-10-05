@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../home/presentation/widgets/orbit_home_primitives.dart';
+import '../../../home/presentation/widgets/orbit_home_chrome.dart';
 import '../../data/repositories/firestore_consumption_event_repository.dart';
 import '../../domain/interactions/consumption_interaction.dart';
 import '../controllers/orbit_intelligence_controller.dart';
@@ -17,6 +18,10 @@ class OrbitIntelligencePage extends StatefulWidget {
     required this.scopeId,
     required this.products,
     this.controller,
+    this.onHome,
+    this.onFinance,
+    this.onRoutines,
+    this.onCreate,
   });
   final String userId;
   final String scopeId;
@@ -25,6 +30,10 @@ class OrbitIntelligencePage extends StatefulWidget {
   /// Allows the presentation to be exercised with an already controlled state.
   /// Production callers leave this null and retain the Firestore-backed flow.
   final OrbitIntelligenceController? controller;
+  final VoidCallback? onHome;
+  final VoidCallback? onFinance;
+  final VoidCallback? onRoutines;
+  final VoidCallback? onCreate;
   @override
   State<OrbitIntelligencePage> createState() => _OrbitIntelligencePageState();
 }
@@ -128,6 +137,16 @@ class _OrbitIntelligencePageState extends State<OrbitIntelligencePage> {
           ],
         ),
       ),
+      bottomNavigationBar: widget.onCreate == null
+          ? null
+          : OrbitHomeNavigation(
+              aiActive: true,
+              onHome: widget.onHome ?? () {},
+              onFinance: widget.onFinance ?? () {},
+              onRoutines: widget.onRoutines ?? () {},
+              onAi: () {},
+              onCreate: widget.onCreate,
+            ),
     ),
   );
 

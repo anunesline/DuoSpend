@@ -27,10 +27,18 @@ class ItemConsumption {
     this.confidence,
   });
 
+  /// Existing default used when explicitly assigning an item to both members.
+  static List<ItemConsumption> equallyBetween(
+    String firstMemberId,
+    String secondMemberId,
+  ) => List.unmodifiable([
+    ItemConsumption(consumerId: firstMemberId, percentage: 0.5),
+    ItemConsumption(consumerId: secondMemberId, percentage: 0.5),
+  ]);
+
   bool get isManual => source == ItemConsumptionSource.manual;
 
-  bool get isSuggested =>
-      source == ItemConsumptionSource.intelligence;
+  bool get isSuggested => source == ItemConsumptionSource.intelligence;
 
   ItemConsumption copyWith({
     String? consumerId,
@@ -63,9 +71,7 @@ class ItemConsumption {
       consumerId: map['consumerId'] ?? '',
       quantity: (map['quantity'] as num?)?.toDouble(),
       percentage: (map['percentage'] as num?)?.toDouble(),
-      source: ItemConsumptionSource.fromValue(
-        map['source'] as String?,
-      ),
+      source: ItemConsumptionSource.fromValue(map['source'] as String?),
       confidence: (map['confidence'] as num?)?.toDouble(),
     );
   }

@@ -8,6 +8,9 @@ import 'receipt_scan_result.dart';
 /// confirmação do usuário, aciona o fluxo financeiro já existente.
 class ReceiptTransactionDraft {
   final String description;
+
+  /// Estabelecimento reconhecido, independente do título editável da transação.
+  final String? merchantName;
   final DateTime? purchaseDate;
   final double? amount;
   final double? subtotal;
@@ -17,6 +20,7 @@ class ReceiptTransactionDraft {
 
   const ReceiptTransactionDraft({
     required this.description,
+    this.merchantName,
     this.purchaseDate,
     this.amount,
     this.subtotal,
@@ -28,6 +32,9 @@ class ReceiptTransactionDraft {
   factory ReceiptTransactionDraft.fromScanResult(ReceiptScanResult result) {
     return ReceiptTransactionDraft(
       description: result.merchant ?? '',
+      merchantName: result.merchant?.trim().isNotEmpty == true
+          ? result.merchant!.trim()
+          : null,
       purchaseDate: result.date,
       amount: result.totalAmount,
       subtotal: result.subtotal,
@@ -80,6 +87,7 @@ class ReceiptTransactionDraft {
 
   ReceiptTransactionDraft copyWith({
     String? description,
+    String? merchantName,
     DateTime? purchaseDate,
     double? amount,
     double? subtotal,
@@ -87,12 +95,16 @@ class ReceiptTransactionDraft {
     String? paymentMethodSuggestion,
     List<ReceiptScanItem>? items,
     bool clearPurchaseDate = false,
+    bool clearMerchantName = false,
     bool clearAmount = false,
     bool clearDiscount = false,
     bool clearPaymentMethodSuggestion = false,
   }) {
     return ReceiptTransactionDraft(
       description: description ?? this.description,
+      merchantName: clearMerchantName
+          ? null
+          : merchantName ?? this.merchantName,
       purchaseDate: clearPurchaseDate
           ? null
           : purchaseDate ?? this.purchaseDate,

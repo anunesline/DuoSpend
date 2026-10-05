@@ -3,6 +3,8 @@ import 'receipt_scan_item.dart';
 class ReceiptScanResult {
   final String rawText;
   final String? merchant;
+  final String? merchantTaxId;
+  final String? merchantAddress;
   final DateTime? date;
   final double? totalAmount;
   final double? subtotal;
@@ -13,6 +15,8 @@ class ReceiptScanResult {
   const ReceiptScanResult({
     required this.rawText,
     this.merchant,
+    this.merchantTaxId,
+    this.merchantAddress,
     this.date,
     this.totalAmount,
     this.subtotal,
@@ -54,6 +58,8 @@ class ReceiptScanResult {
   ReceiptScanResult copyWith({
     String? rawText,
     String? merchant,
+    String? merchantTaxId,
+    String? merchantAddress,
     DateTime? date,
     double? totalAmount,
     double? subtotal,
@@ -61,6 +67,8 @@ class ReceiptScanResult {
     String? paymentMethodSuggestion,
     List<ReceiptScanItem>? items,
     bool clearMerchant = false,
+    bool clearMerchantTaxId = false,
+    bool clearMerchantAddress = false,
     bool clearDate = false,
     bool clearTotalAmount = false,
     bool clearPaymentMethodSuggestion = false,
@@ -68,6 +76,12 @@ class ReceiptScanResult {
     return ReceiptScanResult(
       rawText: rawText ?? this.rawText,
       merchant: clearMerchant ? null : merchant ?? this.merchant,
+      merchantTaxId: clearMerchantTaxId
+          ? null
+          : merchantTaxId ?? this.merchantTaxId,
+      merchantAddress: clearMerchantAddress
+          ? null
+          : merchantAddress ?? this.merchantAddress,
       date: clearDate ? null : date ?? this.date,
       totalAmount: clearTotalAmount ? null : totalAmount ?? this.totalAmount,
       subtotal: subtotal ?? this.subtotal,

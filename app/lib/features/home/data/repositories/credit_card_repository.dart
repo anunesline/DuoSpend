@@ -79,9 +79,11 @@ class CreditCardRepository {
   Future<CreditCardModel> createCard({
     required String name,
     String? walletId,
-    required double creditLimit,
-    required int closingDay,
-    required int dueDay,
+    CardModality modality = CardModality.credit,
+    double? creditLimit,
+    int? closingDay,
+    int? dueDay,
+    double? balanceAmount,
     String? lastFourDigits,
   }) async {
     final userId = _requireUserId();
@@ -97,16 +99,14 @@ class CreditCardRepository {
       );
     }
 
-    if (!creditLimit.isFinite || creditLimit <= 0) {
-      throw ArgumentError.value(
-        creditLimit,
-        'creditLimit',
-        'O limite precisa ser maior que zero.',
-      );
-    }
-
-    _validateBillingDay(closingDay, 'closingDay');
-    _validateBillingDay(dueDay, 'dueDay');
+    _validateCardInput(
+      name: normalizedName,
+      modality: modality,
+      creditLimit: creditLimit,
+      closingDay: closingDay,
+      dueDay: dueDay,
+      balanceAmount: balanceAmount,
+    );
 
     if (normalizedDigits != null &&
         normalizedDigits.isNotEmpty &&
@@ -140,9 +140,11 @@ class CreditCardRepository {
       lastFourDigits: normalizedDigits == null || normalizedDigits.isEmpty
           ? null
           : normalizedDigits,
+      modality: modality,
       creditLimit: creditLimit,
       closingDay: closingDay,
       dueDay: dueDay,
+      balanceAmount: balanceAmount,
     );
 
     await cardDocument.set(card.toMap());
@@ -152,18 +154,32 @@ class CreditCardRepository {
 
   void _validateCardInput({
     required String name,
-    required double creditLimit,
-    required int closingDay,
-    required int dueDay,
+    required CardModality modality,
+    required double? creditLimit,
+    required int? closingDay,
+    required int? dueDay,
+    required double? balanceAmount,
   }) {
     if (name.trim().isEmpty) {
       throw ArgumentError('O nome do cartão não pode ficar vazio.');
     }
-    if (!creditLimit.isFinite || creditLimit <= 0) {
-      throw ArgumentError('O limite precisa ser maior que zero.');
+    if (modality == CardModality.credit) {
+      if (creditLimit == null || !creditLimit.isFinite || creditLimit <= 0) {
+        throw ArgumentError('O limite precisa ser maior que zero.');
+      }
+      if (closingDay == null || dueDay == null) {
+        throw ArgumentError('Informe fechamento e vencimento do cartão.');
+      }
+      _validateBillingDay(closingDay, 'closingDay');
+      _validateBillingDay(dueDay, 'dueDay');
+      return;
     }
-    _validateBillingDay(closingDay, 'closingDay');
-    _validateBillingDay(dueDay, 'dueDay');
+    if (creditLimit != null || closingDay != null || dueDay != null) {
+      throw ArgumentError('Cartão de saldo não possui limite ou ciclo de fatura.');
+    }
+    if (balanceAmount == null || !balanceAmount.isFinite || balanceAmount < 0) {
+      throw ArgumentError('Informe um saldo válido para o cartão.');
+    }
   }
 
   Future<List<CreditCardInvoiceModel>> getInvoices({
@@ -174,6 +190,7 @@ class CreditCardRepository {
     if (card == null) {
       throw StateError('Cartão não encontrado.');
     }
+    if (!card.isCredit) return const [];
 
     final snapshot = await _cardReference(
       card.id,
@@ -256,9 +273,11 @@ class CreditCardRepository {
     }
     _validateCardInput(
       name: card.name,
+      modality: card.modality,
       creditLimit: card.creditLimit,
       closingDay: card.closingDay,
       dueDay: card.dueDay,
+      balanceAmount: card.balanceAmount,
     );
     if (card.walletId != null && card.walletId!.isNotEmpty) {
       final document = await _walletReference(
@@ -398,6 +417,9 @@ class CreditCardRepository {
       if (card.ownerMemberId != userId || !card.isActive) {
         throw StateError('Cartão indisponível para esta compra.');
       }
+      if (!card.isCredit) {
+        throw StateError('Cartão de saldo não possui fatura.');
+      }
 
       if (chargeDocument.exists && chargeDocument.data() != null) {
         final chargeData = chargeDocument.data()!;
@@ -504,6 +526,85 @@ class CreditCardRepository {
     });
   }
 
+  /// Registra uma compra em cartão de saldo no mesmo commit que reduz o saldo
+  /// disponível. Não cria cobrança, fatura ou obrigação futura.
+  Future<void> registerBalancePurchase({
+    required String cardId,
+    required TransactionModel transactionModel,
+    required WalletModel transactionWallet,
+  }) async {
+    final userId = _requireUserId();
+    final normalizedCardId = cardId.trim();
+    final transactionId = transactionModel.id.trim();
+    final amount = transactionModel.value;
+    if (normalizedCardId.isEmpty || transactionId.isEmpty ||
+        !amount.isFinite || amount <= 0) {
+      throw ArgumentError('O cartão, a transação e o valor precisam ser válidos.');
+    }
+    if (transactionModel.type != 'expense' ||
+        transactionModel.paymentMethod != 'creditCard' ||
+        transactionModel.paymentSourceId?.trim() != normalizedCardId ||
+        !transactionModel.isFinanciallySettled) {
+      throw StateError('A compra deve ser uma despesa efetivada no cartão de saldo.');
+    }
+    if (transactionModel.paidByMemberId?.trim() != userId) {
+      throw StateError('Somente o titular pode usar este cartão.');
+    }
+    _validateTransactionWallet(
+      wallet: transactionWallet,
+      userId: userId,
+      transactionModel: transactionModel,
+    );
+    final cardReference = _cardReference(normalizedCardId);
+    final chargeReference = cardReference.collection(_chargesCollection).doc(transactionId);
+    final transactionReference = _transactionReference(
+      userId: userId,
+      wallet: transactionWallet,
+      transactionId: transactionId,
+    );
+    await _firestore.runTransaction((transaction) async {
+      final cardDocument = await transaction.get(cardReference);
+      final chargeDocument = await transaction.get(chargeReference);
+      final savedTransaction = await transaction.get(transactionReference);
+      if (!cardDocument.exists || cardDocument.data() == null) {
+        throw StateError('Cartão não encontrado.');
+      }
+      final card = CreditCardModel.fromMap({
+        ...cardDocument.data()!,
+        'id': cardDocument.id,
+      });
+      if (!card.isBalance || card.ownerMemberId != userId || !card.isActive) {
+        throw StateError('Cartão de saldo indisponível.');
+      }
+      if (chargeDocument.exists) {
+        final persistedAmount = _parseDouble(chargeDocument.data()?['amount']);
+        if (!_amountsMatch(persistedAmount, amount)) {
+          throw StateError('O transactionId já pertence a outra compra.');
+        }
+        if (!savedTransaction.exists) {
+          transaction.set(transactionReference, transactionModel.toMap());
+        }
+        return;
+      }
+      if (!card.canSpendBalance(amount)) {
+        throw StateError('Saldo insuficiente no cartão.');
+      }
+      if (savedTransaction.exists) {
+        throw StateError('O transactionId já pertence a outra compra.');
+      }
+      transaction.update(cardReference, {
+        'balanceAmount': FieldValue.increment(-amount),
+      });
+      transaction.set(chargeReference, {
+        'transactionId': transactionId,
+        'amount': amount,
+        'purchaseDate': transactionModel.date.toIso8601String(),
+        'createdAt': DateTime.now().toIso8601String(),
+      });
+      transaction.set(transactionReference, transactionModel.toMap());
+    });
+  }
+
   Future<CreditCardInvoiceModel> initializeCurrentInvoice({
     required String cardId,
     required double amount,
@@ -526,6 +627,7 @@ class CreditCardRepository {
       if (card.ownerMemberId != userId || !card.isActive) {
         throw StateError('Cartão indisponível.');
       }
+      if (!card.isCredit) throw StateError('Cartão de saldo não possui fatura.');
       final invoice = _buildInvoice(card: card, purchaseDate: date);
       final invoiceReference = cardReference
           .collection(_invoicesCollection)
@@ -565,6 +667,10 @@ class CreditCardRepository {
     final userId = _requireUserId();
     final normalizedCardId = cardId.trim();
     final normalizedInvoiceId = invoiceId.trim();
+    final card = await getCardById(normalizedCardId);
+    if (card == null || !card.isCredit) {
+      throw StateError('Cartão de saldo não possui pagamento de fatura.');
+    }
 
     if (normalizedCardId.isEmpty || normalizedInvoiceId.isEmpty) {
       throw ArgumentError('O cartão e a fatura precisam ser identificados.');
@@ -767,10 +873,15 @@ class CreditCardRepository {
     required CreditCardModel card,
     required DateTime purchaseDate,
   }) {
+    if (!card.isCredit || card.closingDay == null || card.dueDay == null) {
+      throw StateError('Cartão sem ciclo de fatura.');
+    }
+    final closingDay = card.closingDay!;
+    final dueDay = card.dueDay!;
     var referenceYear = purchaseDate.year;
     var referenceMonth = purchaseDate.month;
 
-    if (purchaseDate.day > card.closingDay) {
+    if (purchaseDate.day > closingDay) {
       final nextMonth = DateTime(referenceYear, referenceMonth + 1);
       referenceYear = nextMonth.year;
       referenceMonth = nextMonth.month;
@@ -779,15 +890,15 @@ class CreditCardRepository {
     final closingDate = _dateWithClampedDay(
       referenceYear,
       referenceMonth,
-      card.closingDay,
+      closingDay,
     );
-    final dueMonth = card.dueDay > card.closingDay
+    final dueMonth = dueDay > closingDay
         ? DateTime(referenceYear, referenceMonth)
         : DateTime(referenceYear, referenceMonth + 1);
     final dueDate = _dateWithClampedDay(
       dueMonth.year,
       dueMonth.month,
-      card.dueDay,
+      dueDay,
     );
     final now = DateTime.now();
     final invoiceId =

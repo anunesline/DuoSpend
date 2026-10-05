@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:app/features/receipt_scanner/domain/models/receipt_capture_source.dart';
 import 'package:app/features/receipt_scanner/domain/models/receipt_scan_image.dart';
+import 'package:app/features/receipt_scanner/domain/models/receipt_text_recognition.dart';
 import 'package:app/features/receipt_scanner/domain/repositories/receipt_image_capture_provider.dart';
 import 'package:app/features/receipt_scanner/domain/repositories/receipt_text_recognition_provider.dart';
 import 'package:app/features/receipt_scanner/domain/usecases/recognize_receipt_usecase.dart';
@@ -19,8 +20,8 @@ class _FakeCaptureProvider implements ReceiptImageCaptureProvider {
 
 class _FakeRecognitionProvider implements ReceiptTextRecognitionProvider {
   @override
-  Future<String> recognizeText(ReceiptScanImage image) async {
-    return 'MERCADO DUO\nTOTAL 12,00';
+  Future<ReceiptTextRecognition> recognizeText(ReceiptScanImage image) async {
+    return const ReceiptTextRecognition(rawText: 'MERCADO DUO\nTOTAL 12,00');
   }
 }
 
@@ -34,26 +35,26 @@ void main() {
     );
   }
 
-  test('cancelar captura não produz rascunho nem qualquer persistência', () async {
-    final controller = createController(null);
+  test(
+    'cancelar captura não produz rascunho nem qualquer persistência',
+    () async {
+      final controller = createController(null);
 
-    expect(controller.canScanFiscalQr, isFalse);
+      expect(controller.canScanFiscalQr, isFalse);
 
-    final draft = await controller.captureAndRecognize(
-      ReceiptCaptureSource.gallery,
-    );
+      final draft = await controller.captureAndRecognize(
+        ReceiptCaptureSource.gallery,
+      );
 
-    expect(draft, isNull);
-    expect(controller.state, ReceiptScannerState.idle);
-    expect(controller.result, isNull);
-  });
+      expect(draft, isNull);
+      expect(controller.state, ReceiptScannerState.idle);
+      expect(controller.result, isNull);
+    },
+  );
 
   test('OCR válido termina em revisão com rascunho temporário', () async {
     final controller = createController(
-      ReceiptScanImage(
-        bytes: Uint8List.fromList([1]),
-        mimeType: 'image/jpeg',
-      ),
+      ReceiptScanImage(bytes: Uint8List.fromList([1]), mimeType: 'image/jpeg'),
     );
 
     final draft = await controller.captureAndRecognize(
@@ -67,10 +68,7 @@ void main() {
 
   test('QR sem provider não bloqueia a leitura OCR manual posterior', () async {
     final controller = createController(
-      ReceiptScanImage(
-        bytes: Uint8List.fromList([1]),
-        mimeType: 'image/jpeg',
-      ),
+      ReceiptScanImage(bytes: Uint8List.fromList([1]), mimeType: 'image/jpeg'),
     );
 
     final lookup = await controller.lookupFiscalQr(

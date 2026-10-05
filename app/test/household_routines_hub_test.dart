@@ -1,0 +1,441 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:app/core/design_system/duo_colors.dart';
+import 'package:app/features/auth/data/repositories/user_repository.dart';
+import 'package:app/features/home/presentation/widgets/orbit_home_chrome.dart';
+import 'package:app/features/household_routines/data/repositories/firestore_household_list_repository.dart';
+import 'package:app/features/household_routines/data/repositories/firestore_household_routine_repository.dart';
+import 'package:app/features/household_routines/data/repositories/firestore_household_task_repository.dart';
+import 'package:app/features/household_routines/domain/models/household_list.dart';
+import 'package:app/features/household_routines/domain/models/household_routine.dart';
+import 'package:app/features/household_routines/domain/models/household_task.dart';
+import 'package:app/features/household_routines/domain/models/household_task_reminder.dart';
+import 'package:app/features/household_routines/domain/repositories/household_task_reminder_repository.dart';
+import 'package:app/features/household_routines/domain/services/household_routine_service.dart';
+import 'package:app/features/household_routines/domain/services/household_task_reminder_service.dart';
+import 'package:app/features/household_routines/presentation/controllers/household_routines_controller.dart';
+import 'package:app/features/household_routines/presentation/pages/household_routines_hub_page.dart';
+import 'package:app/features/household_routines/presentation/pages/create_household_routine_page.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _capture = bool.fromEnvironment('ORBIT_CAPTURE');
+const _fontPath = String.fromEnvironment('ORBIT_QA_FONT');
+const _iconsPath = String.fromEnvironment('ORBIT_QA_ICONS');
+
+class _Reminders extends HouseholdTaskReminderRepository {
+  final cancelled = <String>[];
+  @override
+  Future<void> cancelTaskReminder(String taskId) async => cancelled.add(taskId);
+  @override
+  Future<void> saveReminder(HouseholdTaskReminder reminder) async {}
+  @override
+  Future<HouseholdTaskReminder?> getLatestReminder({
+    required String taskId,
+    required String senderUserId,
+    required String recipientUserId,
+  }) async => null;
+}
+
+class _Harness {
+  final db = FakeFirebaseFirestore();
+  final reminders = _Reminders();
+  late final tasks = FirestoreHouseholdTaskRepository(firestore: db);
+  late final routines = FirestoreHouseholdRoutineRepository(firestore: db);
+  late final lists = FirestoreHouseholdListRepository(firestore: db);
+  late final controller = HouseholdRoutinesController(
+    taskRepository: tasks,
+    routineRepository: routines,
+    listRepository: lists,
+    userRepository: UserRepository(firestore: db),
+    routineService: HouseholdRoutineService(
+      taskRepository: tasks,
+      routineRepository: routines,
+    ),
+    reminderService: HouseholdTaskReminderService(repository: reminders),
+  );
+
+  Future<void> seed() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day, 23, 59);
+    HouseholdTask task(
+      String id,
+      String title, {
+      bool shared = false,
+      DateTime? due,
+      bool done = false,
+    }) => HouseholdTask(
+      id: id,
+      scopeId: shared ? 'household:aline|matheus' : 'user:aline',
+      scope: shared ? HouseholdTaskScope.shared : HouseholdTaskScope.personal,
+      title: title,
+      assigneeId: shared ? 'matheus' : 'aline',
+      status: done
+          ? HouseholdTaskStatus.completed
+          : HouseholdTaskStatus.pending,
+      dueAt: due ?? today,
+      createdAt: now,
+      updatedAt: now,
+      completedAt: done ? now : null,
+      taskCategory: 'Casa',
+    );
+    for (final item in [
+      task('solo', 'Organizar documentos'),
+      task('shared', 'Preparar jantar', shared: true),
+      task(
+        'late',
+        'Separar reciclagem',
+        due: today.subtract(const Duration(days: 1)),
+      ),
+      task('done', 'Regar as plantas', done: true),
+    ]) {
+      await tasks.saveTask(item);
+    }
+    for (final shared in [false, true]) {
+      await routines.saveRoutine(
+        HouseholdRoutine(
+          id: shared ? 'shared-routine' : 'solo-routine',
+          scopeId: shared ? 'household:aline|matheus' : 'user:aline',
+          name: shared ? 'Casa em equipe' : 'Cuidar das roupas',
+          steps: const [
+            HouseholdRoutineStep(title: 'Lavar'),
+            HouseholdRoutineStep(
+              title: 'Estender',
+              delayAfterPrevious: Duration(hours: 2),
+            ),
+          ],
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await lists.saveList(
+        HouseholdList(
+          id: shared ? 'shared-list' : 'solo-list',
+          scopeId: shared ? 'household:aline|matheus' : 'user:aline',
+          name: shared ? 'Compras da casa' : 'Planos pessoais',
+          type: HouseholdListType.general,
+          status: HouseholdListStatus.active,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+    }
+  }
+}
+
+Future<GlobalKey> _pump(
+  WidgetTester tester,
+  _Harness h, {
+  double width = 360,
+  double scale = 1,
+  bool shared = true,
+  VoidCallback? onCreate,
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = Size(width, 800);
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final key = GlobalKey();
+  await tester.pumpWidget(
+    RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          brightness: Brightness.dark,
+          useMaterial3: true,
+          colorScheme: const ColorScheme.dark(
+            primary: DuoColors.orbitAccent,
+            surface: DuoColors.orbitSurface,
+          ),
+          fontFamily: _fontPath.isEmpty ? null : 'Roboto',
+        ),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
+        ),
+        home: HouseholdRoutinesHubPage(
+          controller: h.controller,
+          currentUserId: 'aline',
+          sharedMemberIds: shared ? const ['aline', 'matheus'] : const [],
+          onCreate: onCreate ?? () {},
+          onHome: () {},
+          onFinance: () {},
+          onAi: () {},
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return key;
+}
+
+void _expectMenuInViewport(WidgetTester tester, double width) {
+  for (final item in find.byType(PopupMenuItem<String>).evaluate()) {
+    final rect = tester.getRect(find.byWidget(item.widget));
+    expect(rect.left, greaterThanOrEqualTo(0));
+    expect(rect.right, lessThanOrEqualTo(width));
+    expect(rect.top, greaterThanOrEqualTo(0));
+    expect(rect.bottom, lessThanOrEqualTo(800));
+  }
+  expect(tester.takeException(), isNull);
+}
+
+void main() {
+  setUpAll(() async {
+    if (_fontPath.isNotEmpty) {
+      final loader = FontLoader('Roboto')
+        ..addFont(
+          Future.value(ByteData.sublistView(File(_fontPath).readAsBytesSync())),
+        );
+      await loader.load();
+    }
+    if (_iconsPath.isNotEmpty) {
+      final loader = FontLoader('MaterialIcons')
+        ..addFont(
+          Future.value(
+            ByteData.sublistView(File(_iconsPath).readAsBytesSync()),
+          ),
+        );
+      await loader.load();
+    }
+  });
+
+  testWidgets(
+    'abas respeitam scopeId; listas e criação global permanecem acessíveis',
+    (tester) async {
+      final h = _Harness();
+      await h.seed();
+      var creates = 0;
+      await _pump(tester, h, onCreate: () => creates++);
+      expect(find.text('Organizar documentos'), findsOneWidget);
+      expect(find.text('Preparar jantar'), findsNothing);
+      expect(find.text('Criar e organizar'), findsNothing);
+      expect(find.text('Hoje'), findsOneWidget);
+      await tester.tap(find.text('Compartilhadas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Preparar jantar'), findsOneWidget);
+      expect(find.text('Organizar documentos'), findsNothing);
+      await tester.tap(find.text('Listas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Planos pessoais'), findsOneWidget);
+      expect(find.text('Compras da casa'), findsOneWidget);
+      await tester.tap(find.byType(OrbitHomeCreateButton));
+      await tester.pump();
+      expect(creates, 1);
+      await tester.tap(find.text('Nova'));
+      await tester.pumpAndSettle();
+      for (final text in [
+        'Nova tarefa',
+        'Nova lista',
+        'Criar rotina',
+        'Lembrar parceiro',
+        'Lista de compras',
+      ]) {
+        expect(find.text(text), findsOneWidget);
+      }
+      await tester.tap(find.text('Nova tarefa'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nova tarefa'), findsOneWidget);
+      await tester.tap(find.byTooltip('Fechar'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final width in [320.0, 360.0]) {
+    for (final scale in [1.0, 1.6]) {
+      testWidgets(
+        'menus tarefa e rotina dentro da viewport $width texto $scale',
+        (tester) async {
+          final h = _Harness();
+          await h.seed();
+          await _pump(tester, h, width: width, scale: scale);
+          await tester.tap(
+            find.byTooltip('Opções da tarefa Organizar documentos'),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Excluir tarefa'), findsOneWidget);
+          _expectMenuInViewport(tester, width);
+          await tester.tapAt(const Offset(5, 100));
+          await tester.pumpAndSettle();
+          final routine = find.byTooltip('Opções da rotina Cuidar das roupas');
+          await tester.scrollUntilVisible(
+            routine,
+            180,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(routine);
+          await tester.pumpAndSettle();
+          expect(find.text('Editar rotina'), findsOneWidget);
+          expect(find.text('Iniciar rotina'), findsOneWidget);
+          expect(find.text('Excluir rotina'), findsOneWidget);
+          _expectMenuInViewport(tester, width);
+        },
+      );
+    }
+  }
+
+  testWidgets(
+    'exclusão exige confirmação; rotina compartilhada não inventa autorização',
+    (tester) async {
+      final h = _Harness();
+      await h.seed();
+      await _pump(tester, h);
+      await tester.tap(find.byTooltip('Opções da tarefa Organizar documentos'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Excluir tarefa'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(await h.tasks.getTaskById('solo'), isNotNull);
+      await tester.tap(find.byTooltip('Opções da tarefa Organizar documentos'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Excluir tarefa'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Excluir'));
+      await tester.pumpAndSettle();
+      expect(await h.tasks.getTaskById('solo'), isNull);
+      expect(h.reminders.cancelled, contains('solo'));
+      final routine = find.byTooltip('Opções da rotina Cuidar das roupas');
+      await tester.ensureVisible(routine);
+      await tester.pumpAndSettle();
+      await tester.tap(routine);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Excluir rotina'));
+      await tester.pumpAndSettle();
+      expect(await h.routines.getRoutineById('solo-routine'), isNotNull);
+      await tester.tap(find.text('Excluir'));
+      await tester.pumpAndSettle();
+      expect(await h.routines.getRoutineById('solo-routine'), isNull);
+      await tester.tap(find.text('Compartilhadas'));
+      await tester.pumpAndSettle();
+      final shared = find.byTooltip('Opções da rotina Casa em equipe');
+      await tester.ensureVisible(shared);
+      await tester.pumpAndSettle();
+      await tester.tap(shared);
+      await tester.pumpAndSettle();
+      expect(find.text('Excluir rotina'), findsNothing);
+      expect(find.text('Editar rotina'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'criação de rotina usa o contexto selecionado e tarefas podem trocar contexto',
+    (tester) async {
+      final h = _Harness();
+      await h.seed();
+      await _pump(tester, h);
+      await tester.tap(find.text('Compartilhadas'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Nova'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Criar rotina'));
+      await tester.pumpAndSettle();
+      final page = tester.widget<CreateHouseholdRoutinePage>(
+        find.byType(CreateHouseholdRoutinePage),
+      );
+      expect(page.scopeId, 'household:aline|matheus');
+      expect(page.scope, HouseholdTaskScope.shared);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Nova'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Nova tarefa'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'Nova pessoal');
+      await tester.ensureVisible(find.text('Pessoal'));
+      await tester.tap(find.text('Pessoal'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Criar tarefa'));
+      await tester.pumpAndSettle();
+      final created = (await h.tasks.getTasksByScope(
+        'user:aline',
+      )).where((t) => t.title == 'Nova pessoal');
+      expect(created.single.scope, HouseholdTaskScope.personal);
+      expect(created.single.scopeId, 'user:aline');
+    },
+  );
+
+  testWidgets('Compartilhadas sem parceiro não cria silenciosamente no Solo', (
+    tester,
+  ) async {
+    final h = _Harness();
+    await _pump(tester, h, shared: false);
+    await tester.tap(find.text('Compartilhadas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nova'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nova tarefa'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Conecte seu parceiro para criar no espaço compartilhado.'),
+      findsOneWidget,
+    );
+    expect(find.byType(TextField), findsNothing);
+  });
+
+  testWidgets('composição renderizada do hub e menu de criação', (
+    tester,
+  ) async {
+    final h = _Harness();
+    await h.seed();
+    final key = await _pump(tester, h);
+    expect(tester.takeException(), isNull);
+    Future<void> capture(String name) async {
+      if (!_capture) return;
+      final boundary =
+          key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 2);
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        await Directory('build/rotinas-qa').create(recursive: true);
+        await File(
+          'build/rotinas-qa/$name.png',
+        ).writeAsBytes(bytes!.buffer.asUint8List());
+        image.dispose();
+      });
+    }
+
+    await capture('hub');
+    await tester.tap(find.text('Nova'));
+    await tester.pumpAndSettle();
+    await capture('creation');
+    await tester.tapAt(const Offset(5, 100));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Organizar documentos'));
+    await tester.pumpAndSettle();
+    await capture('detail');
+    await tester.tap(find.byTooltip('Mais opções'));
+    await tester.pumpAndSettle();
+    await capture('detail-menu');
+    await tester.tapAt(const Offset(5, 100));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Voltar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Opções da rotina Cuidar das roupas'));
+    await tester.pumpAndSettle();
+    await capture('routine-menu');
+    await tester.tapAt(const Offset(5, 100));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Compartilhadas'));
+    await tester.pumpAndSettle();
+    final sharedSubtitle = tester.renderObject<RenderParagraph>(
+      find.text('Outro membro • Casa • 23:59'),
+    );
+    expect(sharedSubtitle.didExceedMaxLines, isFalse);
+    await capture('shared');
+    await tester.tap(find.text('Preparar jantar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lembrar parceiro'), findsOneWidget);
+    await capture('shared-detail');
+    expect(tester.takeException(), isNull);
+  });
+}

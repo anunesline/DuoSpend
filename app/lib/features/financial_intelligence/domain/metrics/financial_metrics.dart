@@ -234,12 +234,12 @@ class FinancialMetricsCalculator {
       );
     }
     FinancialCardMetrics? cardMetrics;
-    if (card != null) {
+    if (card != null && card.isCredit) {
       final open = invoices
           .where((i) => !i.isPaid && _inRange(i.dueDate, start, commitmentEnd))
           .fold<double>(0, (s, i) => s + i.total);
       cardMetrics = FinancialCardMetrics(
-        creditLimit: FinancialMetricValue.available(card.creditLimit),
+        creditLimit: FinancialMetricValue.available(card.creditLimit!),
         usedLimit: FinancialMetricValue.available(card.usedLimit),
         availableLimit: FinancialMetricValue.available(card.availableLimit),
         openInvoiceTotal: FinancialMetricValue.available(open),

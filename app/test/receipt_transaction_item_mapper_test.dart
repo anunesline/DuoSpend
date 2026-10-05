@@ -1,5 +1,6 @@
 import 'package:app/features/receipt_scanner/application/receipt_transaction_item_mapper.dart';
 import 'package:app/features/receipt_scanner/domain/models/receipt_scan_item.dart';
+import 'package:app/features/transactions/domain/purchase/mappers/purchase_item_mapper.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -60,5 +61,68 @@ void main() {
     expect(mapped.single.productId, 'buriti-5kg');
     expect(mapped.single.brand, 'Buriti');
     expect(mapped.single.quantity, 2);
+  });
+
+  test(
+    'preserva barcode confirmado, código impresso e desconto até a edição',
+    () {
+      final receiptItem = const ReceiptScanItem(
+        description: 'Leite Condensado',
+        barcodeCandidate: '7896256604962',
+        printedCode: '1322637',
+        quantity: 1,
+        unit: 'UN',
+        unitPrice: 7.89,
+        totalPrice: 7.89,
+        discount: 2.98,
+      );
+      final transactionItem = const ReceiptTransactionItemMapper()
+          .map(
+            items: [receiptItem],
+            category: 'Alimentação',
+            subcategory: 'Mercado',
+            taxonomyId: 'mercado',
+            createdAt: DateTime(2026, 10, 4),
+          )
+          .single;
+      final purchaseItem = const PurchaseItemMapper().fromTransactionItem(
+        transactionItem,
+      );
+      final edited = const PurchaseItemMapper().toTransactionItem(
+        item: purchaseItem.copyWith(barcode: '7896256604993'),
+        transactionId: 'draft-transaction',
+      );
+
+      expect(transactionItem.barcode, '7896256604962');
+      expect(purchaseItem.printedCode, '1322637');
+      expect(purchaseItem.discount, 2.98);
+      expect(edited.barcode, '7896256604993');
+      expect(edited.printedCode, '1322637');
+      expect(edited.discount, 2.98);
+    },
+  );
+
+  test('código impresso permanece separado de barcode ausente', () {
+    final item = const ReceiptTransactionItemMapper()
+        .map(
+          items: const [
+            ReceiptScanItem(
+              description: 'Produto fiscal',
+              printedCode: '1000001',
+              quantity: 1,
+              unit: 'UN',
+              unitPrice: 4.99,
+              totalPrice: 4.99,
+            ),
+          ],
+          category: 'Alimentação',
+          subcategory: 'Mercado',
+          taxonomyId: 'mercado',
+          createdAt: DateTime(2026, 10, 4),
+        )
+        .single;
+
+    expect(item.printedCode, '1000001');
+    expect(item.barcode, isNull);
   });
 }

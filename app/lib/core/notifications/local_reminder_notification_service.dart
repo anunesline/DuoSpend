@@ -100,4 +100,14 @@ class LocalReminderNotificationService {
     await initialize();
     await plugin.cancel(id: reminderId.hashCode & 0x7fffffff);
   }
+
+  Future<void> cancelTaskReminders(String taskId) async {
+    await cancel('task-due:$taskId');
+    final pending = await plugin.pendingNotificationRequests();
+    for (final notification in pending) {
+      if (notification.payload == 'household_task:$taskId') {
+        await plugin.cancel(id: notification.id);
+      }
+    }
+  }
 }

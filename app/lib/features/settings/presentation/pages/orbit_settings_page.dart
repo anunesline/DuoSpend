@@ -6,15 +6,19 @@ import '../../application/orbit_appearance_controller.dart';
 import '../../data/orbit_reset_service.dart';
 import '../../../orbit_intelligence/data/orbit_personality_preferences.dart';
 import '../../../orbit_intelligence/domain/orbit_personality.dart';
+import '../../../home/data/models/wallet_model.dart';
+import '../../../home/data/repositories/wallet_repository.dart';
 
 class OrbitSettingsPage extends StatefulWidget {
   final String? sharedWalletId;
   final List<String> sharedMemberIds;
+  final WalletModel? sharedWallet;
 
   const OrbitSettingsPage({
     super.key,
     required this.sharedWalletId,
     required this.sharedMemberIds,
+    this.sharedWallet,
   });
 
   @override
@@ -25,11 +29,13 @@ class _OrbitSettingsPageState extends State<OrbitSettingsPage> {
   final _resetService = OrbitResetService();
   OrbitResetRequest? _pendingRequest;
   bool _busy = false;
+  late bool _divideExpensesEnabled;
   OrbitPersonality? _personality;
 
   @override
   void initState() {
     super.initState();
+    _divideExpensesEnabled = widget.sharedWallet?.divideExpensesEnabled ?? true;
     _load();
   }
 
@@ -89,6 +95,19 @@ class _OrbitSettingsPageState extends State<OrbitSettingsPage> {
                 onTap: _busy ? null : () => _selectPersonality(personality),
               ),
           ]),
+          if (widget.sharedWalletId != null) ...[
+            const SizedBox(height: 26),
+            _sectionTitle('Orbit a Dois'),
+            const SizedBox(height: 8),
+            _card([
+              SwitchListTile(
+                title: const Text('Dividir despesas'),
+                subtitle: const Text('Permite registrar a participação de cada membro e gerar acertos derivados.'),
+                value: _divideExpensesEnabled,
+                onChanged: _busy ? null : _setDivideExpenses,
+              ),
+            ]),
+          ],
           const SizedBox(height: 26),
           _sectionTitle('Dados do Orbit'),
           const SizedBox(height: 8),
@@ -132,6 +151,20 @@ class _OrbitSettingsPageState extends State<OrbitSettingsPage> {
       personality,
     );
     if (mounted) setState(() => _personality = personality);
+  }
+
+  Future<void> _setDivideExpenses(bool enabled) async {
+    final wallet = widget.sharedWallet;
+    if (wallet == null) return;
+    setState(() => _divideExpensesEnabled = enabled);
+    try {
+      await WalletRepository().updateWallet(
+        wallet.copyWith(divideExpensesEnabled: enabled),
+      );
+    } catch (_) {
+      if (mounted) setState(() => _divideExpensesEnabled = !enabled);
+      _message('Não foi possível salvar essa preferência.');
+    }
   }
 
   Widget _themeTile(String title, ThemeMode value, ThemeMode current) {

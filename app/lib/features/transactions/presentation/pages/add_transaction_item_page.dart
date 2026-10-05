@@ -7,6 +7,7 @@ import '../../../../shared/knowledge/taxonomy/duo_taxonomy.dart';
 import '../../../../shared/knowledge/taxonomy/taxonomy_item.dart';
 import '../../../../shared/widgets/product_search_field.dart';
 import '../../../../shared/widgets/product_summary_card.dart';
+import '../../../receipt_scanner/presentation/pages/product_barcode_scanner_page.dart';
 import '../../data/models/product_model.dart';
 import '../../data/models/transaction_item_model.dart';
 import '../../domain/purchase/models/item_consumption.dart';
@@ -14,6 +15,7 @@ import '../../domain/purchase/models/item_consumption.dart';
 class AddTransactionItemPage extends StatefulWidget {
   final TransactionItemModel? initialItem;
   final ProductModel? initialProduct;
+  final String? initialBarcode;
   final ProductRepository productRepository;
   final String? currentMemberId;
   final String? partnerMemberId;
@@ -24,6 +26,7 @@ class AddTransactionItemPage extends StatefulWidget {
     super.key,
     this.initialItem,
     this.initialProduct,
+    this.initialBarcode,
     required this.productRepository,
     this.currentMemberId,
     this.partnerMemberId,
@@ -49,6 +52,7 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
   final TextEditingController nameController = TextEditingController();
 
   final TextEditingController brandController = TextEditingController();
+  final TextEditingController barcodeController = TextEditingController();
 
   final TextEditingController quantityController = TextEditingController(
     text: '1',
@@ -182,6 +186,11 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
 
     _setDefaultProductCategory();
     _populateInitialItem();
+    barcodeController.text =
+        widget.initialItem?.barcode ??
+        widget.initialProduct?.barcode ??
+        widget.initialBarcode ??
+        '';
     _initializeConsumerSelection();
     if (widget.initialItem == null && widget.initialProduct != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -191,6 +200,7 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
 
     nameController.addListener(_handleProductDataChanged);
     brandController.addListener(_handleProductDataChanged);
+    barcodeController.addListener(_handleProductDataChanged);
     quantityController.addListener(_handlePurchaseValuesChanged);
     unitPriceController.addListener(_handlePurchaseValuesChanged);
   }
@@ -199,15 +209,26 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
   void dispose() {
     nameController.removeListener(_handleProductDataChanged);
     brandController.removeListener(_handleProductDataChanged);
+    barcodeController.removeListener(_handleProductDataChanged);
     quantityController.removeListener(_handlePurchaseValuesChanged);
     unitPriceController.removeListener(_handlePurchaseValuesChanged);
 
     nameController.dispose();
     brandController.dispose();
+    barcodeController.dispose();
     quantityController.dispose();
     unitPriceController.dispose();
 
     super.dispose();
+  }
+
+  Future<void> _scanBarcode() async {
+    final value = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const ProductBarcodeScannerPage()),
+    );
+    if (!mounted || value == null) return;
+    barcodeController.text = value;
   }
 
   void _populateInitialItem() {
@@ -391,10 +412,7 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
           return [ItemConsumption(consumerId: currentMemberId, percentage: 1)];
         }
 
-        return [
-          ItemConsumption(consumerId: currentMemberId, percentage: 0.5),
-          ItemConsumption(consumerId: partnerMemberId, percentage: 0.5),
-        ];
+        return ItemConsumption.equallyBetween(currentMemberId, partnerMemberId);
       case 'me':
       default:
         return [ItemConsumption(consumerId: currentMemberId, percentage: 1)];
@@ -629,8 +647,13 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
   ProductModel? _findExistingProduct({
     required String name,
     required String brand,
+    String barcode = '',
   }) {
-    final product = productRepository.findByIdentity(name: name, brand: brand);
+    final product = productRepository.findByIdentity(
+      name: name,
+      brand: brand,
+      barcode: barcode,
+    );
     return product == null || _isGenericOtherProduct(product) ? null : product;
   }
 
@@ -652,12 +675,17 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
     required String productCategoryId,
     required String productCategoryName,
     required double unitPrice,
+    required String barcode,
   }) async {
     if (_selectedProductMatchesCurrentFields()) {
       return selectedProduct!;
     }
 
-    final existingProduct = _findExistingProduct(name: name, brand: brand);
+    final existingProduct = _findExistingProduct(
+      name: name,
+      brand: brand,
+      barcode: barcode,
+    );
 
     if (existingProduct != null) {
       return existingProduct;
@@ -678,7 +706,7 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
       name: name,
       normalizedName: _normalize(name),
       brand: brand,
-      barcode: '',
+      barcode: barcode,
       defaultUnit: unit,
       productCategoryId: productCategoryId,
       productCategoryName: productCategoryName,
@@ -777,6 +805,7 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
         productCategoryId: productCategoryId,
         productCategoryName: productCategoryName,
         unitPrice: unitPrice,
+        barcode: barcodeController.text.trim(),
       );
 
       final originalItem = widget.initialItem;
@@ -793,6 +822,11 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
         unit: unit,
         unitPrice: unitPrice,
         totalPrice: totalPrice,
+        barcode: barcodeController.text.trim().isEmpty
+            ? null
+            : barcodeController.text.trim(),
+        printedCode: originalItem?.printedCode,
+        discount: originalItem?.discount,
         taxonomyId: product.taxonomyId,
         category: selectedFinancialCategory.name,
         subcategory: selectedFinancialSubcategory?.name ?? 'Sem subcategoria',
@@ -885,6 +919,22 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
                     hintText: 'Ex.: Tirol',
                     helperText: 'Opcional. O DuoSpend aprenderá essa variação.',
                     border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                TextFormField(
+                  controller: barcodeController,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: 'Código de barras (opcional)',
+                    helperText:
+                        'Usado apenas para reconhecer este produto no seu catálogo.',
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      tooltip: 'Ler código de barras',
+                      icon: const Icon(Icons.barcode_reader),
+                      onPressed: _scanBarcode,
+                    ),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),

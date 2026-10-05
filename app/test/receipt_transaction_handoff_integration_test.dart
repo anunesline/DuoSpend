@@ -311,9 +311,187 @@ void main() {
         expect(transactions.docs, hasLength(1));
         expect(result.transaction.date, value.purchaseDate);
         expect(result.transaction.items.single.name, 'Arroz');
+        expect(result.transaction.isFinanciallyPending, isTrue);
+        expect(savedFinancialWallet.data()!['balance'], 1000);
+      },
+    );
+
+    test(
+      'PIX com vencimento hoje só debita após confirmação explícita',
+      () async {
+        final firestore = FakeFirebaseFirestore();
+        final financialWallet = individualWallet(id: 'inter');
+        final transactionWallet = individualWallet(id: 'compras');
+        final create = await useCase(
+          firestore: firestore,
+          financialWallet: financialWallet,
+        );
+        final today = DateTime.now();
+
+        final created = await create(
+          transactionId: 'pix-due-today',
+          description: 'Conta de hoje',
+          value: 30,
+          type: 'expense',
+          walletId: transactionWallet.id,
+          wallet: transactionWallet,
+          category: 'Moradia',
+          subcategory: 'Conta',
+          paidByMemberId: userId,
+          purchaseFor: 'self',
+          partnerMemberId: null,
+          financialWalletId: financialWallet.id,
+          paymentMethod: PaymentMethod.pix,
+          paymentSourceId: financialWallet.id,
+          transactionDate: today,
+          items: const [],
+        );
+
+        final repository = TransactionRepository(
+          firestore: firestore,
+          auth: auth(),
+        );
+        final beforePayment = await firestore
+            .collection('wallets')
+            .doc(financialWallet.id)
+            .get();
+
+        expect(created.transaction.isFinanciallyPending, isTrue);
+        expect(created.transaction.financialSettledAt, isNull);
+        expect(beforePayment.data()!['balance'], 1000);
+
+        await repository.settleFinancialObligation(
+          obligation: created.transaction,
+          transactionWallet: transactionWallet,
+          financialWallet: financialWallet,
+        );
+        await repository.settleFinancialObligation(
+          obligation: created.transaction,
+          transactionWallet: transactionWallet,
+          financialWallet: financialWallet,
+        );
+
+        final reloaded = await repository.getTransactionsByWallet(
+          transactionWallet.id,
+          wallet: transactionWallet,
+        );
+        final afterPayment = await firestore
+            .collection('wallets')
+            .doc(financialWallet.id)
+            .get();
+
+        expect(reloaded.single.isFinanciallySettled, isTrue);
+        expect(afterPayment.data()!['balance'], 970);
+      },
+    );
+
+    test(
+      'preserva criação, vencimento e liquidação antecipada após recarga',
+      () async {
+        final firestore = FakeFirebaseFirestore();
+        final financialWallet = individualWallet(id: 'inter');
+        final transactionWallet = individualWallet(id: 'compras');
+        final create = await useCase(
+          firestore: firestore,
+          financialWallet: financialWallet,
+        );
+        final createdAt = DateTime.utc(2026, 9, 30, 0, 56);
+        final dueDate = DateTime(2026, 10, 5);
+        final settledAt = DateTime(2026, 9, 28, 20, 42);
+
+        final created = await create(
+          transactionId: 'pix-paid-early',
+          description: 'Conta futura',
+          value: 30,
+          type: 'expense',
+          walletId: transactionWallet.id,
+          wallet: transactionWallet,
+          category: 'Moradia',
+          subcategory: 'Conta',
+          paidByMemberId: userId,
+          purchaseFor: 'self',
+          partnerMemberId: null,
+          financialWalletId: financialWallet.id,
+          paymentMethod: PaymentMethod.pix,
+          paymentSourceId: financialWallet.id,
+          transactionDate: dueDate,
+          createdAt: createdAt,
+          items: const [],
+        );
+        final repository = TransactionRepository(
+          firestore: firestore,
+          auth: auth(),
+        );
+
+        expect(created.transaction.createdAt, createdAt);
+        expect(created.transaction.date, dueDate);
+        expect(created.transaction.financialSettledAt, isNull);
+
+        await repository.settleFinancialObligation(
+          obligation: created.transaction,
+          transactionWallet: transactionWallet,
+          financialWallet: financialWallet,
+          settledAt: settledAt,
+        );
+        final reloaded = await repository.getTransactionsByWallet(
+          transactionWallet.id,
+          wallet: transactionWallet,
+        );
+        final savedFinancialWallet = await firestore
+            .collection('wallets')
+            .doc(financialWallet.id)
+            .get();
+
+        expect(reloaded.single.createdAt, createdAt);
+        expect(reloaded.single.createdAt.isUtc, isTrue);
+        expect(reloaded.single.createdAt.toLocal().isUtc, isFalse);
+        expect(
+          reloaded.single.createdAt.toLocal().microsecondsSinceEpoch,
+          createdAt.microsecondsSinceEpoch,
+        );
+        expect(reloaded.single.date, dueDate);
+        expect(reloaded.single.financialSettledAt, settledAt);
         expect(savedFinancialWallet.data()!['balance'], 970);
       },
     );
+
+    test('PIX futuro permanece pendente e não reduz o saldo', () async {
+      final firestore = FakeFirebaseFirestore();
+      final financialWallet = individualWallet(id: 'inter');
+      final transactionWallet = individualWallet(id: 'compras');
+      final create = await useCase(
+        firestore: firestore,
+        financialWallet: financialWallet,
+      );
+      final future = DateTime.now().add(const Duration(days: 1));
+
+      final created = await create(
+        transactionId: 'pix-future',
+        description: 'Conta futura',
+        value: 30,
+        type: 'expense',
+        walletId: transactionWallet.id,
+        wallet: transactionWallet,
+        category: 'Moradia',
+        subcategory: 'Conta',
+        paidByMemberId: userId,
+        purchaseFor: 'self',
+        partnerMemberId: null,
+        financialWalletId: financialWallet.id,
+        paymentMethod: PaymentMethod.pix,
+        paymentSourceId: financialWallet.id,
+        transactionDate: future,
+        items: const [],
+      );
+      final savedFinancialWallet = await firestore
+          .collection('wallets')
+          .doc(financialWallet.id)
+          .get();
+
+      expect(created.transaction.isFinanciallyPending, isTrue);
+      expect(created.transaction.financialSettledAt, isNull);
+      expect(savedFinancialWallet.data()!['balance'], 1000);
+    });
 
     test(
       'confirma draft compartilhado mantendo confirmação bilateral pendente',
@@ -362,7 +540,8 @@ void main() {
           SharedTransactionConfirmationStatus.pending,
         );
         expect(result.transaction.memberShares, {userId: 15, partnerId: 15});
-        expect(savedFinancialWallet.data()!['balance'], 970);
+        expect(result.transaction.isFinanciallyPending, isTrue);
+        expect(savedFinancialWallet.data()!['balance'], 1000);
       },
     );
 

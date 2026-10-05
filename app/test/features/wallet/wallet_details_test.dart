@@ -61,71 +61,77 @@ WalletDetailsController _controller(WalletDetailsData data) =>
 void main() {
   setUpAll(() => initializeDateFormatting('pt_BR'));
 
-  test('projection excludes settled entries, paid invoices, credit purchases and next month', () async {
-    final controller = _controller(
-      WalletDetailsData(
-        wallet: _wallet,
-        transactions: [
-          _transaction('Receita', DateTime(2026, 5, 12), 500, type: 'income'),
-          _transaction('Boleto', DateTime(2026, 5, 15), 200),
-          _transaction(
-            'Já pago',
-            DateTime(2026, 5, 15),
-            300,
-            status: 'settled',
-          ),
-          _transaction(
-            'Crédito',
-            DateTime(2026, 5, 15),
-            100,
-            status: 'invoice',
-            method: 'creditCard',
-          ),
-          _transaction('Junho', DateTime(2026, 6, 1), 900),
-        ],
-        invoices: [
-          _invoice('aberta', DateTime(2026, 5, 20), 100),
-          _invoice('paga', DateTime(2026, 5, 20), 250, paid: true),
-        ],
-      ),
-    );
-    addTearDown(controller.dispose);
-    await controller.load();
-    expect(controller.forecast.projectedBalance, 1200);
-    expect(controller.upcoming.map((e) => e.value), [500, 200, 100]);
-    expect(controller.currentInvoice('card')!.id, 'aberta');
-  });
+  test(
+    'projection excludes settled entries, paid invoices, credit purchases and next month',
+    () async {
+      final controller = _controller(
+        WalletDetailsData(
+          wallet: _wallet,
+          transactions: [
+            _transaction('Receita', DateTime(2026, 5, 12), 500, type: 'income'),
+            _transaction('Boleto', DateTime(2026, 5, 15), 200),
+            _transaction(
+              'Já pago',
+              DateTime(2026, 5, 15),
+              300,
+              status: 'settled',
+            ),
+            _transaction(
+              'Crédito',
+              DateTime(2026, 5, 15),
+              100,
+              status: 'invoice',
+              method: 'creditCard',
+            ),
+            _transaction('Junho', DateTime(2026, 6, 1), 900),
+          ],
+          invoices: [
+            _invoice('aberta', DateTime(2026, 5, 20), 100),
+            _invoice('paga', DateTime(2026, 5, 20), 250, paid: true),
+          ],
+        ),
+      );
+      addTearDown(controller.dispose);
+      await controller.load();
+      expect(controller.forecast.projectedBalance, 1200);
+      expect(controller.upcoming.map((e) => e.value), [500, 200, 100]);
+      expect(controller.currentInvoice('card')!.id, 'aberta');
+    },
+  );
 
-  test('period includes the last day and zero activity does not invent percentages', () async {
-    final controller = _controller(
-      WalletDetailsData(
-        wallet: _wallet,
-        transactions: [
-          _transaction(
-            'Abril',
-            DateTime(2026, 4, 30, 23, 59),
-            125,
-            type: 'income',
-            status: 'settled',
-          ),
-          _transaction('Maio', DateTime(2026, 5, 1), 40, status: 'settled'),
-          _transaction('Pendente', DateTime(2026, 4, 20), 70),
-        ],
-      ),
-    );
-    addTearDown(controller.dispose);
-    await controller.load();
-    controller.selectPeriod(DateTime(2026, 4, 1), DateTime(2026, 4, 30));
-    expect(controller.income, 125);
-    expect(controller.expense, 0);
-    expect(controller.periodTransactions.map((t) => t.id), [
-      'Abril',
-      'Pendente',
-    ]);
-    controller.selectPeriod(DateTime(2026, 3, 1), DateTime(2026, 3, 31));
-    expect(controller.incomeRatio, 0);
-    expect(controller.expenseRatio, 0);
-  });
+  test(
+    'period includes the last day and zero activity does not invent percentages',
+    () async {
+      final controller = _controller(
+        WalletDetailsData(
+          wallet: _wallet,
+          transactions: [
+            _transaction(
+              'Abril',
+              DateTime(2026, 4, 30, 23, 59),
+              125,
+              type: 'income',
+              status: 'settled',
+            ),
+            _transaction('Maio', DateTime(2026, 5, 1), 40, status: 'settled'),
+            _transaction('Pendente', DateTime(2026, 4, 20), 70),
+          ],
+        ),
+      );
+      addTearDown(controller.dispose);
+      await controller.load();
+      controller.selectPeriod(DateTime(2026, 4, 1), DateTime(2026, 4, 30));
+      expect(controller.income, 125);
+      expect(controller.expense, 0);
+      expect(controller.periodTransactions.map((t) => t.id), [
+        'Abril',
+        'Pendente',
+      ]);
+      controller.selectPeriod(DateTime(2026, 3, 1), DateTime(2026, 3, 31));
+      expect(controller.incomeRatio, 0);
+      expect(controller.expenseRatio, 0);
+    },
+  );
 
   test(
     'refresh reports failure and can recover with a fresh balance',
@@ -145,6 +151,46 @@ void main() {
       await controller.load();
       expect(controller.error, isNull);
       expect(controller.data.wallet.balance, 2000);
+    },
+  );
+
+  testWidgets(
+    'botão elevado de nova transação responde em toda a área visual',
+    (tester) async {
+      var addCalls = 0;
+      var financeCalls = 0;
+      final controller = _controller(WalletDetailsData(wallet: _wallet));
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WalletDetailsPage(
+            wallet: _wallet,
+            controller: controller,
+            onAdd: () async => addCalls++,
+            onFinance: () => financeCalls++,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final addButton = find
+          .ancestor(
+            of: find.byTooltip('Nova transação'),
+            matching: find.byType(InkWell),
+          )
+          .first;
+      final center = tester.getCenter(addButton);
+
+      await tester.tapAt(center + const Offset(0, -20));
+      await tester.tapAt(center);
+      await tester.tapAt(center + const Offset(20, 0));
+      await tester.pump();
+      expect(addCalls, 3);
+
+      await tester.tap(find.text('Finanças'));
+      await tester.pump();
+      expect(financeCalls, 1);
+      expect(addCalls, 3);
     },
   );
 
@@ -193,8 +239,9 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: TextScaler.linear(scale)),
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(scale)),
               child: child!,
             ),
             home: WalletDetailsPage(wallet: _wallet, controller: controller),

@@ -8,6 +8,7 @@ import 'household_list_detail_page.dart';
 class HouseholdListsPage extends StatelessWidget {
   final HouseholdRoutinesController controller;
   final String scopeId;
+  final String? sharedScopeId;
   final String currentUserId;
   final bool showFloatingAction;
 
@@ -15,6 +16,7 @@ class HouseholdListsPage extends StatelessWidget {
     super.key,
     required this.controller,
     required this.scopeId,
+    this.sharedScopeId,
     required this.currentUserId,
     this.showFloatingAction = true,
   });
@@ -22,6 +24,7 @@ class HouseholdListsPage extends StatelessWidget {
   Future<void> _editList(BuildContext context, [HouseholdList? list]) async {
     final name = TextEditingController(text: list?.name ?? '');
     var type = list?.type ?? HouseholdListType.shopping;
+    var selectedScopeId = list?.scopeId ?? scopeId;
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -63,6 +66,26 @@ class HouseholdListsPage extends StatelessWidget {
                 onSelectionChanged: (selection) =>
                     setState(() => type = selection.first),
               ),
+              if (list == null && sharedScopeId != null) ...[
+                const SizedBox(height: 14),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Escopo'),
+                ),
+                const SizedBox(height: 6),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'eu', label: Text('Eu')),
+                    ButtonSegment(value: 'nos', label: Text('Nós')),
+                  ],
+                  selected: {selectedScopeId == scopeId ? 'eu' : 'nos'},
+                  onSelectionChanged: (selection) => setState(() {
+                    selectedScopeId = selection.first == 'eu'
+                        ? scopeId
+                        : sharedScopeId!;
+                  }),
+                ),
+              ],
             ],
           ),
           actions: [
@@ -80,7 +103,11 @@ class HouseholdListsPage extends StatelessWidget {
     );
     if (saved == true) {
       if (list == null) {
-        await controller.createList(scopeId: scopeId, name: name.text, type: type);
+        await controller.createList(
+          scopeId: selectedScopeId,
+          name: name.text,
+          type: type,
+        );
       } else {
         await controller.updateList(list: list, name: name.text, type: type);
       }
@@ -110,6 +137,25 @@ class HouseholdListsPage extends StatelessWidget {
       ),
     );
     if (confirmed == true) await controller.archiveList(list);
+  }
+
+  Future<void> _share(BuildContext context, HouseholdList list) async {
+    final targetScopeId = sharedScopeId;
+    if (targetScopeId == null || list.scopeId != scopeId) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Compartilhar com Nós?'),
+        content: const Text('A mesma lista ficará disponível para os membros da carteira compartilhada.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Compartilhar')),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await controller.shareListWithScope(list: list, targetScopeId: targetScopeId);
+    }
   }
 
   @override
@@ -144,6 +190,10 @@ class HouseholdListsPage extends StatelessWidget {
                         ),
                         onEdit: () => _editList(context, list),
                         onArchive: () => _archive(context, list),
+                        onShare: sharedScopeId == null || list.scopeId != scopeId
+                            ? null
+                            : () => _share(context, list),
+                        isShared: list.scopeId != scopeId,
                       ),
                     ),
                   ),
@@ -174,6 +224,8 @@ class _ListCard extends StatelessWidget {
   final VoidCallback onOpen;
   final VoidCallback onEdit;
   final VoidCallback onArchive;
+  final VoidCallback? onShare;
+  final bool isShared;
 
   const _ListCard({
     required this.list,
@@ -181,6 +233,8 @@ class _ListCard extends StatelessWidget {
     required this.onOpen,
     required this.onEdit,
     required this.onArchive,
+    this.onShare,
+    this.isShared = false,
   });
 
   @override
@@ -221,6 +275,11 @@ class _ListCard extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
+                  if (isShared)
+                    const Text(
+                      'Nós · compartilhada',
+                      style: TextStyle(color: DuoColors.orbitAccent, fontSize: 10),
+                    ),
                   const SizedBox(height: 3),
                   Text(
                     items.isEmpty
@@ -251,6 +310,7 @@ class _ListCard extends StatelessWidget {
               onSelected: (value) {
                 if (value == 'edit') onEdit();
                 if (value == 'archive') onArchive();
+                if (value == 'share') onShare?.call();
                 if (value == 'delete') controller.deleteEmptyList(list);
               },
               itemBuilder: (context) => [
@@ -259,6 +319,11 @@ class _ListCard extends StatelessWidget {
                   value: 'archive',
                   child: Text('Arquivar lista'),
                 ),
+                if (onShare != null)
+                  const PopupMenuItem(
+                    value: 'share',
+                    child: Text('Compartilhar com Nós'),
+                  ),
                 if (items.isEmpty)
                   const PopupMenuItem(
                     value: 'delete',

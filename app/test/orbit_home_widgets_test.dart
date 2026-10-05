@@ -67,6 +67,7 @@ void main() {
                       onWallet: () => action('wallet'),
                       onBudget: () => action('budget'),
                       onCalendar: () => action('calendar'),
+                      onObligations: () => action('obligations'),
                       onGoals: () => action('goals'),
                       onInsights: () => action('insights'),
                       onRoutines: () => action('routines'),
@@ -199,6 +200,21 @@ void main() {
   );
 
   testWidgets(
+    'Solo keeps projected balance general and opens bills as obligations',
+    (tester) async {
+      final actions = <String>[];
+      await tester.pumpWidget(harness(shared: false, actions: actions));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Saldo previsto'));
+      await tester.ensureVisible(find.text('2 contas'));
+      await tester.tap(find.text('2 contas'));
+
+      expect(actions, ['calendar', 'obligations']);
+    },
+  );
+
+  testWidgets(
     'routine completion and section links stay actionable after scrolling',
     (tester) async {
       final actions = <String>[];
@@ -215,7 +231,7 @@ void main() {
       expect(actions, [
         'settlements',
         'contribution',
-        'calendar',
+        'obligations',
         'Lavar roupa',
       ]);
       expect(find.byTooltip('Concluída'), findsOneWidget);

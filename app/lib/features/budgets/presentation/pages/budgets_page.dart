@@ -444,7 +444,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Somente o proprietário pode alterar orçamentos compartilhados.',
+            'Membros autorizados da carteira compartilhada podem administrar seus orçamentos.',
           ),
         ),
       );
@@ -1262,7 +1262,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
                               const Padding(
                                 padding: EdgeInsets.only(bottom: 12),
                                 child: Text(
-                                  'Somente o proprietário pode alterar os orçamentos compartilhados.',
+                                  'Membros autorizados da carteira compartilhada podem administrar seus orçamentos.',
                                   style: TextStyle(
                                     color: DuoColors.orbitTextSecondary,
                                     fontSize: 12,

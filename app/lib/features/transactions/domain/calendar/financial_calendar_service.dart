@@ -43,6 +43,13 @@ class FinancialCalendarService {
         continue;
       }
 
+      // Compras no cartão compõem a fatura. A fatura é a única obrigação
+      // projetada no calendário; listar a compra aqui criaria uma segunda
+      // representação da mesma dívida.
+      if (transaction.isSettledByInvoice) {
+        continue;
+      }
+
       if (_isInRange(transaction.date, rangeStart, rangeEnd) ||
           _isOverduePendingOutsideRange(
             isPending: transaction.isFinanciallyPending,
@@ -56,7 +63,9 @@ class FinancialCalendarService {
     }
 
     for (final invoice in invoices) {
-      if (invoice.isPaid ||
+      if (!invoice.total.isFinite ||
+          invoice.total <= 0 ||
+          invoice.isPaid ||
           (!_isInRange(invoice.dueDate, rangeStart, rangeEnd) &&
               !_isOverduePendingOutsideRange(
                 isPending: true,
@@ -137,7 +146,9 @@ class FinancialCalendarService {
         templateId: transaction.id,
         occurrenceDate: occurrence,
       );
-      if (materializedOccurrences.contains(occurrenceId)) {
+      if (materializedOccurrences.contains(
+        _recurringOccurrenceKey(transaction.recurringId, occurrence),
+      )) {
         continue;
       }
       final normalizedOccurrence = _dateOnly(occurrence);
@@ -186,9 +197,20 @@ class FinancialCalendarService {
       if (recurringId == null || recurringId.isEmpty) {
         continue;
       }
-      result.add(transaction.id);
+      result.add(_recurringOccurrenceKey(
+        recurringId,
+        _scheduledOccurrenceDate(transaction),
+      ));
     }
     return result;
+  }
+
+  String _recurringOccurrenceKey(String? recurringId, DateTime occurrenceDate) =>
+      '${recurringId!.trim()}-${_dateOnly(occurrenceDate).toIso8601String()}';
+
+  DateTime _scheduledOccurrenceDate(TransactionModel transaction) {
+    final match = RegExp(r'(\d{4}-\d{2}-\d{2}T.*)$').firstMatch(transaction.id);
+    return match == null ? transaction.date : DateTime.tryParse(match.group(1)!) ?? transaction.date;
   }
 
   FinancialCalendarEntry _entryFromTransaction(

@@ -76,6 +76,23 @@ void main() {
     expect((await fixture.items()).single.isPurchased, isTrue);
   });
 
+  test('variação legada massa tomate corresponde a massa de tomate', () async {
+    final fixture = await _fixture(
+      scopeId: scopeId,
+      itemName: 'massa tomate',
+    );
+    final report = await fixture.sync(
+      'massa de tomate',
+      purchasedAt: purchasedAt,
+    );
+    final item = (await fixture.items()).single;
+    expect(report.matchedItems, 1);
+    expect(item.isPurchased, isTrue);
+    expect(item.completedAt, purchasedAt);
+    expect(item.completedBy, 'aline');
+    expect(await fixture.repository.getPurchaseEvents(scopeId: scopeId), hasLength(1));
+  });
+
   test(
     'productId canônico tem prioridade e não conclui produto diferente por nome',
     () async {

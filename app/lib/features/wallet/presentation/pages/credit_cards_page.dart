@@ -84,28 +84,28 @@ class _CreditCardsPageState extends State<CreditCardsPage> {
 
     if (form == null || !mounted) return;
 
-    final limit = _parseMoney(form.limit);
+    final amount = _parseMoney(form.amount);
     final closingDay = int.tryParse(form.closingDay.trim());
     final dueDay = int.tryParse(form.dueDay.trim());
     if (form.name.isEmpty ||
-        limit == null ||
-        limit <= 0 ||
-        closingDay == null ||
-        closingDay < 1 ||
-        closingDay > 31 ||
-        dueDay == null ||
-        dueDay < 1 ||
-        dueDay > 31) {
-      _showMessage('Confira nome, limite, fechamento e vencimento do cartão.');
+        amount == null ||
+        (form.modality == CardModality.credit &&
+            (amount <= 0 || closingDay == null || closingDay < 1 || closingDay > 31 || dueDay == null || dueDay < 1 || dueDay > 31)) ||
+        (form.modality == CardModality.balance && amount < 0)) {
+      _showMessage(form.modality == CardModality.credit
+          ? 'Confira nome, limite, fechamento e vencimento do cartão.'
+          : 'Confira nome e saldo do cartão.');
       return;
     }
 
     final card = await _controller.createCard(
       name: form.name,
       walletId: form.walletId,
-      creditLimit: limit,
-      closingDay: closingDay,
-      dueDay: dueDay,
+      modality: form.modality,
+      creditLimit: form.modality == CardModality.credit ? amount : null,
+      closingDay: form.modality == CardModality.credit ? closingDay : null,
+      dueDay: form.modality == CardModality.credit ? dueDay : null,
+      balanceAmount: form.modality == CardModality.balance ? amount : null,
       lastFourDigits: form.digits.isEmpty ? null : form.digits,
     );
     if (!mounted) return;
@@ -252,13 +252,13 @@ class _OrbitCreditCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final available = (card.creditLimit - card.usedLimit).clamp(
+    final available = ((card.creditLimit ?? 0) - card.usedLimit).clamp(
       0,
       double.infinity,
     );
-    final progress = card.creditLimit <= 0
+    final progress = (card.creditLimit ?? 0) <= 0
         ? 0.0
-        : (card.usedLimit / card.creditLimit).clamp(0, 1).toDouble();
+        : (card.usedLimit / (card.creditLimit ?? 1)).clamp(0, 1).toDouble();
 
     return DuoCard(
       borderRadius: 26,
@@ -318,13 +318,13 @@ class _OrbitCreditCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 24),
-              const Text(
-                'Fatura atual',
+              Text(
+                card.isCredit ? 'Fatura atual' : 'Saldo disponível',
                 style: TextStyle(color: DuoColors.textSecondary, fontSize: 12),
               ),
               const SizedBox(height: 4),
               Text(
-                money(card.usedLimit),
+                money(card.isCredit ? card.usedLimit : card.availableBalance),
                 style: const TextStyle(
                   color: DuoColors.textPrimary,
                   fontSize: 26,
@@ -332,7 +332,7 @@ class _OrbitCreditCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              ClipRRect(
+              if (card.isCredit) ClipRRect(
                 borderRadius: BorderRadius.circular(999),
                 child: LinearProgressIndicator(
                   value: progress,
@@ -340,8 +340,8 @@ class _OrbitCreditCard extends StatelessWidget {
                   backgroundColor: DuoColors.surfaceLight,
                 ),
               ),
-              const SizedBox(height: 12),
-              Row(
+              if (card.isCredit) const SizedBox(height: 12),
+              if (card.isCredit) Row(
                 children: [
                   Expanded(
                     child: Text(
@@ -354,7 +354,7 @@ class _OrbitCreditCard extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    'Limite ${money(card.creditLimit)}',
+                    'Limite ${money(card.creditLimit ?? 0)}',
                     style: const TextStyle(
                       color: DuoColors.textSecondary,
                       fontSize: 12,
@@ -362,9 +362,11 @@ class _OrbitCreditCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              Text(
-                'Fecha dia ${card.closingDay} • vence dia ${card.dueDay}',
+              if (card.isCredit) const SizedBox(height: 16),
+              if (card.isCredit) Text(
+                card.closingDay == null || card.dueDay == null
+                    ? 'Ciclo de fatura não informado'
+                    : 'Fecha dia ${card.closingDay} • vence dia ${card.dueDay}',
                 style: const TextStyle(color: DuoColors.textHint, fontSize: 12),
               ),
             ],
@@ -542,9 +544,9 @@ class _CreditCardDetailPageState extends State<_CreditCardDetailPage> {
       final current = invoices.isEmpty
           ? null
           : invoices.firstWhere((i) => !i.isPaid, orElse: () => invoices.first);
-      final usage = _card.creditLimit <= 0
+      final usage = (_card.creditLimit ?? 0) <= 0
           ? 0.0
-          : (_card.usedLimit / _card.creditLimit).clamp(0, 1).toDouble();
+          : (_card.usedLimit / (_card.creditLimit ?? 1)).clamp(0, 1).toDouble();
       return Scaffold(
         backgroundColor: DuoColors.orbitBackground,
         appBar: AppBar(
@@ -588,6 +590,25 @@ class _CreditCardDetailPageState extends State<_CreditCardDetailPage> {
                 walletName: _walletName(_card.walletId),
                 money: widget.money,
               ),
+              if (_card.isBalance) ...[
+                const SizedBox(height: 16),
+                _DetailCard(
+                  title: 'Saldo disponível',
+                  child: Text(
+                    widget.money(_card.availableBalance),
+                    style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _DetailCard(
+                  title: 'Compras recentes',
+                  child: _PurchaseGroups(
+                    purchases: _showAllPurchases ? purchases : purchases.take(8).toList(),
+                    money: widget.money,
+                    onTap: _openPurchase,
+                  ),
+                ),
+              ] else ...[
               const SizedBox(height: 16),
               Container(
                 decoration: BoxDecoration(
@@ -696,7 +717,7 @@ class _CreditCardDetailPageState extends State<_CreditCardDetailPage> {
                             ),
                           ),
                           Text(
-                            'de ${widget.money(_card.creditLimit)}',
+                            'de ${widget.money(_card.creditLimit ?? 0)}',
                             style: const TextStyle(
                               fontSize: 11,
                               color: DuoColors.orbitTextSecondary,
@@ -812,6 +833,7 @@ class _CreditCardDetailPageState extends State<_CreditCardDetailPage> {
                 icon: const Icon(Icons.edit_note_outlined, size: 19),
                 label: const Text('Informar valor atual da fatura'),
               ),
+              ],
               if (widget.onNewTransaction != null) ...[
                 const SizedBox(height: 16),
                 FilledButton.icon(
@@ -1054,7 +1076,7 @@ class _CardHeroState extends State<_CardHero> {
                                       ),
                                     ),
                                     for (final entry in {
-                                      'Limite total': card.creditLimit,
+                                      'Limite total': card.creditLimit ?? 0,
                                       'Utilizado': card.usedLimit,
                                       'Disponível': card.availableLimit,
                                     }.entries)
@@ -1498,7 +1520,7 @@ class _DetailEmpty extends StatelessWidget {
 
 class _CalendarValue extends StatelessWidget {
   final String label;
-  final int day;
+  final int? day;
   const _CalendarValue({required this.label, required this.day});
   @override
   Widget build(BuildContext context) => Row(
@@ -1523,7 +1545,7 @@ class _CalendarValue extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              '$day',
+              day?.toString() ?? 'Não informado',
               style: const TextStyle(
                 fontSize: 19,
                 color: DuoColors.orbitTextPrimary,
@@ -1861,9 +1883,9 @@ class _EditCardDialogState extends State<_EditCardDialog> {
     final card = widget.card;
     _name = TextEditingController(text: card.name);
     _digits = TextEditingController(text: card.lastFourDigits ?? '');
-    _limit = TextEditingController(text: card.creditLimit.toStringAsFixed(2));
-    _closing = TextEditingController(text: card.closingDay.toString());
-    _due = TextEditingController(text: card.dueDay.toString());
+    _limit = TextEditingController(text: (card.creditLimit ?? card.availableBalance).toStringAsFixed(2));
+    _closing = TextEditingController(text: card.closingDay?.toString() ?? '');
+    _due = TextEditingController(text: card.dueDay?.toString() ?? '');
     _walletId = card.walletId;
   }
 
@@ -1881,10 +1903,8 @@ class _EditCardDialogState extends State<_EditCardDialog> {
     final limit = _parseLimit(_limit.text);
     final closing = int.tryParse(_closing.text.trim());
     final due = int.tryParse(_due.text.trim());
-    if (_name.text.trim().isEmpty ||
-        limit == null ||
-        closing == null ||
-        due == null)
+    if (_name.text.trim().isEmpty || limit == null ||
+        (widget.card.isCredit && (closing == null || due == null)))
       return;
     Navigator.pop(
       context,
@@ -1892,9 +1912,10 @@ class _EditCardDialogState extends State<_EditCardDialog> {
         name: _name.text.trim(),
         lastFourDigits: _digits.text.trim(),
         clearLastFourDigits: _digits.text.trim().isEmpty,
-        creditLimit: limit,
-        closingDay: closing,
-        dueDay: due,
+        creditLimit: widget.card.isCredit ? limit : null,
+        closingDay: widget.card.isCredit ? closing : null,
+        dueDay: widget.card.isCredit ? due : null,
+        balanceAmount: widget.card.isBalance ? limit : null,
         walletId: _walletId,
       ),
     );
@@ -1951,12 +1972,12 @@ class _EditCardDialogState extends State<_EditCardDialog> {
           TextField(
             controller: _limit,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: 'Limite',
+            decoration: InputDecoration(
+              labelText: widget.card.isCredit ? 'Limite' : 'Saldo atual',
               prefixText: 'R\$ ',
             ),
           ),
-          Row(
+          if (widget.card.isCredit) Row(
             children: [
               Expanded(
                 child: TextField(
@@ -2039,6 +2060,7 @@ class _NewCardDialogState extends State<_NewCardDialog> {
   late final TextEditingController _closingController;
   late final TextEditingController _dueController;
   String? _selectedWalletId;
+  CardModality _modality = CardModality.credit;
 
   @override
   void initState() {
@@ -2066,10 +2088,11 @@ class _NewCardDialogState extends State<_NewCardDialog> {
       _NewCardDraft(
         name: _nameController.text.trim(),
         digits: _digitsController.text.trim(),
-        limit: _limitController.text,
+        amount: _limitController.text,
         closingDay: _closingController.text,
         dueDay: _dueController.text,
         walletId: _selectedWalletId,
+        modality: _modality,
       ),
     );
   }
@@ -2089,6 +2112,24 @@ class _NewCardDialogState extends State<_NewCardDialog> {
                 labelText: 'Nome do cartão',
                 hintText: 'Ex.: Inter Gold',
               ),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<CardModality>(
+              value: _modality,
+              decoration: const InputDecoration(labelText: 'Tipo de cartão'),
+              items: const [
+                DropdownMenuItem(
+                  value: CardModality.credit,
+                  child: Text('Cartão de crédito'),
+                ),
+                DropdownMenuItem(
+                  value: CardModality.balance,
+                  child: Text('Cartão de saldo/benefício'),
+                ),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _modality = value);
+              },
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
@@ -2132,13 +2173,15 @@ class _NewCardDialogState extends State<_NewCardDialog> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(
-                labelText: 'Limite total',
+              decoration: InputDecoration(
+                labelText: _modality == CardModality.credit
+                    ? 'Limite total'
+                    : 'Saldo atual',
                 prefixText: 'R\$ ',
               ),
             ),
-            const SizedBox(height: 12),
-            Row(
+            if (_modality == CardModality.credit) const SizedBox(height: 12),
+            if (_modality == CardModality.credit) Row(
               children: [
                 Expanded(
                   child: TextField(
@@ -2174,17 +2217,19 @@ class _NewCardDialogState extends State<_NewCardDialog> {
 class _NewCardDraft {
   final String name;
   final String digits;
-  final String limit;
+  final String amount;
   final String closingDay;
   final String dueDay;
   final String? walletId;
+  final CardModality modality;
 
   const _NewCardDraft({
     required this.name,
     required this.digits,
-    required this.limit,
+    required this.amount,
     required this.closingDay,
     required this.dueDay,
     required this.walletId,
+    required this.modality,
   });
 }

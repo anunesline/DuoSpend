@@ -7,6 +7,7 @@ import '../../domain/financial_split/financial_split_rules.dart';
 
 class FinancialSplitSection extends StatelessWidget {
   final bool enabled;
+  final bool showSplitOptions;
   final FinancialSplitConfiguration configuration;
   final String selectedPayerMemberId;
   final String selectedPurchaseDestination;
@@ -21,6 +22,7 @@ class FinancialSplitSection extends StatelessWidget {
   const FinancialSplitSection({
     super.key,
     required this.enabled,
+    this.showSplitOptions = true,
     required this.configuration,
     required this.selectedPayerMemberId,
     required this.selectedPurchaseDestination,
@@ -108,13 +110,13 @@ class FinancialSplitSection extends StatelessWidget {
               ),
             ),
           ],
-          const Padding(
+          if (showSplitOptions) const Padding(
             padding: EdgeInsets.symmetric(vertical: 18),
             child: Divider(color: DuoColors.border, height: 1),
           ),
-          const _FieldLabel('Como dividir o valor?'),
-          const SizedBox(height: 10),
-          Wrap(
+          if (showSplitOptions) const _FieldLabel('Como dividir o valor?'),
+          if (showSplitOptions) const SizedBox(height: 10),
+          if (showSplitOptions) Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
@@ -144,7 +146,7 @@ class FinancialSplitSection extends StatelessWidget {
               ),
             ],
           ),
-          if (selectedSplitType == FinancialSplitRules.splitTypeCustom) ...[
+          if (showSplitOptions && selectedSplitType == FinancialSplitRules.splitTypeCustom) ...[
             const SizedBox(height: 18),
             Row(
               children: [

@@ -9,7 +9,7 @@ enum PaymentMethod {
   pix(
     value: 'pix',
     label: 'Pix',
-    affectsBalanceImmediately: true,
+    affectsBalanceImmediately: false,
     requiresPaymentSource: true,
     representsCreditObligation: false,
   ),
@@ -87,17 +87,13 @@ enum PaymentMethod {
   }
 
   bool get isDeferredPayment {
-    return !affectsBalanceImmediately &&
-        representsCreditObligation;
+    return !affectsBalanceImmediately && representsCreditObligation;
   }
 
-  static PaymentMethod? fromValue(
-    String? value,
-  ) {
+  static PaymentMethod? fromValue(String? value) {
     final normalizedValue = value?.trim();
 
-    if (normalizedValue == null ||
-        normalizedValue.isEmpty) {
+    if (normalizedValue == null || normalizedValue.isEmpty) {
       return null;
     }
 
