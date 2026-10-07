@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/design_system/duo_card.dart';
 import '../../../../core/design_system/duo_colors.dart';
 import '../../../home/data/models/wallet_model.dart';
+import '../../../home/presentation/widgets/orbit_home_primitives.dart';
 import '../../../transactions/data/models/transaction_model.dart';
 import '../../domain/models/financial_report.dart';
 import '../../domain/services/financial_report_service.dart';
@@ -422,7 +423,7 @@ class _MonthlyReportPageState extends State<MonthlyReportPage> {
                     label: 'Receitas',
                     value: _formatMoney(report.totalIncome),
                     icon: Icons.south_west_rounded,
-                    color: DuoColors.success,
+                    color: OrbitHomeTokens.green,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -431,7 +432,7 @@ class _MonthlyReportPageState extends State<MonthlyReportPage> {
                     label: 'Despesas',
                     value: _formatMoney(report.totalExpense),
                     icon: Icons.north_east_rounded,
-                    color: DuoColors.error,
+                    color: OrbitHomeTokens.red,
                   ),
                 ),
               ],
@@ -731,7 +732,7 @@ class _BalanceSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isPositive = report.balance >= 0;
-    final balanceColor = isPositive ? DuoColors.success : DuoColors.error;
+    final balanceColor = OrbitHomeTokens.balanceColor(report.balance);
 
     return Container(
       padding: const EdgeInsets.all(22),
@@ -1019,11 +1020,7 @@ class _MemberResponsibilityRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final net = member.netPosition;
-    final netColor = net > 0
-        ? DuoColors.success
-        : net < 0
-        ? DuoColors.error
-        : DuoColors.textSecondary;
+    final netColor = OrbitHomeTokens.balanceColor(net);
     final netLabel = net > 0
         ? 'Adiantou'
         : net < 0
@@ -1185,9 +1182,9 @@ class _FinancialEvolutionCard extends StatelessWidget {
           const SizedBox(height: 14),
           const Row(
             children: [
-              _LegendDot(label: 'Receitas', color: DuoColors.success),
+              _LegendDot(label: 'Receitas', color: OrbitHomeTokens.green),
               SizedBox(width: 16),
-              _LegendDot(label: 'Despesas', color: DuoColors.error),
+              _LegendDot(label: 'Despesas', color: OrbitHomeTokens.red),
             ],
           ),
           const SizedBox(height: 20),
@@ -1267,9 +1264,7 @@ class _EvolutionMonthColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final balanceColor = point.balance >= 0
-        ? DuoColors.success
-        : DuoColors.error;
+    final balanceColor = OrbitHomeTokens.balanceColor(point.balance);
     final monthLabel = _reportMonthName(point.month, abbreviated: true);
 
     return Tooltip(
@@ -1284,12 +1279,12 @@ class _EvolutionMonthColumn extends StatelessWidget {
               children: [
                 _EvolutionBar(
                   height: _heightFor(point.income),
-                  color: DuoColors.success,
+                  color: OrbitHomeTokens.green,
                 ),
                 const SizedBox(width: 3),
                 _EvolutionBar(
                   height: _heightFor(point.expense),
-                  color: DuoColors.error,
+                  color: OrbitHomeTokens.red,
                 ),
               ],
             ),
@@ -1432,8 +1427,8 @@ class _ComparisonMetricRow extends StatelessWidget {
     final color = metric.unchanged
         ? DuoColors.textSecondary
         : isPositive
-        ? DuoColors.success
-        : DuoColors.error;
+        ? OrbitHomeTokens.green
+        : OrbitHomeTokens.red;
     final icon = metric.unchanged
         ? Icons.remove_rounded
         : metric.increased
@@ -1640,7 +1635,7 @@ class _TransactionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isIncome = transaction.type == 'income';
-    final color = isIncome ? DuoColors.success : DuoColors.error;
+    final color = isIncome ? OrbitHomeTokens.green : OrbitHomeTokens.red;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),

@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/design_system/duo_colors.dart';
 import '../../../../core/utils/money_parser.dart';
 import '../../../home/data/models/wallet_model.dart';
+import '../../../home/presentation/widgets/orbit_home_primitives.dart';
 import '../../data/repositories/savings_goal_repository.dart';
 import '../../domain/models/savings_goal.dart';
 import '../../domain/models/savings_goal_movement.dart';
@@ -1258,8 +1259,8 @@ class _HistorySheet extends StatelessWidget {
                         final movement = movements[index];
                         final contribution = movement.isContribution;
                         final color = contribution
-                            ? DuoColors.success
-                            : DuoColors.warning;
+                            ? OrbitHomeTokens.green
+                            : OrbitHomeTokens.red;
                         return Container(
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(

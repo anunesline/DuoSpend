@@ -184,9 +184,11 @@ class _AccountsPageState extends State<AccountsPage> {
                         ),
                         Text(
                           orbitMoney(total, visible: _visible),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 25,
-                            color: OrbitHomeTokens.text,
+                            color: _visible
+                                ? OrbitHomeTokens.balanceColor(total)
+                                : OrbitHomeTokens.muted,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -249,6 +251,9 @@ class _AccountsPageState extends State<AccountsPage> {
                         subtitle:
                             '${account.accountKind.label}${account.id == primary?.id ? ' • Principal' : ''}${account.isArchived ? ' • Arquivada' : ''}',
                         amount: orbitMoney(account.balance, visible: _visible),
+                        amountColor: _visible
+                            ? OrbitHomeTokens.balanceColor(account.balance)
+                            : OrbitHomeTokens.muted,
                         onTap: () => _detail(account),
                       ),
                     ),

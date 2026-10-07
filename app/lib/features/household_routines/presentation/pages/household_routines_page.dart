@@ -919,10 +919,12 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
                 )
                 ? () => _deleteTask(task)
                 : null,
-            reminderLabel: isPartnerTask
-                ? 'Lembrar responsável'
-                : 'Agendar lembrete',
-            onRemind: task.isPending ? () => _remindTask(task) : null,
+            // Partner reminders belong to the shared task detail experience;
+            // keep the task menu limited to administrative actions.
+            reminderLabel: isPartnerTask ? null : 'Agendar lembrete',
+            onRemind: isPartnerTask || !task.isPending
+                ? null
+                : () => _remindTask(task),
           );
         }
 

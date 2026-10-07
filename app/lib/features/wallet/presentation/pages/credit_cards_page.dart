@@ -9,6 +9,7 @@ import '../../../../shared/knowledge/taxonomy/duo_taxonomy.dart';
 import '../../../home/data/models/credit_card_invoice_model.dart';
 import '../../../home/data/models/credit_card_model.dart';
 import '../../../home/data/models/wallet_model.dart';
+import '../../../home/presentation/widgets/orbit_home_primitives.dart';
 import '../../../transactions/data/models/transaction_model.dart';
 import '../../../transactions/presentation/pages/transaction_detail_page.dart';
 import '../controllers/credit_card_controller.dart';
@@ -90,11 +91,19 @@ class _CreditCardsPageState extends State<CreditCardsPage> {
     if (form.name.isEmpty ||
         amount == null ||
         (form.modality == CardModality.credit &&
-            (amount <= 0 || closingDay == null || closingDay < 1 || closingDay > 31 || dueDay == null || dueDay < 1 || dueDay > 31)) ||
+            (amount <= 0 ||
+                closingDay == null ||
+                closingDay < 1 ||
+                closingDay > 31 ||
+                dueDay == null ||
+                dueDay < 1 ||
+                dueDay > 31)) ||
         (form.modality == CardModality.balance && amount < 0)) {
-      _showMessage(form.modality == CardModality.credit
-          ? 'Confira nome, limite, fechamento e vencimento do cartão.'
-          : 'Confira nome e saldo do cartão.');
+      _showMessage(
+        form.modality == CardModality.credit
+            ? 'Confira nome, limite, fechamento e vencimento do cartão.'
+            : 'Confira nome e saldo do cartão.',
+      );
       return;
     }
 
@@ -325,50 +334,60 @@ class _OrbitCreditCard extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 money(card.isCredit ? card.usedLimit : card.availableBalance),
-                style: const TextStyle(
-                  color: DuoColors.textPrimary,
+                style: TextStyle(
+                  color: OrbitHomeTokens.balanceColor(
+                    card.isCredit ? -card.usedLimit : card.availableBalance,
+                  ),
                   fontSize: 26,
                   fontWeight: FontWeight.w800,
                 ),
               ),
               const SizedBox(height: 16),
-              if (card.isCredit) ClipRRect(
-                borderRadius: BorderRadius.circular(999),
-                child: LinearProgressIndicator(
-                  value: progress,
-                  minHeight: 7,
-                  backgroundColor: DuoColors.surfaceLight,
+              if (card.isCredit)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 7,
+                    backgroundColor: DuoColors.surfaceLight,
+                  ),
                 ),
-              ),
               if (card.isCredit) const SizedBox(height: 12),
-              if (card.isCredit) Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Disponível ${money(available.toDouble())}',
-                      style: const TextStyle(
-                        color: DuoColors.success,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
+              if (card.isCredit)
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Disponível ${money(available.toDouble())}',
+                        style: TextStyle(
+                          color: OrbitHomeTokens.balanceColor(
+                            available.toDouble(),
+                          ),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  ),
-                  Text(
-                    'Limite ${money(card.creditLimit ?? 0)}',
-                    style: const TextStyle(
-                      color: DuoColors.textSecondary,
-                      fontSize: 12,
+                    Text(
+                      'Limite ${money(card.creditLimit ?? 0)}',
+                      style: const TextStyle(
+                        color: DuoColors.textSecondary,
+                        fontSize: 12,
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
               if (card.isCredit) const SizedBox(height: 16),
-              if (card.isCredit) Text(
-                card.closingDay == null || card.dueDay == null
-                    ? 'Ciclo de fatura não informado'
-                    : 'Fecha dia ${card.closingDay} • vence dia ${card.dueDay}',
-                style: const TextStyle(color: DuoColors.textHint, fontSize: 12),
-              ),
+              if (card.isCredit)
+                Text(
+                  card.closingDay == null || card.dueDay == null
+                      ? 'Ciclo de fatura não informado'
+                      : 'Fecha dia ${card.closingDay} • vence dia ${card.dueDay}',
+                  style: const TextStyle(
+                    color: DuoColors.textHint,
+                    fontSize: 12,
+                  ),
+                ),
             ],
           ),
         ),
@@ -596,243 +615,259 @@ class _CreditCardDetailPageState extends State<_CreditCardDetailPage> {
                   title: 'Saldo disponível',
                   child: Text(
                     widget.money(_card.availableBalance),
-                    style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w700),
+                    style: TextStyle(
+                      fontSize: 27,
+                      fontWeight: FontWeight.w700,
+                      color: OrbitHomeTokens.balanceColor(
+                        _card.availableBalance,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
                 _DetailCard(
                   title: 'Compras recentes',
                   child: _PurchaseGroups(
-                    purchases: _showAllPurchases ? purchases : purchases.take(8).toList(),
+                    purchases: _showAllPurchases
+                        ? purchases
+                        : purchases.take(8).toList(),
                     money: widget.money,
                     onTap: _openPurchase,
                   ),
                 ),
               ] else ...[
-              const SizedBox(height: 16),
-              Container(
-                decoration: BoxDecoration(
-                  color: DuoColors.orbitSurface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: DuoColors.orbitBorder),
-                ),
-                child: Row(
-                  children: [
-                    for (var i = 0; i < 2; i++)
-                      Expanded(
-                        child: Semantics(
-                          selected: _tab == i,
-                          child: Material(
-                            color: Colors.transparent,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(15),
-                              onTap: () => setState(() => _tab = i),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 180),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 10,
-                                  horizontal: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _tab == i
-                                      ? DuoColors.primary.withValues(alpha: .32)
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(15),
-                                  border: Border.all(
-                                    color: _tab == i
-                                        ? DuoColors.orbitAccent
-                                        : Colors.transparent,
+                const SizedBox(height: 16),
+                Container(
+                  decoration: BoxDecoration(
+                    color: DuoColors.orbitSurface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: DuoColors.orbitBorder),
+                  ),
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < 2; i++)
+                        Expanded(
+                          child: Semantics(
+                            selected: _tab == i,
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(15),
+                                onTap: () => setState(() => _tab = i),
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 180),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                    horizontal: 8,
                                   ),
-                                ),
-                                child: Text(
-                                  i == 0 ? 'Visão geral' : 'Faturas',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 13,
+                                  decoration: BoxDecoration(
                                     color: _tab == i
-                                        ? DuoColors.orbitTextPrimary
-                                        : DuoColors.orbitTextSecondary,
-                                    fontWeight: _tab == i
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
+                                        ? DuoColors.primary.withValues(
+                                            alpha: .32,
+                                          )
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(15),
+                                    border: Border.all(
+                                      color: _tab == i
+                                          ? DuoColors.orbitAccent
+                                          : Colors.transparent,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    i == 0 ? 'Visão geral' : 'Faturas',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: _tab == i
+                                          ? DuoColors.orbitTextPrimary
+                                          : DuoColors.orbitTextSecondary,
+                                      fontWeight: _tab == i
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              if (_tab == 0) ...[
-                _DetailCard(
-                  title: 'Fatura atual',
-                  trailing: current == null
-                      ? null
-                      : _InvoiceBadge(invoice: current),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (current == null)
-                        const _DetailEmpty(text: 'Nenhuma fatura em aberto.')
-                      else ...[
-                        Text(
-                          widget.money(current.total),
-                          style: const TextStyle(
-                            fontSize: 27,
-                            fontWeight: FontWeight.w700,
-                            color: DuoColors.orbitTextPrimary,
+                const SizedBox(height: 12),
+                if (_tab == 0) ...[
+                  _DetailCard(
+                    title: 'Fatura atual',
+                    trailing: current == null
+                        ? null
+                        : _InvoiceBadge(invoice: current),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (current == null)
+                          const _DetailEmpty(text: 'Nenhuma fatura em aberto.')
+                        else ...[
+                          Text(
+                            widget.money(current.total),
+                            style: TextStyle(
+                              fontSize: 27,
+                              fontWeight: FontWeight.w700,
+                              color: OrbitHomeTokens.balanceColor(
+                                -current.total,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Vence em ${DateFormat("dd/MM/yyyy").format(current.dueDate)}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: DuoColors.orbitTextSecondary,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 14),
+                        const Text(
+                          'Limite disponível',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: DuoColors.orbitTextSecondary,
                           ),
                         ),
                         const SizedBox(height: 6),
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 5,
+                          children: [
+                            Text(
+                              widget.money(_card.availableLimit),
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
+                                color: OrbitHomeTokens.balanceColor(
+                                  _card.availableLimit,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              'de ${widget.money(_card.creditLimit ?? 0)}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: DuoColors.orbitTextSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(20),
+                          child: LinearProgressIndicator(
+                            value: usage,
+                            minHeight: 7,
+                            color: DuoColors.primary,
+                            backgroundColor: const Color(0xFF343B4D),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
                         Text(
-                          'Vence em ${DateFormat("dd/MM/yyyy").format(current.dueDate)}',
+                          '${NumberFormat('0.#', 'pt_BR').format(usage * 100)}% utilizado • ${widget.money(_card.usedLimit)}',
                           style: const TextStyle(
                             fontSize: 12,
                             color: DuoColors.orbitTextSecondary,
                           ),
                         ),
-                      ],
-                      const SizedBox(height: 14),
-                      const Text(
-                        'Limite disponível',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: DuoColors.orbitTextSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 5,
-                        children: [
-                          Text(
-                            widget.money(_card.availableLimit),
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w600,
-                              color: DuoColors.orbitTextPrimary,
-                            ),
-                          ),
-                          Text(
-                            'de ${widget.money(_card.creditLimit ?? 0)}',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: DuoColors.orbitTextSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(20),
-                        child: LinearProgressIndicator(
-                          value: usage,
-                          minHeight: 7,
-                          color: DuoColors.primary,
-                          backgroundColor: const Color(0xFF343B4D),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '${NumberFormat('0.#', 'pt_BR').format(usage * 100)}% utilizado • ${widget.money(_card.usedLimit)}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: DuoColors.orbitTextSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      const Divider(height: 8, color: DuoColors.orbitBorder),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: _CalendarValue(
-                                label: 'Fecha dia',
-                                day: _card.closingDay,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: _CalendarValue(
-                                label: 'Vence dia',
-                                day: _card.dueDay,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (current != null)
-                        _DetailAction(
-                          label: 'Ver detalhes da fatura',
-                          onTap: () => _showInvoice(current, purchases),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _DetailCard(
-                  title: 'Gastos por categoria (fatura atual)',
-                  child: _CategorySpending(
-                    key: ValueKey(
-                      '${current?.id}:${current?.updatedAt}:$_categoryRevision',
-                    ),
-                    invoice: current,
-                    controller: widget.controller,
-                    money: widget.money,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _DetailCard(
-                  title: 'Compras recentes',
-                  child: Column(
-                    children: [
-                      _PurchaseGroups(
-                        purchases: _showAllPurchases
-                            ? purchases
-                            : purchases.take(8).toList(),
-                        money: widget.money,
-                        onTap: _openPurchase,
-                      ),
-                      if (!_showAllPurchases && purchases.length > 8) ...[
-                        const SizedBox(height: 16),
-                        _DetailAction(
-                          label: 'Ver todas as compras',
-                          onTap: () => setState(() => _showAllPurchases = true),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ] else
-                _DetailCard(
-                  title: 'Histórico de faturas',
-                  child: invoices.isEmpty
-                      ? const _DetailEmpty(text: 'Nenhuma fatura encontrada.')
-                      : Column(
-                          children: [
-                            for (final invoice in invoices)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: _InvoiceTile(
-                                  invoice: invoice,
-                                  money: widget.money,
-                                  onTap: () => _showInvoice(invoice, purchases),
+                        const SizedBox(height: 6),
+                        const Divider(height: 8, color: DuoColors.orbitBorder),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: _CalendarValue(
+                                  label: 'Fecha dia',
+                                  day: _card.closingDay,
                                 ),
                               ),
-                          ],
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: _CalendarValue(
+                                  label: 'Vence dia',
+                                  day: _card.dueDay,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
+                        if (current != null)
+                          _DetailAction(
+                            label: 'Ver detalhes da fatura',
+                            onTap: () => _showInvoice(current, purchases),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _DetailCard(
+                    title: 'Gastos por categoria (fatura atual)',
+                    child: _CategorySpending(
+                      key: ValueKey(
+                        '${current?.id}:${current?.updatedAt}:$_categoryRevision',
+                      ),
+                      invoice: current,
+                      controller: widget.controller,
+                      money: widget.money,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _DetailCard(
+                    title: 'Compras recentes',
+                    child: Column(
+                      children: [
+                        _PurchaseGroups(
+                          purchases: _showAllPurchases
+                              ? purchases
+                              : purchases.take(8).toList(),
+                          money: widget.money,
+                          onTap: _openPurchase,
+                        ),
+                        if (!_showAllPurchases && purchases.length > 8) ...[
+                          const SizedBox(height: 16),
+                          _DetailAction(
+                            label: 'Ver todas as compras',
+                            onTap: () =>
+                                setState(() => _showAllPurchases = true),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ] else
+                  _DetailCard(
+                    title: 'Histórico de faturas',
+                    child: invoices.isEmpty
+                        ? const _DetailEmpty(text: 'Nenhuma fatura encontrada.')
+                        : Column(
+                            children: [
+                              for (final invoice in invoices)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: _InvoiceTile(
+                                    invoice: invoice,
+                                    money: widget.money,
+                                    onTap: () =>
+                                        _showInvoice(invoice, purchases),
+                                  ),
+                                ),
+                            ],
+                          ),
+                  ),
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  onPressed: _setInitialInvoice,
+                  icon: const Icon(Icons.edit_note_outlined, size: 19),
+                  label: const Text('Informar valor atual da fatura'),
                 ),
-              const SizedBox(height: 16),
-              OutlinedButton.icon(
-                onPressed: _setInitialInvoice,
-                icon: const Icon(Icons.edit_note_outlined, size: 19),
-                label: const Text('Informar valor atual da fatura'),
-              ),
               ],
               if (widget.onNewTransaction != null) ...[
                 const SizedBox(height: 16),
@@ -907,9 +942,10 @@ class _CreditCardDetailPageState extends State<_CreditCardDetailPage> {
                 const SizedBox(height: 16),
                 Text(
                   widget.money(invoice.total),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 30,
                     fontWeight: FontWeight.w700,
+                    color: OrbitHomeTokens.balanceColor(-invoice.total),
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -1443,10 +1479,10 @@ class _InvoiceBadge extends StatelessWidget {
         ? 'Fechada'
         : 'Aberta',
     color: invoice.isPaid
-        ? DuoColors.orbitTextSecondary
+        ? OrbitHomeTokens.green
         : invoice.isClosed
         ? DuoColors.orbitAccent
-        : DuoColors.success,
+        : OrbitHomeTokens.amber,
   );
 }
 
@@ -1639,9 +1675,10 @@ class _InvoiceTile extends StatelessWidget {
               children: [
                 Text(
                   money(invoice.total),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w600,
+                    color: OrbitHomeTokens.balanceColor(-invoice.total),
                   ),
                 ),
                 _InvoiceBadge(invoice: invoice),
@@ -1785,10 +1822,12 @@ class _PurchaseTile extends StatelessWidget {
     );
     final amount = Text(
       money(transaction.value),
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w600,
-        color: DuoColors.orbitTextPrimary,
+        color: transaction.type == 'income'
+            ? OrbitHomeTokens.green
+            : OrbitHomeTokens.red,
       ),
     );
     final date = Text(
@@ -1883,7 +1922,9 @@ class _EditCardDialogState extends State<_EditCardDialog> {
     final card = widget.card;
     _name = TextEditingController(text: card.name);
     _digits = TextEditingController(text: card.lastFourDigits ?? '');
-    _limit = TextEditingController(text: (card.creditLimit ?? card.availableBalance).toStringAsFixed(2));
+    _limit = TextEditingController(
+      text: (card.creditLimit ?? card.availableBalance).toStringAsFixed(2),
+    );
     _closing = TextEditingController(text: card.closingDay?.toString() ?? '');
     _due = TextEditingController(text: card.dueDay?.toString() ?? '');
     _walletId = card.walletId;
@@ -1903,7 +1944,8 @@ class _EditCardDialogState extends State<_EditCardDialog> {
     final limit = _parseLimit(_limit.text);
     final closing = int.tryParse(_closing.text.trim());
     final due = int.tryParse(_due.text.trim());
-    if (_name.text.trim().isEmpty || limit == null ||
+    if (_name.text.trim().isEmpty ||
+        limit == null ||
         (widget.card.isCredit && (closing == null || due == null)))
       return;
     Navigator.pop(
@@ -1977,25 +2019,26 @@ class _EditCardDialogState extends State<_EditCardDialog> {
               prefixText: 'R\$ ',
             ),
           ),
-          if (widget.card.isCredit) Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _closing,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Fechamento'),
+          if (widget.card.isCredit)
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _closing,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Fechamento'),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
-                  controller: _due,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Vencimento'),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: _due,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Vencimento'),
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
         ],
       ),
     ),
@@ -2181,25 +2224,26 @@ class _NewCardDialogState extends State<_NewCardDialog> {
               ),
             ),
             if (_modality == CardModality.credit) const SizedBox(height: 12),
-            if (_modality == CardModality.credit) Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _closingController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Fecha dia'),
+            if (_modality == CardModality.credit)
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _closingController,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Fecha dia'),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: _dueController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Vence dia'),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      controller: _dueController,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Vence dia'),
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
           ],
         ),
       ),

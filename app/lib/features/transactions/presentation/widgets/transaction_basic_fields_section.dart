@@ -4,6 +4,7 @@ import '../../../../core/design_system/duo_colors.dart';
 import '../../../../core/design_system/duo_dropdown.dart';
 import '../../../../core/design_system/duo_text_field.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../home/presentation/widgets/orbit_home_primitives.dart';
 import '../../../../shared/knowledge/taxonomy/duo_taxonomy.dart';
 import '../../../../shared/knowledge/taxonomy/taxonomy_item.dart';
 
@@ -58,7 +59,9 @@ class TransactionBasicFieldsSection extends StatelessWidget {
         DuoTextField(
           controller: descriptionController,
           label: hasPurchaseItems ? 'Descrição da compra' : 'Ex.: Supermercado',
-          hintText: hasPurchaseItems ? 'Ex.: Compras do mês' : 'Ex.: Supermercado',
+          hintText: hasPurchaseItems
+              ? 'Ex.: Compras do mês'
+              : 'Ex.: Supermercado',
           icon: Icons.edit_note_rounded,
           textInputAction: TextInputAction.next,
         ),
@@ -82,7 +85,10 @@ class TransactionBasicFieldsSection extends StatelessWidget {
             items: DuoTaxonomy.items.map((category) {
               return DropdownMenuItem<TaxonomyItem>(
                 value: category,
-                child: Text('${category.icon} ${category.name}', overflow: TextOverflow.ellipsis),
+                child: Text(
+                  '${category.icon} ${category.name}',
+                  overflow: TextOverflow.ellipsis,
+                ),
               );
             }).toList(),
             onChanged: (value) {
@@ -91,7 +97,9 @@ class TransactionBasicFieldsSection extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           DuoDropdown<TaxonomyItem>(
-            key: ValueKey('transaction-subcategory-${selectedCategory.id}-${selectedSubcategory?.id}'),
+            key: ValueKey(
+              'transaction-subcategory-${selectedCategory.id}-${selectedSubcategory?.id}',
+            ),
             label: 'Subcategoria',
             value: selectedSubcategory,
             hintText: 'Selecione uma opção',
@@ -99,7 +107,10 @@ class TransactionBasicFieldsSection extends StatelessWidget {
             items: subcategories.map((subcategory) {
               return DropdownMenuItem<TaxonomyItem>(
                 value: subcategory,
-                child: Text('${subcategory.icon} ${subcategory.name}', overflow: TextOverflow.ellipsis),
+                child: Text(
+                  '${subcategory.icon} ${subcategory.name}',
+                  overflow: TextOverflow.ellipsis,
+                ),
               );
             }).toList(),
             onChanged: subcategories.isEmpty ? null : onSubcategoryChanged,
@@ -115,69 +126,105 @@ class _FieldLabel extends StatelessWidget {
   const _FieldLabel(this.text);
   @override
   Widget build(BuildContext context) => Text(
-        text,
-        style: const TextStyle(
-          color: DuoColors.textPrimary,
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-        ),
-      );
+    text,
+    style: const TextStyle(
+      color: DuoColors.textPrimary,
+      fontSize: 13,
+      fontWeight: FontWeight.w700,
+    ),
+  );
 }
 
 class _SectionTitle extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
-  const _SectionTitle({required this.icon, required this.title, required this.subtitle});
+  const _SectionTitle({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
   @override
   Widget build(BuildContext context) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: DuoColors.primary.withValues(alpha: .12),
-              borderRadius: BorderRadius.circular(12),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: DuoColors.primary.withValues(alpha: .12),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(icon, color: DuoColors.primaryLight, size: 19),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                color: DuoColors.textPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
             ),
-            child: Icon(icon, color: DuoColors.primaryLight, size: 19),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(color: DuoColors.textPrimary, fontSize: 16, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 2),
-                Text(subtitle, style: const TextStyle(color: DuoColors.textSecondary, fontSize: 12)),
-              ],
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              style: const TextStyle(
+                color: DuoColors.textSecondary,
+                fontSize: 12,
+              ),
             ),
-          ),
-        ],
-      );
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 class _TransactionTypeSelector extends StatelessWidget {
   final String type;
   final ValueChanged<String> onTypeChanged;
-  const _TransactionTypeSelector({required this.type, required this.onTypeChanged});
+  const _TransactionTypeSelector({
+    required this.type,
+    required this.onTypeChanged,
+  });
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: DuoColors.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: DuoColors.border),
+    padding: const EdgeInsets.all(4),
+    decoration: BoxDecoration(
+      color: DuoColors.surface,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: DuoColors.border),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: _TypeOption(
+            label: 'Despesa',
+            icon: Icons.arrow_upward_rounded,
+            isSelected: type == 'expense',
+            accentColor: OrbitHomeTokens.red,
+            onTap: () => onTypeChanged('expense'),
+          ),
         ),
-        child: Row(
-          children: [
-            Expanded(child: _TypeOption(label: 'Despesa', icon: Icons.arrow_upward_rounded, isSelected: type == 'expense', accentColor: DuoColors.error, onTap: () => onTypeChanged('expense'))),
-            const SizedBox(width: 4),
-            Expanded(child: _TypeOption(label: 'Receita', icon: Icons.arrow_downward_rounded, isSelected: type == 'income', accentColor: DuoColors.success, onTap: () => onTypeChanged('income'))),
-          ],
+        const SizedBox(width: 4),
+        Expanded(
+          child: _TypeOption(
+            label: 'Receita',
+            icon: Icons.arrow_downward_rounded,
+            isSelected: type == 'income',
+            accentColor: OrbitHomeTokens.green,
+            onTap: () => onTypeChanged('income'),
+          ),
         ),
-      );
+      ],
+    ),
+  );
 }
 
 class _TypeOption extends StatelessWidget {
@@ -186,39 +233,64 @@ class _TypeOption extends StatelessWidget {
   final bool isSelected;
   final Color accentColor;
   final VoidCallback onTap;
-  const _TypeOption({required this.label, required this.icon, required this.isSelected, required this.accentColor, required this.onTap});
+  const _TypeOption({
+    required this.label,
+    required this.icon,
+    required this.isSelected,
+    required this.accentColor,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) => InkWell(
+    borderRadius: BorderRadius.circular(13),
+    onTap: onTap,
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        color: isSelected
+            ? accentColor.withValues(alpha: .14)
+            : Colors.transparent,
         borderRadius: BorderRadius.circular(13),
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            color: isSelected ? accentColor.withValues(alpha: .14) : Colors.transparent,
-            borderRadius: BorderRadius.circular(13),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            icon,
+            size: 17,
+            color: isSelected ? accentColor : DuoColors.textSecondary,
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 17, color: isSelected ? accentColor : DuoColors.textSecondary),
-              const SizedBox(width: 7),
-              Text(label, style: TextStyle(color: isSelected ? DuoColors.textPrimary : DuoColors.textSecondary, fontWeight: FontWeight.w800)),
-            ],
+          const SizedBox(width: 7),
+          Text(
+            label,
+            style: TextStyle(
+              color: isSelected
+                  ? DuoColors.textPrimary
+                  : DuoColors.textSecondary,
+              fontWeight: FontWeight.w800,
+            ),
           ),
-        ),
-      );
+        ],
+      ),
+    ),
+  );
 }
 
 class _AutomaticClassificationCard extends StatelessWidget {
   final TaxonomyItem category;
   final TaxonomyItem? subcategory;
-  const _AutomaticClassificationCard({required this.category, required this.subcategory});
+  const _AutomaticClassificationCard({
+    required this.category,
+    required this.subcategory,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final classification = subcategory == null ? category.name : '${category.name} › ${subcategory!.name}';
+    final classification = subcategory == null
+        ? category.name
+        : '${category.name} › ${subcategory!.name}';
     return Container(
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
@@ -234,9 +306,22 @@ class _AutomaticClassificationCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Classificação automática', style: TextStyle(color: DuoColors.textSecondary, fontSize: 11, fontWeight: FontWeight.w700)),
+                const Text(
+                  'Classificação automática',
+                  style: TextStyle(
+                    color: DuoColors.textSecondary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 const SizedBox(height: 3),
-                Text(classification, style: const TextStyle(color: DuoColors.textPrimary, fontWeight: FontWeight.w800)),
+                Text(
+                  classification,
+                  style: const TextStyle(
+                    color: DuoColors.textPrimary,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ],
             ),
           ),

@@ -102,6 +102,7 @@ class FinanceEntry extends StatelessWidget {
   final String title;
   final String subtitle;
   final String? amount;
+  final Color amountColor;
   final VoidCallback onTap;
   const FinanceEntry({
     super.key,
@@ -111,6 +112,7 @@ class FinanceEntry extends StatelessWidget {
     required this.subtitle,
     required this.onTap,
     this.amount,
+    this.amountColor = OrbitHomeTokens.text,
   });
   @override
   Widget build(BuildContext context) => OrbitHomeSurface(
@@ -123,8 +125,8 @@ class FinanceEntry extends StatelessWidget {
         Widget money() => Text(
           amount!,
           textAlign: stacked ? TextAlign.left : TextAlign.right,
-          style: const TextStyle(
-            color: OrbitHomeTokens.text,
+          style: TextStyle(
+            color: amountColor,
             fontSize: 14,
             fontWeight: FontWeight.w600,
           ),

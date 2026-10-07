@@ -502,7 +502,13 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
                         ],
                       ),
                       const SizedBox(height: 3),
-                      _Amount(_money(wallet.balance), size: 27),
+                      _Amount(
+                        _money(wallet.balance),
+                        size: 27,
+                        color: _controller.valuesVisible
+                            ? OrbitHomeTokens.balanceColor(wallet.balance)
+                            : _muted,
+                      ),
                       const SizedBox(height: 8),
                       Wrap(
                         spacing: 3,
@@ -512,9 +518,11 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
                             _signed(_controller.currentMonthChange),
                             style: TextStyle(
                               fontSize: 11,
-                              color: _controller.currentMonthChange < 0
-                                  ? _red
-                                  : _green,
+                              color: _controller.valuesVisible
+                                  ? OrbitHomeTokens.balanceColor(
+                                      _controller.currentMonthChange,
+                                    )
+                                  : _muted,
                             ),
                           ),
                           const Text(
@@ -526,9 +534,11 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
                                 ? Icons.south_east
                                 : Icons.north_east,
                             size: 12,
-                            color: _controller.currentMonthChange < 0
-                                ? _red
-                                : _green,
+                            color: _controller.valuesVisible
+                                ? OrbitHomeTokens.balanceColor(
+                                    _controller.currentMonthChange,
+                                  )
+                                : _muted,
                           ),
                         ],
                       ),
@@ -713,7 +723,9 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
                   child: _metric(
                     isMonth ? 'Saldo do mês' : 'Saldo do período',
                     _money(income - expense),
-                    _white,
+                    showValues
+                        ? OrbitHomeTokens.balanceColor(income - expense)
+                        : _muted,
                   ),
                 ),
               ],

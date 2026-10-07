@@ -10,6 +10,7 @@ export 'transaction_detail_actions.dart' show TransactionDetailResult;
 import '../transaction_timestamp_presentation.dart';
 import '../../../auth/data/repositories/user_repository.dart';
 import '../../../home/data/repositories/wallet_repository.dart';
+import '../../../home/presentation/widgets/orbit_home_primitives.dart';
 import '../../../consumption/application/purchase_consumption_loader.dart';
 import 'purchase_detail_page.dart';
 import '../../data/repositories/firebase_purchase_repository.dart';
@@ -133,7 +134,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
               style: TextStyle(
                 fontSize: 32,
                 fontWeight: FontWeight.bold,
-                color: _isIncome ? DuoColors.success : DuoColors.textPrimary,
+                color: _isIncome ? OrbitHomeTokens.green : OrbitHomeTokens.red,
               ),
             ),
             const SizedBox(height: AppSpacing.xl),

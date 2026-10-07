@@ -161,6 +161,20 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Histórico abre Purchase válida mesmo com tipo legado de despesa',
+    (tester) async {
+      await repository.savePurchase(consumptionPurchase());
+      await history(
+        tester,
+        transaction: consumptionTransaction().copyWith(type: 'despesa'),
+      );
+
+      expect(find.byType(PurchaseDetailPage), findsOneWidget);
+      expect(find.byType(TransactionDetailPage), findsNothing);
+    },
+  );
+
   for (final kind in [
     'income',
     'missing',

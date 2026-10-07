@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/design_system/duo_colors.dart';
+import '../../../home/presentation/widgets/orbit_home_primitives.dart';
 import '../../domain/models/savings_goal.dart';
 import '../../domain/models/savings_goal_movement.dart';
 import 'goal_category_visuals.dart';
@@ -1669,7 +1670,7 @@ class _MovementTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final contribution = movement.isContribution;
-    final color = contribution ? DuoColors.success : DuoColors.warning;
+    final color = contribution ? OrbitHomeTokens.green : OrbitHomeTokens.red;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
       child: Row(

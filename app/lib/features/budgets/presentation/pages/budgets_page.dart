@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/design_system/duo_colors.dart';
+import '../../../home/presentation/widgets/orbit_home_primitives.dart';
 import '../../../home/data/models/wallet_model.dart';
 import '../../../transactions/data/models/transaction_model.dart';
 import '../../domain/models/budget.dart';
@@ -925,7 +926,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
                       '${item.percentageDisplay.round()}%',
                       style: TextStyle(
                         color: item.remainingAmount < 0
-                            ? DuoColors.error
+                            ? OrbitHomeTokens.red
                             : budgetCategoryColor(item.budget.category),
                         fontSize: 12,
                       ),

@@ -67,11 +67,14 @@ class OrbitHomeContent extends StatelessWidget {
             onCalendar: obligationsAction,
           ),
           const SizedBox(height: OrbitHomeTokens.gap),
-          _SettlementCard(
-            data: data,
-            visible: valuesVisible,
-            onTap: onSettlements,
-          ),
+          _BudgetCard(data: data, visible: valuesVisible, onTap: onBudget),
+          const SizedBox(height: OrbitHomeTokens.gap),
+          if (data.wallet.divideExpensesEnabled)
+            _SettlementCard(
+              data: data,
+              visible: valuesVisible,
+              onTap: onSettlements,
+            ),
           const SizedBox(height: OrbitHomeTokens.gap),
           _ContributionCard(
             data: data,

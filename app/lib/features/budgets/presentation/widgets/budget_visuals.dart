@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/design_system/duo_colors.dart';
+import '../../../home/presentation/widgets/orbit_home_primitives.dart';
 import '../../domain/models/budget_consumption.dart';
 
 Color budgetCategoryColor(String category) {
@@ -139,7 +140,7 @@ class BudgetCategoryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = budgetCategoryColor(item.budget.category);
     final statusColor = item.health == BudgetHealth.exceeded
-        ? DuoColors.error
+        ? OrbitHomeTokens.red
         : color;
     return InkWell(
       onTap: onTap,
@@ -225,16 +226,17 @@ class BudgetCategoryRow extends StatelessWidget {
                   Text(
                     '${item.budget.isPaused ? 'Pausado · ' : ''}${item.remainingAmount < 0 ? 'Excedido: ${money.format(-item.remainingAmount)}' : 'Disponível: ${money.format(item.remainingAmount)}'}',
                     style: TextStyle(
-                      color: item.remainingAmount < 0
-                          ? DuoColors.error
-                          : DuoColors.success,
+                      color: OrbitHomeTokens.balanceColor(item.remainingAmount),
                       fontSize: 11,
                     ),
                   ),
                   if (item.health == BudgetHealth.attention)
                     const Text(
                       'Atenção ao limite',
-                      style: TextStyle(color: DuoColors.warning, fontSize: 10),
+                      style: TextStyle(
+                        color: OrbitHomeTokens.amber,
+                        fontSize: 10,
+                      ),
                     ),
                 ],
               ),
@@ -363,7 +365,7 @@ class BudgetMonthSummary extends StatelessWidget {
           metric(
             'Disponível',
             limit - spent,
-            spent > limit ? DuoColors.error : DuoColors.success,
+            OrbitHomeTokens.balanceColor(limit - spent),
           ),
         ];
         if (constraints.maxWidth < 270 ||

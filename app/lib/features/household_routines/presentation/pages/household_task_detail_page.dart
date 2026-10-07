@@ -91,7 +91,8 @@ class HouseholdTaskDetailPage extends StatelessWidget {
         _isShared &&
         task.isPending &&
         task.assigneeId != null &&
-        task.assigneeId != currentUserId &&
+        task.assigneeId!.trim().isNotEmpty &&
+        task.assigneeId!.trim() != currentUserId.trim() &&
         onRemind != null;
 
     return Scaffold(

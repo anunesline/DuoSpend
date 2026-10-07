@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_spacing.dart';
 import '../../../home/data/models/wallet_model.dart';
+import '../../../home/presentation/widgets/orbit_home_primitives.dart';
 import '../../data/models/transaction_model.dart';
 import '../../domain/models/shared_transaction_confirmation_status.dart';
 import '../transaction_timestamp_presentation.dart';
@@ -109,7 +110,11 @@ class _HistoryPageState extends State<HistoryPage> {
     PurchaseConsumptionLoader? loader;
     setState(() => _processingTransactionId = transaction.id);
     try {
-      if (transaction.type == 'expense') {
+      // Let the persisted Purchase decide whether this is a rich purchase.
+      // Some valid purchase transactions arrive with a legacy/non-canonical
+      // type value; restricting this lookup to exactly `expense` sends them
+      // through the old detail screen even when their Purchase has items.
+      if (transaction.type != 'income') {
         final userId =
             widget.currentUserId ?? FirebaseAuth.instance.currentUser?.uid;
         if (userId != null) {
@@ -379,7 +384,9 @@ class _TransactionHistoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isIncome = transaction.type == 'income';
-    final transactionColor = isIncome ? Colors.green : Colors.red;
+    final transactionColor = isIncome
+        ? OrbitHomeTokens.green
+        : OrbitHomeTokens.red;
     return Card(
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -497,18 +504,18 @@ class _ConfirmationStatusChip extends StatelessWidget {
       case SharedTransactionConfirmationStatus.pending:
         label = isAuthor ? 'Aguardando confirmação' : 'Aguardando sua resposta';
         icon = Icons.schedule_rounded;
-        foregroundColor = Colors.orange.shade800;
-        backgroundColor = Colors.orange.withValues(alpha: 0.12);
+        foregroundColor = OrbitHomeTokens.amber;
+        backgroundColor = OrbitHomeTokens.amber.withValues(alpha: 0.12);
       case SharedTransactionConfirmationStatus.accepted:
         label = 'Confirmada';
         icon = Icons.check_circle_outline_rounded;
-        foregroundColor = Colors.green.shade700;
-        backgroundColor = Colors.green.withValues(alpha: 0.12);
+        foregroundColor = OrbitHomeTokens.green;
+        backgroundColor = OrbitHomeTokens.green.withValues(alpha: 0.12);
       case SharedTransactionConfirmationStatus.rejected:
         label = 'Recusada';
         icon = Icons.cancel_outlined;
-        foregroundColor = Colors.red.shade700;
-        backgroundColor = Colors.red.withValues(alpha: 0.12);
+        foregroundColor = OrbitHomeTokens.red;
+        backgroundColor = OrbitHomeTokens.red.withValues(alpha: 0.12);
     }
 
     return Align(

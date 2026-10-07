@@ -15,6 +15,7 @@ void main() {
     required bool shared,
     double scale = 1,
     bool populated = true,
+    bool divideExpensesEnabled = true,
     Map<OrbitHomeSection, String> errors = const {},
     List<String>? actions,
   }) {
@@ -27,6 +28,7 @@ void main() {
           final data = homeFixture(
             shared: shared,
             populated: populated,
+            divideExpensesEnabled: divideExpensesEnabled,
             errors: errors,
           );
           return MediaQuery(
@@ -211,6 +213,32 @@ void main() {
       await tester.tap(find.text('2 contas'));
 
       expect(actions, ['calendar', 'obligations']);
+    },
+  );
+
+  testWidgets(
+    'Nós mostra o orçamento da carteira compartilhada e abre Orçamentos',
+    (tester) async {
+      final actions = <String>[];
+      await tester.pumpWidget(harness(shared: true, actions: actions));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Orçamento de'), findsOneWidget);
+      await tester.tap(find.textContaining('Orçamento de'));
+
+      expect(actions, contains('budget'));
+    },
+  );
+
+  testWidgets(
+    'Nós oculta o card de acerto quando dividir despesas está desligado',
+    (tester) async {
+      await tester.pumpWidget(
+        harness(shared: true, divideExpensesEnabled: false),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Acerto entre vocês'), findsNothing);
     },
   );
 

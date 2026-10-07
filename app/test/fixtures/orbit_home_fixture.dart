@@ -12,13 +12,18 @@ import 'package:app/features/transactions/data/models/transaction_model.dart';
 import 'package:app/features/transactions/domain/models/shared_transaction_confirmation_status.dart';
 
 final homeReference = DateTime(2026, 9, 20, 15);
-WalletModel homeWallet({bool shared = false, String? id}) => WalletModel(
+WalletModel homeWallet({
+  bool shared = false,
+  String? id,
+  bool divideExpensesEnabled = true,
+}) => WalletModel(
   id: id ?? (shared ? 'shared' : 'solo'),
   name: shared ? 'Nossa carteira' : 'Carteira individual',
   balance: 2486.32,
   type: shared ? WalletType.shared : WalletType.individual,
   ownerId: 'one',
   memberIds: shared ? ['one', 'two'] : ['one'],
+  divideExpensesEnabled: divideExpensesEnabled,
 );
 
 TransactionModel homeTransaction({
@@ -75,9 +80,13 @@ HouseholdTask homeTask(
 OrbitHomeOverview homeFixture({
   bool shared = false,
   bool populated = true,
+  bool divideExpensesEnabled = true,
   Map<OrbitHomeSection, String> errors = const {},
 }) {
-  final wallet = homeWallet(shared: shared);
+  final wallet = homeWallet(
+    shared: shared,
+    divideExpensesEnabled: divideExpensesEnabled,
+  );
   final taskScope = shared
       ? HouseholdScopeId.shared(wallet.memberIds)
       : HouseholdScopeId.personal('one');

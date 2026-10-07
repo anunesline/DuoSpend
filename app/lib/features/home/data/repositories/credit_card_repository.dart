@@ -51,6 +51,32 @@ class CreditCardRepository {
     );
   }
 
+  /// Returns cards usable in the selected wallet context without exposing a
+  /// private partner card in Solo or Nós.
+  Future<List<CreditCardModel>> getEligibleCards({
+    required WalletModel wallet,
+    required String currentUserId,
+  }) async {
+    _requireUserId();
+    final snapshot = await _firestore.collection(_cardsCollection).get();
+    final cards = snapshot.docs.map((document) {
+      final data = Map<String, dynamic>.from(document.data())
+        ..['id'] = document.id;
+      return CreditCardModel.fromMap(data);
+    }).toList();
+    final shared = wallet.isShared;
+    return List.unmodifiable(
+      cards.where(
+        (card) =>
+            card.isActive &&
+            (card.ownerMemberId == currentUserId ||
+                (shared &&
+                    card.sharedWithHousehold &&
+                    wallet.memberIds.contains(card.ownerMemberId))),
+      ),
+    );
+  }
+
   Future<CreditCardModel?> getCardById(String cardId) async {
     final userId = _requireUserId();
     final normalizedCardId = cardId.trim();
@@ -175,7 +201,9 @@ class CreditCardRepository {
       return;
     }
     if (creditLimit != null || closingDay != null || dueDay != null) {
-      throw ArgumentError('Cartão de saldo não possui limite ou ciclo de fatura.');
+      throw ArgumentError(
+        'Cartão de saldo não possui limite ou ciclo de fatura.',
+      );
     }
     if (balanceAmount == null || !balanceAmount.isFinite || balanceAmount < 0) {
       throw ArgumentError('Informe um saldo válido para o cartão.');
@@ -537,15 +565,21 @@ class CreditCardRepository {
     final normalizedCardId = cardId.trim();
     final transactionId = transactionModel.id.trim();
     final amount = transactionModel.value;
-    if (normalizedCardId.isEmpty || transactionId.isEmpty ||
-        !amount.isFinite || amount <= 0) {
-      throw ArgumentError('O cartão, a transação e o valor precisam ser válidos.');
+    if (normalizedCardId.isEmpty ||
+        transactionId.isEmpty ||
+        !amount.isFinite ||
+        amount <= 0) {
+      throw ArgumentError(
+        'O cartão, a transação e o valor precisam ser válidos.',
+      );
     }
     if (transactionModel.type != 'expense' ||
         transactionModel.paymentMethod != 'creditCard' ||
         transactionModel.paymentSourceId?.trim() != normalizedCardId ||
         !transactionModel.isFinanciallySettled) {
-      throw StateError('A compra deve ser uma despesa efetivada no cartão de saldo.');
+      throw StateError(
+        'A compra deve ser uma despesa efetivada no cartão de saldo.',
+      );
     }
     if (transactionModel.paidByMemberId?.trim() != userId) {
       throw StateError('Somente o titular pode usar este cartão.');
@@ -556,7 +590,9 @@ class CreditCardRepository {
       transactionModel: transactionModel,
     );
     final cardReference = _cardReference(normalizedCardId);
-    final chargeReference = cardReference.collection(_chargesCollection).doc(transactionId);
+    final chargeReference = cardReference
+        .collection(_chargesCollection)
+        .doc(transactionId);
     final transactionReference = _transactionReference(
       userId: userId,
       wallet: transactionWallet,
@@ -627,7 +663,8 @@ class CreditCardRepository {
       if (card.ownerMemberId != userId || !card.isActive) {
         throw StateError('Cartão indisponível.');
       }
-      if (!card.isCredit) throw StateError('Cartão de saldo não possui fatura.');
+      if (!card.isCredit)
+        throw StateError('Cartão de saldo não possui fatura.');
       final invoice = _buildInvoice(card: card, purchaseDate: date);
       final invoiceReference = cardReference
           .collection(_invoicesCollection)
@@ -895,11 +932,7 @@ class CreditCardRepository {
     final dueMonth = dueDay > closingDay
         ? DateTime(referenceYear, referenceMonth)
         : DateTime(referenceYear, referenceMonth + 1);
-    final dueDate = _dateWithClampedDay(
-      dueMonth.year,
-      dueMonth.month,
-      dueDay,
-    );
+    final dueDate = _dateWithClampedDay(dueMonth.year, dueMonth.month, dueDay);
     final now = DateTime.now();
     final invoiceId =
         '${referenceYear.toString().padLeft(4, '0')}-'

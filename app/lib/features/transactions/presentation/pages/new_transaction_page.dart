@@ -488,7 +488,16 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
 
   Future<void> _loadCreditCards() async {
     try {
-      final cards = await _creditCardRepository.getActiveCards();
+      final contextWallet = widget.walletContext.wallets.firstWhere(
+        (wallet) => wallet.id == _contextWalletId,
+        orElse: () => widget.walletContext.wallets.first,
+      );
+      final userId = FirebaseAuth.instance.currentUser?.uid;
+      if (userId == null) return;
+      final cards = await _creditCardRepository.getEligibleCards(
+        wallet: contextWallet,
+        currentUserId: userId,
+      );
       if (!mounted) return;
       setState(() {
         _creditCards = cards;

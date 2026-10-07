@@ -24,6 +24,13 @@ class CreditCardModel {
   /// Modalidade financeira do instrumento. Documentos antigos são crédito.
   final CardModality modality;
 
+  /// Modalidades financeiras suportadas by this instrument. Older documents
+  /// only have [modality] and are promoted to the corresponding capability.
+  final Set<CardModality> supportedModalities;
+
+  /// Whether this card can be selected from the shared household context.
+  final bool sharedWithHousehold;
+
   /// Limite total concedido ao cartão de crédito.
   final double? creditLimit;
 
@@ -49,6 +56,8 @@ class CreditCardModel {
     required this.name,
     this.lastFourDigits,
     this.modality = CardModality.credit,
+    this.supportedModalities = const {},
+    this.sharedWithHousehold = false,
     this.creditLimit,
     this.usedLimit = 0,
     this.closingDay,
@@ -73,6 +82,9 @@ class CreditCardModel {
 
   bool get isCredit => modality == CardModality.credit;
   bool get isBalance => modality == CardModality.balance;
+  bool supports(CardModality value) => supportedModalities.isEmpty
+      ? value == modality
+      : supportedModalities.contains(value);
 
   double get availableBalance => balanceAmount ?? 0;
 
@@ -94,6 +106,10 @@ class CreditCardModel {
       'closingDay': closingDay,
       'dueDay': dueDay,
       'modality': modality.name,
+      'supportedModalities': supportedModalities
+          .map((item) => item.name)
+          .toList(),
+      'sharedWithHousehold': sharedWithHousehold,
       'balanceAmount': balanceAmount,
       'isActive': isActive,
     };
@@ -107,6 +123,11 @@ class CreditCardModel {
       name: map['name']?.toString() ?? 'Cartão',
       lastFourDigits: _parseNullableString(map['lastFourDigits']),
       modality: _modality(map['modality']),
+      supportedModalities: _modalities(
+        map['supportedModalities'],
+        map['modality'],
+      ),
+      sharedWithHousehold: map['sharedWithHousehold'] == true,
       creditLimit: _parseNullableDouble(map['creditLimit']),
       usedLimit: _parseDouble(map['usedLimit']),
       closingDay: _parseNullableInt(map['closingDay']),
@@ -128,6 +149,8 @@ class CreditCardModel {
     Object? closingDay = _unset,
     Object? dueDay = _unset,
     CardModality? modality,
+    Set<CardModality>? supportedModalities,
+    bool? sharedWithHousehold,
     Object? balanceAmount = _unset,
     bool? isActive,
   }) {
@@ -142,6 +165,8 @@ class CreditCardModel {
           ? null
           : lastFourDigits ?? this.lastFourDigits,
       modality: modality ?? this.modality,
+      supportedModalities: supportedModalities ?? this.supportedModalities,
+      sharedWithHousehold: sharedWithHousehold ?? this.sharedWithHousehold,
       creditLimit: identical(creditLimit, _unset)
           ? this.creditLimit
           : creditLimit as double?,
@@ -199,6 +224,16 @@ class CreditCardModel {
       if (item.name == raw) return item;
     }
     return CardModality.credit;
+  }
+
+  static Set<CardModality> _modalities(dynamic value, dynamic legacy) {
+    final raw = value is List ? value : const [];
+    final parsed = <CardModality>{
+      for (final item in raw)
+        for (final modality in CardModality.values)
+          if (modality.name == item.toString()) modality,
+    };
+    return parsed.isEmpty ? {_modality(legacy)} : parsed;
   }
 
   static bool _parseBool(dynamic value) {

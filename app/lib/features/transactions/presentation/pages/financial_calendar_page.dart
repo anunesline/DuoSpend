@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/design_system/duo_colors.dart';
 import '../../../home/data/models/wallet_model.dart';
 import '../../../home/presentation/widgets/orbit_home_chrome.dart';
+import '../../../home/presentation/widgets/orbit_home_primitives.dart';
 import '../../data/models/transaction_model.dart';
 import '../../domain/calendar/financial_calendar_entry.dart';
 import '../controllers/financial_calendar_controller.dart';
@@ -123,7 +124,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
       case FinancialCalendarEntryKind.installment:
         return const Color(0xFF4AA3FF);
       case FinancialCalendarEntryKind.transaction:
-        return entry.isIncome ? DuoColors.success : DuoColors.error;
+        return entry.isIncome ? OrbitHomeTokens.green : OrbitHomeTokens.red;
     }
   }
 
@@ -339,6 +340,9 @@ class _ProjectionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final difference = projectedBalance - currentBalance;
     final positive = difference >= 0;
+    final differenceColor = showValues
+        ? OrbitHomeTokens.balanceColor(difference)
+        : OrbitHomeTokens.muted;
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -385,8 +389,10 @@ class _ProjectionCard extends StatelessWidget {
                 const SizedBox(height: 5),
                 Text(
                   formatMoney(projectedBalance),
-                  style: const TextStyle(
-                    color: DuoColors.textPrimary,
+                  style: TextStyle(
+                    color: showValues
+                        ? OrbitHomeTokens.balanceColor(projectedBalance)
+                        : OrbitHomeTokens.muted,
                     fontSize: 24,
                     fontWeight: FontWeight.w900,
                     letterSpacing: -.7,
@@ -407,14 +413,13 @@ class _ProjectionCard extends StatelessWidget {
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: (positive ? DuoColors.success : DuoColors.error)
-                        .withValues(alpha: .1),
+                    color: differenceColor.withValues(alpha: .1),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
                     '${positive ? '↑' : '↓'} ${formatMoney(difference.abs())} desde hoje',
                     style: TextStyle(
-                      color: positive ? DuoColors.success : DuoColors.error,
+                      color: differenceColor,
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
                     ),
@@ -956,7 +961,9 @@ class _EntryRow extends StatelessWidget {
                 Text(
                   '${entry.isIncome ? '+' : '-'} $formattedValue',
                   style: TextStyle(
-                    color: color,
+                    color: entry.isIncome
+                        ? OrbitHomeTokens.green
+                        : OrbitHomeTokens.red,
                     fontSize: 10,
                     fontWeight: FontWeight.w900,
                   ),
@@ -982,8 +989,8 @@ class _Legend extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const items = [
-      ('Receitas', DuoColors.success),
-      ('Despesas', DuoColors.error),
+      ('Receitas', OrbitHomeTokens.green),
+      ('Despesas', OrbitHomeTokens.red),
       ('Faturas', Color(0xFFFFA726)),
       ('Recorrências', Color(0xFF9B6CFF)),
       ('Parcelas', Color(0xFF4AA3FF)),

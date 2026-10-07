@@ -259,9 +259,7 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
         children: [
           OrbitHomeIcon(
             icon: m.amount >= 0 ? Icons.south_west : Icons.north_east,
-            color: m.amount >= 0
-                ? OrbitHomeTokens.green
-                : OrbitHomeTokens.purple,
+            color: OrbitHomeTokens.balanceColor(m.amount),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -288,9 +286,9 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                   orbitMoney(m.amount, visible: _visible),
                   style: TextStyle(
                     fontSize: 14,
-                    color: m.amount >= 0
-                        ? OrbitHomeTokens.green
-                        : OrbitHomeTokens.text,
+                    color: _visible
+                        ? OrbitHomeTokens.balanceColor(m.amount)
+                        : OrbitHomeTokens.muted,
                   ),
                 ),
               ],
@@ -377,9 +375,11 @@ class _AccountDetailPageState extends State<AccountDetailPage> {
                       child: Text(
                         orbitMoney(_account.balance, visible: _visible),
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 28,
-                          color: OrbitHomeTokens.text,
+                          color: _visible
+                              ? OrbitHomeTokens.balanceColor(_account.balance)
+                              : OrbitHomeTokens.muted,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
