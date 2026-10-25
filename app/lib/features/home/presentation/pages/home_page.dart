@@ -574,11 +574,6 @@ class _HomePageState extends State<HomePage> {
     final wallet = controller.wallet;
     final userId = controller.user?.uid;
     if (wallet == null || userId == null || userId.trim().isEmpty) return;
-    final scopeId = HouseholdScopeId.forContext(
-      currentUserId: userId,
-      isShared: wallet.isShared,
-      memberIds: wallet.memberIds,
-    );
     await openWalletDetails(
       context,
       wallet: wallet,
@@ -586,6 +581,8 @@ class _HomePageState extends State<HomePage> {
       currentUserId: controller.user?.uid,
       onAdd: () => _openNewTransactionPage(),
       onRoutines: _openHouseholdRoutinesPage,
+      onFinance: _openFinanceHub,
+      onHome: () {},
     );
     if (mounted) await _loadHome();
   }
@@ -806,8 +803,10 @@ class _HomePageState extends State<HomePage> {
         wallet: wallet,
         individualWallets: controller.individualWallets,
         currentUserId: controller.user?.uid,
-        onAdd: () => _openNewTransactionPage(),
+        onAdd: () => _openNewTransactionPage(contextWallet: wallet),
         onRoutines: _openHouseholdRoutinesPage,
+        onFinance: _openFinanceHub,
+        onHome: () {},
       );
       if (mounted) await _loadHome();
     }
