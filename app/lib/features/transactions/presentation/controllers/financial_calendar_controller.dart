@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../home/data/models/credit_card_invoice_model.dart';
+import '../../../home/data/models/credit_card_model.dart';
 import '../../../home/data/models/wallet_model.dart';
 import '../../../home/data/repositories/credit_card_repository.dart';
 import '../../../home/data/repositories/wallet_repository.dart';
@@ -55,7 +56,11 @@ class FinancialCalendarController extends ChangeNotifier {
               wallet: wallet,
             )
           : transactions;
-      _transactions = List<TransactionModel>.unmodifiable(loadedTransactions);
+      _transactions = List<TransactionModel>.unmodifiable(
+        loadedTransactions.where(
+          (transaction) => transaction.walletId.trim() == wallet.id.trim(),
+        ),
+      );
       _invoices = await _loadWalletInvoices(wallet);
       _recalculate(wallet: wallet);
     } catch (error, stackTrace) {
@@ -94,9 +99,22 @@ class FinancialCalendarController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<List<CreditCardModel>> eligibleBalanceCards(
+    WalletModel transactionWallet,
+  ) async {
+    final userId = _creditCardRepository.currentUserId;
+    if (userId == null) return const [];
+    final cards = await _creditCardRepository.getEligibleCards(
+      wallet: transactionWallet,
+      currentUserId: userId,
+    );
+    return List.unmodifiable(cards.where((card) => card.isBalance));
+  }
+
   Future<bool> settleEntry({
     required FinancialCalendarEntry entry,
     required WalletModel transactionWallet,
+    CreditCardModel? balanceCard,
   }) async {
     final obligation = entry.transaction;
     final isRecurringOccurrence =
@@ -118,6 +136,31 @@ class FinancialCalendarController extends ChangeNotifier {
     notifyListeners();
 
     try {
+      if (balanceCard != null) {
+        if (isRecurringOccurrence && !isOriginalRecurringOccurrence) {
+          throw StateError(
+            'Ocorrências projetadas ainda não podem ser pagas com cartão de saldo.',
+          );
+        }
+        final settledAt = DateTime.now();
+        final settled = obligation.copyWith(
+          paidByMemberId: balanceCard.ownerMemberId,
+          paymentMethod: 'creditCard',
+          paymentSourceId: balanceCard.id,
+          financialStatus: 'settled',
+          financialSettledAt: settledAt,
+        );
+        await _creditCardRepository.registerBalancePurchase(
+          cardId: balanceCard.id,
+          transactionModel: settled,
+          transactionWallet: transactionWallet,
+        );
+        _transactions = List<TransactionModel>.unmodifiable(
+          _replaceOrAddTransaction(settled),
+        );
+        _recalculate(wallet: transactionWallet);
+        return true;
+      }
       final sourceWalletId = obligation.paymentSourceId?.trim();
       final financialWalletId =
           sourceWalletId != null && sourceWalletId.isNotEmpty
@@ -289,7 +332,15 @@ class FinancialCalendarController extends ChangeNotifier {
     final invoices = <CreditCardInvoiceModel>[];
 
     for (final card in linkedCards) {
-      invoices.addAll(await _creditCardRepository.getInvoices(cardId: card.id));
+      final cardInvoices = await _creditCardRepository.getInvoices(
+        cardId: card.id,
+      );
+      invoices.addAll(
+        cardInvoices.where(
+          (invoice) =>
+              !invoice.isPaid || invoice.paymentWalletId?.trim() == wallet.id,
+        ),
+      );
     }
 
     return List<CreditCardInvoiceModel>.unmodifiable(invoices);

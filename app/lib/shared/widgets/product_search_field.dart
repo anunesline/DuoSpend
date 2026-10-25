@@ -10,6 +10,7 @@ class ProductSearchField extends StatefulWidget {
   final ValueChanged<String> onSearch;
   final ValueChanged<ProductModel> onSelected;
   final VoidCallback? onCreateRequested;
+  final String Function(ProductModel product)? sourceLabelBuilder;
 
   const ProductSearchField({
     super.key,
@@ -18,6 +19,7 @@ class ProductSearchField extends StatefulWidget {
     required this.onSearch,
     required this.onSelected,
     this.onCreateRequested,
+    this.sourceLabelBuilder,
   });
 
   @override
@@ -82,12 +84,13 @@ class _ProductSearchFieldState extends State<ProductSearchField> {
               itemCount: widget.suggestions.length,
               itemBuilder: (_, index) {
                 final product = widget.suggestions[index];
+                final source = widget.sourceLabelBuilder?.call(product);
 
                 return ListTile(
                   title: Text(product.name),
-                  subtitle: Text(
-                    product.brand.isEmpty ? 'Produto salvo' : product.brand,
-                  ),
+                  subtitle: Text(source == null
+                      ? (product.brand.isEmpty ? 'Produto salvo' : product.brand)
+                      : '${source}${product.brand.isEmpty ? '' : ' · ${product.brand}'}'),
                   onTap: () => _selectProduct(product),
                 );
               },

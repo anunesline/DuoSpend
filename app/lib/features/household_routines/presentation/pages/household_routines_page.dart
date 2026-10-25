@@ -691,10 +691,18 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
   }
 
   Future<void> _remindTask(HouseholdTask task) async {
+    final assigned = task.assigneeId?.trim();
+    final partnerId =
+        assigned != null &&
+            assigned.isNotEmpty &&
+            assigned != widget.currentUserId.trim()
+        ? assigned
+        : HouseholdScopeId.members(task.scopeId).firstWhere(
+            (member) => member != widget.currentUserId.trim(),
+            orElse: () => '',
+          );
     final isPartnerTask =
-        task.scope == HouseholdTaskScope.shared &&
-        task.assigneeId != null &&
-        task.assigneeId != widget.currentUserId;
+        task.scope == HouseholdTaskScope.shared && partnerId.isNotEmpty;
     DateTime? remindAt;
     if (!isPartnerTask) {
       remindAt = await _pickDateTime(initialValue: task.dueAt);
@@ -879,10 +887,18 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
             .length;
 
         Widget taskTile(HouseholdTask task) {
+          final assigned = task.assigneeId?.trim();
+          final partnerId =
+              assigned != null &&
+                  assigned.isNotEmpty &&
+                  assigned != widget.currentUserId.trim()
+              ? assigned
+              : HouseholdScopeId.members(task.scopeId).firstWhere(
+                  (member) => member != widget.currentUserId.trim(),
+                  orElse: () => '',
+                );
           final isPartnerTask =
-              task.scope == HouseholdTaskScope.shared &&
-              task.assigneeId != null &&
-              task.assigneeId != widget.currentUserId;
+              task.scope == HouseholdTaskScope.shared && partnerId.isNotEmpty;
           return _TaskTile(
             task: task,
             controller: widget.controller,
@@ -1319,8 +1335,8 @@ class _OrbitListCard extends StatelessWidget {
     return Material(
       color: DuoColors.orbitCardSurface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(15),
-        side: BorderSide(color: DuoColors.orbitBorder.withValues(alpha: .42)),
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: DuoColors.orbitBorder.withValues(alpha: .52)),
       ),
       child: Column(
         children: [
@@ -1329,8 +1345,8 @@ class _OrbitListCard extends StatelessWidget {
             if (index != children.length - 1)
               Divider(
                 height: 1,
-                indent: 69,
-                color: DuoColors.orbitBorder.withValues(alpha: .42),
+                indent: 72,
+                color: DuoColors.orbitBorder.withValues(alpha: .5),
               ),
           ],
         ],
@@ -1794,15 +1810,15 @@ class _TaskTile extends StatelessWidget {
       onTap: onOpen,
       borderRadius: BorderRadius.circular(14),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 5, 10),
+        padding: const EdgeInsets.fromLTRB(13, 12, 5, 12),
         child: Row(
           children: [
             Container(
-              width: 42,
-              height: 42,
+              width: 46,
+              height: 46,
               decoration: BoxDecoration(
                 color: accent.withValues(alpha: .13),
-                borderRadius: BorderRadius.circular(13),
+                borderRadius: BorderRadius.circular(14),
               ),
               child: Icon(
                 task.belongsToRoutine
@@ -1830,8 +1846,8 @@ class _TaskTile extends StatelessWidget {
                       color: task.isCompleted
                           ? DuoColors.orbitTextSecondary
                           : DuoColors.orbitTextPrimary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
                       decoration: task.isCompleted
                           ? TextDecoration.lineThrough
                           : null,
@@ -1850,7 +1866,7 @@ class _TaskTile extends StatelessWidget {
                                 task.isPending
                             ? DuoColors.error
                             : DuoColors.orbitTextSecondary,
-                        fontSize: 11,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w500,
                       ),
                     ),

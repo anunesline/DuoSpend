@@ -1,0 +1,136 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isUser(uid) { return signedIn() && request.auth.uid == uid; }
+    function walletMember(walletId) {
+      return signedIn() && exists(/databases/$(database)/documents/wallets/$(walletId))
+        && (get(/databases/$(database)/documents/wallets/$(walletId)).data.ownerId == request.auth.uid
+          || request.auth.uid in get(/databases/$(database)/documents/wallets/$(walletId)).data.memberIds);
+    }
+    function householdMember(scopeId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/households/$(scopeId))
+        && get(/databases/$(database)/documents/households/$(scopeId)).data.status == 'active'
+        && request.auth.uid in get(/databases/$(database)/documents/households/$(scopeId)).data.memberIds;
+    }
+
+    // Candidate policy: client financial writes are denied; Functions use Admin SDK.
+    match /users/{uid} {
+      allow get: if isUser(uid);
+      allow update: if isUser(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'photoUrl', 'email', 'updatedAt', 'appearance'
+        ]);
+      match /customCategories/{categoryId} {
+        allow read: if isUser(uid);
+        allow create: if isUser(uid)
+          && request.resource.data.id == categoryId
+          && request.resource.data.scopeId == 'user:' + uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0;
+        allow update: if isUser(uid)
+          && resource.data.scopeId == 'user:' + uid
+          && request.resource.data.scopeId == resource.data.scopeId
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if false;
+      }
+      match /wallets/{walletId} { allow read, write: if false; }
+      match /transactions/{transactionId} { allow read, write: if false; }
+      match /budgets/{budgetId} { allow read, write: if false; }
+      match /settlements/{settlementId} { allow read, write: if false; }
+      match /purchases/{purchaseId} { allow read, write: if false; }
+      match /{document=**} { allow read, write: if false; }
+    }
+    match /wallets/{walletId} {
+      allow read: if walletMember(walletId);
+      allow update: if walletMember(walletId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'accountKind', 'bank', 'holder', 'pix', 'isArchived',
+          'divideExpensesEnabled', 'updatedAt'
+        ]);
+      match /customCategories/{categoryId} {
+        allow read: if walletMember(walletId);
+        allow create: if walletMember(walletId)
+          && request.resource.data.id == categoryId
+          && request.resource.data.scopeId == 'wallet:' + walletId
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0;
+        allow update: if walletMember(walletId)
+          && resource.data.scopeId == 'wallet:' + walletId
+          && request.resource.data.scopeId == resource.data.scopeId
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if false;
+      }
+      match /transactions/{transactionId} { allow read, write: if false; }
+      match /budgets/{budgetId} { allow read, write: if false; }
+      match /settlements/{settlementId} { allow read, write: if false; }
+      match /purchases/{purchaseId} { allow read, write: if false; }
+    }
+    match /financialOperations/{operationId} { allow read, write: if false; }
+    match /creditCards/{cardId} { allow read, write: if false; }
+    match /creditCards/{cardId}/{subcollection}/{documentId} { allow read, write: if false; }
+    match /consumers/{consumerId} { allow read, write: if false; }
+    match /consumption_events/{eventId} { allow read, write: if false; }
+    match /households/{householdId} {
+      allow read: if signedIn() && resource.data.status == 'active'
+        && request.auth.uid in resource.data.memberIds;
+      allow write: if false;
+    }
+    match /household_routines/{routineId} {
+      allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
+      allow update: if (householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid) && request.resource.data.scopeId == resource.data.scopeId;
+      allow delete: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+    }
+    match /household_tasks/{taskId} {
+      allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
+      allow update: if (householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid) && request.resource.data.scopeId == resource.data.scopeId;
+      allow delete: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+    }
+    match /household_lists/{listId} {
+      allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
+      allow update: if (householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid) && request.resource.data.scopeId == resource.data.scopeId;
+      allow delete: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+    }
+    match /household_list_items/{itemId} {
+      allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create, update: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
+      allow delete: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+    }
+    match /household_list_purchase_events/{eventId} {
+      allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
+      allow update, delete: if false;
+    }
+    match /consumption_events/{eventId} {
+      allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
+      allow update: if (householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid) && request.resource.data.scopeId == resource.data.scopeId;
+      allow delete: if false;
+    }
+    match /partnerInvites/{inviteId} { allow read, write: if false; }
+    match /{document=**} { allow read, write: if false; }
+
+    match /catalogProducts/{productId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+      match /variants/{variantId} {
+        allow read: if request.auth != null;
+        allow write: if false;
+      }
+    }
+    match /users/{uid}/catalogCandidates/{candidateId} {
+      allow read, create: if request.auth != null && request.auth.uid == uid;
+      allow update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.reviewStatus == resource.data.reviewStatus;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+    match /catalogReviewQueue/{reviewId} { allow read, write: if false; }
+    match /catalogModerationAudit/{auditId} { allow read, write: if false; }
+  }
+}

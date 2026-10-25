@@ -31,6 +31,9 @@ class FinancialCalendarService {
     );
 
     for (final transaction in transactions) {
+      if (transaction.isFinanciallyReversed) {
+        continue;
+      }
       if (transaction.isRecurring) {
         _addRecurringEntries(
           entries: entries,
@@ -50,10 +53,11 @@ class FinancialCalendarService {
         continue;
       }
 
-      if (_isInRange(transaction.date, rangeStart, rangeEnd) ||
+      final calendarDate = _transactionCalendarDate(transaction);
+      if (_isInRange(calendarDate, rangeStart, rangeEnd) ||
           _isOverduePendingOutsideRange(
             isPending: transaction.isFinanciallyPending,
-            date: transaction.date,
+            date: calendarDate,
             rangeStart: rangeStart,
             rangeEnd: rangeEnd,
             referenceDate: referenceDate,
@@ -65,8 +69,10 @@ class FinancialCalendarService {
     for (final invoice in invoices) {
       if (!invoice.total.isFinite ||
           invoice.total <= 0 ||
-          invoice.isPaid ||
           (!_isInRange(invoice.dueDate, rangeStart, rangeEnd) &&
+              !(invoice.isPaid &&
+                  invoice.paidAt != null &&
+                  _isInRange(invoice.paidAt!, rangeStart, rangeEnd)) &&
               !_isOverduePendingOutsideRange(
                 isPending: true,
                 date: invoice.dueDate,
@@ -77,20 +83,25 @@ class FinancialCalendarService {
         continue;
       }
 
+      final invoiceDate = invoice.isPaid
+          ? (invoice.paidAt ?? invoice.dueDate)
+          : invoice.dueDate;
       entries.add(
         FinancialCalendarEntry(
           id: 'invoice-${invoice.cardId}-${invoice.id}',
           title: 'Fatura do cartão',
           value: invoice.total,
           type: 'expense',
-          date: invoice.dueDate,
+          date: invoiceDate,
           kind: FinancialCalendarEntryKind.creditCardInvoice,
-          isProjected: true,
-          status: _statusFor(
-            date: invoice.dueDate,
-            isProjected: true,
-            referenceDate: referenceDate,
-          ),
+          isProjected: !invoice.isPaid,
+          status: invoice.isPaid
+              ? FinancialCalendarEntryStatus.settled
+              : _statusFor(
+                  date: invoice.dueDate,
+                  isProjected: true,
+                  referenceDate: referenceDate,
+                ),
           referenceId: invoice.cardId,
         ),
       );
@@ -197,20 +208,26 @@ class FinancialCalendarService {
       if (recurringId == null || recurringId.isEmpty) {
         continue;
       }
-      result.add(_recurringOccurrenceKey(
-        recurringId,
-        _scheduledOccurrenceDate(transaction),
-      ));
+      result.add(
+        _recurringOccurrenceKey(
+          recurringId,
+          _scheduledOccurrenceDate(transaction),
+        ),
+      );
     }
     return result;
   }
 
-  String _recurringOccurrenceKey(String? recurringId, DateTime occurrenceDate) =>
-      '${recurringId!.trim()}-${_dateOnly(occurrenceDate).toIso8601String()}';
+  String _recurringOccurrenceKey(
+    String? recurringId,
+    DateTime occurrenceDate,
+  ) => '${recurringId!.trim()}-${_dateOnly(occurrenceDate).toIso8601String()}';
 
   DateTime _scheduledOccurrenceDate(TransactionModel transaction) {
     final match = RegExp(r'(\d{4}-\d{2}-\d{2}T.*)$').firstMatch(transaction.id);
-    return match == null ? transaction.date : DateTime.tryParse(match.group(1)!) ?? transaction.date;
+    return match == null
+        ? transaction.date
+        : DateTime.tryParse(match.group(1)!) ?? transaction.date;
   }
 
   FinancialCalendarEntry _entryFromTransaction(
@@ -219,25 +236,36 @@ class FinancialCalendarService {
   ) {
     final isCreditCard = transaction.paymentMethod == 'creditCard';
     final isProjected = !isCreditCard && transaction.isFinanciallyPending;
+    final calendarDate = _transactionCalendarDate(transaction);
 
     return FinancialCalendarEntry(
       id: transaction.id,
       title: transaction.description,
       value: transaction.value,
       type: transaction.type,
-      date: transaction.date,
+      date: calendarDate,
       kind: transaction.isInstallment
           ? FinancialCalendarEntryKind.installment
           : FinancialCalendarEntryKind.transaction,
       isProjected: isProjected,
       status: _statusFor(
-        date: transaction.date,
+        date: calendarDate,
         isProjected: isProjected,
         referenceDate: referenceDate,
       ),
       transaction: transaction,
       referenceId: transaction.installmentGroupId,
     );
+  }
+
+  DateTime _transactionCalendarDate(TransactionModel transaction) {
+    if (transaction.isFinanciallySettled) {
+      return transaction.financialSettledAt ?? transaction.date;
+    }
+    if (transaction.isFinanciallyPending) {
+      return transaction.dueDate ?? transaction.date;
+    }
+    return transaction.date;
   }
 
   bool _isInRange(DateTime date, DateTime rangeStart, DateTime rangeEnd) {

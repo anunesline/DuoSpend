@@ -5,7 +5,7 @@ import '../../../../core/design_system/duo_card.dart';
 import '../../../../core/design_system/duo_colors.dart';
 import '../../../home/presentation/widgets/orbit_home_primitives.dart';
 import '../../../transactions/data/models/transaction_model.dart';
-import '../../../transactions/presentation/pages/transaction_detail_page.dart';
+import '../../../transactions/presentation/navigation/open_transaction_detail.dart';
 
 class CategoryReportPage extends StatelessWidget {
   final String category;
@@ -59,12 +59,7 @@ class CategoryReportPage extends StatelessWidget {
     BuildContext context,
     TransactionModel transaction,
   ) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => TransactionDetailPage(transaction: transaction),
-      ),
-    );
+    await openTransactionDetail(context, transaction: transaction);
   }
 
   @override

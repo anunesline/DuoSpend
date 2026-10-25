@@ -1,9 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 
 import '../models/credit_card_invoice_model.dart';
 import '../models/credit_card_model.dart';
 import '../models/wallet_model.dart';
+import 'wallet_repository.dart';
 import '../../../transactions/data/models/transaction_model.dart';
 
 class CreditCardRepository {
@@ -20,6 +23,8 @@ class CreditCardRepository {
   CreditCardRepository({FirebaseFirestore? firestore, FirebaseAuth? auth})
     : _firestore = firestore ?? FirebaseFirestore.instance,
       _auth = auth ?? FirebaseAuth.instance;
+
+  String? get currentUserId => _auth.currentUser?.uid.trim();
 
   Future<List<CreditCardModel>> getCards() async {
     final userId = _requireUserId();
@@ -65,16 +70,39 @@ class CreditCardRepository {
       return CreditCardModel.fromMap(data);
     }).toList();
     final shared = wallet.isShared;
-    return List.unmodifiable(
-      cards.where(
-        (card) =>
-            card.isActive &&
-            (card.ownerMemberId == currentUserId ||
-                (shared &&
+    final eligible = cards
+        .where(
+          (card) =>
+              card.isActive &&
+              (card.ownerMemberId == currentUserId ||
+                  (shared &&
+                      card.sharedWithHousehold &&
+                      wallet.memberIds.contains(card.ownerMemberId))),
+        )
+        .toList(growable: false);
+    assert(() {
+      final active = cards.where((card) => card.isActive).toList();
+      final activeBalance = active.where((card) => card.isBalance).length;
+      final activeCredit = active.where((card) => card.isCredit).length;
+      final deniedByOwnership = active
+          .where(
+            (card) =>
+                card.ownerMemberId != currentUserId &&
+                !(shared &&
                     card.sharedWithHousehold &&
-                    wallet.memberIds.contains(card.ownerMemberId))),
-      ),
-    );
+                    wallet.memberIds.contains(card.ownerMemberId)),
+          )
+          .length;
+      debugPrint(
+        'CreditCardRepository eligibility: total=${cards.length}, '
+        'inactive=${cards.length - active.length}, '
+        'activeBalance=$activeBalance, activeCredit=$activeCredit, '
+        'excludedOwnershipOrSharing=$deniedByOwnership, '
+        'eligible=${eligible.length}.',
+      );
+      return true;
+    }());
+    return List.unmodifiable(eligible);
   }
 
   Future<CreditCardModel?> getCardById(String cardId) async {
@@ -102,6 +130,30 @@ class CreditCardRepository {
     return card;
   }
 
+  /// Reads a card for an operation in a shared wallet without changing the
+  /// private owner-only semantics of [getCardById].
+  Future<CreditCardModel?> getAuthorizedCardById({
+    required String cardId,
+    required WalletModel transactionWallet,
+  }) async {
+    final userId = _requireUserId();
+    if (!transactionWallet.isShared || !transactionWallet.hasMember(userId)) {
+      return getCardById(cardId);
+    }
+    final document = await _cardReference(cardId.trim()).get();
+    if (!document.exists || document.data() == null) return null;
+    final card = CreditCardModel.fromMap({
+      ...document.data()!,
+      'id': document.id,
+    });
+    final isOwner = card.ownerMemberId == userId;
+    final isAuthorizedSharedCard =
+        card.sharedWithHousehold &&
+        transactionWallet.memberIds.contains(card.ownerMemberId);
+    if (!isOwner && !isAuthorizedSharedCard) return null;
+    return card;
+  }
+
   Future<CreditCardModel> createCard({
     required String name,
     String? walletId,
@@ -111,6 +163,7 @@ class CreditCardRepository {
     int? dueDay,
     double? balanceAmount,
     String? lastFourDigits,
+    bool sharedWithHousehold = false,
   }) async {
     final userId = _requireUserId();
     final normalizedName = name.trim();
@@ -144,6 +197,10 @@ class CreditCardRepository {
       );
     }
 
+    if (sharedWithHousehold) {
+      await _validateHouseholdSharing(userId);
+    }
+
     if (normalizedWalletId != null && normalizedWalletId.isNotEmpty) {
       final walletReference = _walletReference(
         userId: userId,
@@ -171,6 +228,7 @@ class CreditCardRepository {
       closingDay: closingDay,
       dueDay: dueDay,
       balanceAmount: balanceAmount,
+      sharedWithHousehold: sharedWithHousehold,
     );
 
     await cardDocument.set(card.toMap());
@@ -244,8 +302,14 @@ class CreditCardRepository {
 
   Future<List<TransactionModel>> getCardPurchases({
     required String cardId,
+    WalletModel? transactionWallet,
   }) async {
-    final card = await getCardById(cardId);
+    final card = transactionWallet == null
+        ? await getCardById(cardId)
+        : await getAuthorizedCardById(
+            cardId: cardId,
+            transactionWallet: transactionWallet,
+          );
     if (card == null) return const [];
     final charges = await _cardReference(
       card.id,
@@ -299,6 +363,13 @@ class CreditCardRepository {
     if (card.ownerMemberId != userId) {
       throw StateError('Você não pode editar este cartão.');
     }
+    final current = await _cardReference(card.id).get();
+    final currentData = current.data() ?? <String, dynamic>{};
+    if (card.sharedWithHousehold != (currentData['sharedWithHousehold'] == true)) {
+      throw StateError(
+        'O compartilhamento deve ser alterado pela operação segura de carteira Nós.',
+      );
+    }
     _validateCardInput(
       name: card.name,
       modality: card.modality,
@@ -314,8 +385,42 @@ class CreditCardRepository {
       ).get();
       _validateIndividualWallet(document: document, ownerMemberId: userId);
     }
-    await _cardReference(card.id).set(card.toMap(), SetOptions(merge: true));
+    final writable = card.toMap()
+      ..remove('ownerMemberId')
+      ..remove('sharedWithHousehold')
+      ..remove('householdWalletId');
+    await _cardReference(card.id).set(writable, SetOptions(merge: true));
     return card;
+  }
+
+  Future<void> setHouseholdSharing({
+    required String cardId,
+    required String householdWalletId,
+    required bool enabled,
+  }) async {
+    await FirebaseFunctions.instance.httpsCallable('setHouseholdSharing').call({
+      'cardId': cardId.trim(),
+      'householdWalletId': householdWalletId.trim(),
+      'enabled': enabled,
+    });
+  }
+
+  Future<void> _validateHouseholdSharing(String userId) async {
+    final wallets = await WalletRepository(
+      firestore: _firestore,
+      auth: _auth,
+    ).getAllUserWallets();
+    final hasHousehold = wallets.any(
+      (wallet) =>
+          wallet.isShared &&
+          wallet.hasMember(userId) &&
+          wallet.memberIds.any((memberId) => memberId != userId),
+    );
+    if (!hasHousehold) {
+      throw StateError(
+        'É necessário participar de uma carteira compartilhada para usar Nós.',
+      );
+    }
   }
 
   Future<void> setCardActive({
@@ -417,141 +522,17 @@ class CreditCardRepository {
       transactionModel: transactionModel,
     );
 
-    final cardReference = _cardReference(normalizedCardId);
-    final chargeReference = cardReference
-        .collection(_chargesCollection)
-        .doc(normalizedTransactionId);
-    final transactionReference = _transactionReference(
-      userId: userId,
-      wallet: transactionWallet,
-      transactionId: normalizedTransactionId,
-    );
-
-    return _firestore.runTransaction((firestoreTransaction) async {
-      final cardDocument = await firestoreTransaction.get(cardReference);
-      final chargeDocument = await firestoreTransaction.get(chargeReference);
-      final savedTransactionDocument = await firestoreTransaction.get(
-        transactionReference,
-      );
-
-      if (!cardDocument.exists || cardDocument.data() == null) {
-        throw StateError('Cartão não encontrado.');
-      }
-
-      final cardData = Map<String, dynamic>.from(cardDocument.data()!);
-      cardData['id'] = cardDocument.id;
-      final card = CreditCardModel.fromMap(cardData);
-
-      if (card.ownerMemberId != userId || !card.isActive) {
-        throw StateError('Cartão indisponível para esta compra.');
-      }
-      if (!card.isCredit) {
-        throw StateError('Cartão de saldo não possui fatura.');
-      }
-
-      if (chargeDocument.exists && chargeDocument.data() != null) {
-        final chargeData = chargeDocument.data()!;
-        final invoiceId = chargeData['invoiceId']?.toString().trim() ?? '';
-        final persistedTransactionId =
-            chargeData['transactionId']?.toString().trim() ?? '';
-        final persistedAmount = _parseDouble(chargeData['amount']);
-
-        if (invoiceId.isEmpty ||
-            persistedTransactionId != normalizedTransactionId ||
-            !_amountsMatch(persistedAmount, amount)) {
-          throw StateError('O transactionId já pertence a outra cobrança.');
-        }
-
-        final invoiceDocument = await firestoreTransaction.get(
-          cardReference.collection(_invoicesCollection).doc(invoiceId),
-        );
-
-        if (!invoiceDocument.exists || invoiceDocument.data() == null) {
-          throw StateError(
-            'A cobrança existe, mas sua fatura não foi encontrada.',
-          );
-        }
-
-        if (savedTransactionDocument.exists &&
-            savedTransactionDocument.data() != null) {
-          _validatePersistedCreditPurchase(
-            persisted: TransactionModel.fromMap(
-              savedTransactionDocument.data()!,
-            ),
-            requested: transactionModel,
-            cardId: normalizedCardId,
-          );
-        } else {
-          firestoreTransaction.set(
-            transactionReference,
-            transactionModel.toMap(),
-          );
-        }
-
-        return CreditCardInvoiceModel.fromMap(invoiceDocument.data()!);
-      }
-
-      if (savedTransactionDocument.exists &&
-          savedTransactionDocument.data() != null) {
-        _validatePersistedCreditPurchase(
-          persisted: TransactionModel.fromMap(savedTransactionDocument.data()!),
-          requested: transactionModel,
-          cardId: normalizedCardId,
-        );
-      }
-
-      if (!card.canPurchase(amount)) {
-        throw StateError('Limite insuficiente no cartão.');
-      }
-
-      final invoice = _buildInvoice(card: card, purchaseDate: purchaseDate);
-      final invoiceReference = cardReference
-          .collection(_invoicesCollection)
-          .doc(invoice.id);
-      final invoiceDocument = await firestoreTransaction.get(invoiceReference);
-
-      CreditCardInvoiceModel updatedInvoice;
-
-      if (invoiceDocument.exists && invoiceDocument.data() != null) {
-        final currentInvoice = CreditCardInvoiceModel.fromMap(
-          invoiceDocument.data()!,
-        );
-
-        if (currentInvoice.isPaid) {
-          throw StateError(
-            'Esta fatura já foi paga e não pode receber novas compras.',
-          );
-        }
-
-        updatedInvoice = _invoiceWithTotal(
-          currentInvoice,
-          currentInvoice.total + amount,
-          purchaseDate,
-        );
-
-        firestoreTransaction.update(invoiceReference, {
-          'total': FieldValue.increment(amount),
-          'updatedAt': purchaseDate.toIso8601String(),
+    final result = await FirebaseFunctions.instance
+        .httpsCallable('registerCreditCardPurchase')
+        .call({
+          'cardId': normalizedCardId,
+          'transactionWalletId': transactionWallet.id,
+          'transaction': transactionModel.toMap(),
         });
-      } else {
-        updatedInvoice = _invoiceWithTotal(invoice, amount, purchaseDate);
-        firestoreTransaction.set(invoiceReference, updatedInvoice.toMap());
-      }
-
-      firestoreTransaction.update(cardReference, {
-        'usedLimit': FieldValue.increment(amount),
-      });
-      firestoreTransaction.set(chargeReference, {
-        'transactionId': normalizedTransactionId,
-        'invoiceId': invoice.id,
-        'amount': amount,
-        'purchaseDate': purchaseDate.toIso8601String(),
-        'createdAt': DateTime.now().toIso8601String(),
-      });
-      firestoreTransaction.set(transactionReference, transactionModel.toMap());
-
-      return updatedInvoice;
-    });
+    final data = Map<String, dynamic>.from(result.data as Map);
+    return CreditCardInvoiceModel.fromMap(
+      Map<String, dynamic>.from(data['invoice'] as Map),
+    );
   }
 
   /// Registra uma compra em cartão de saldo no mesmo commit que reduz o saldo
@@ -561,7 +542,7 @@ class CreditCardRepository {
     required TransactionModel transactionModel,
     required WalletModel transactionWallet,
   }) async {
-    final userId = _requireUserId();
+    _requireUserId();
     final normalizedCardId = cardId.trim();
     final transactionId = transactionModel.id.trim();
     final amount = transactionModel.value;
@@ -581,64 +562,13 @@ class CreditCardRepository {
         'A compra deve ser uma despesa efetivada no cartão de saldo.',
       );
     }
-    if (transactionModel.paidByMemberId?.trim() != userId) {
-      throw StateError('Somente o titular pode usar este cartão.');
-    }
-    _validateTransactionWallet(
-      wallet: transactionWallet,
-      userId: userId,
-      transactionModel: transactionModel,
-    );
-    final cardReference = _cardReference(normalizedCardId);
-    final chargeReference = cardReference
-        .collection(_chargesCollection)
-        .doc(transactionId);
-    final transactionReference = _transactionReference(
-      userId: userId,
-      wallet: transactionWallet,
-      transactionId: transactionId,
-    );
-    await _firestore.runTransaction((transaction) async {
-      final cardDocument = await transaction.get(cardReference);
-      final chargeDocument = await transaction.get(chargeReference);
-      final savedTransaction = await transaction.get(transactionReference);
-      if (!cardDocument.exists || cardDocument.data() == null) {
-        throw StateError('Cartão não encontrado.');
-      }
-      final card = CreditCardModel.fromMap({
-        ...cardDocument.data()!,
-        'id': cardDocument.id,
-      });
-      if (!card.isBalance || card.ownerMemberId != userId || !card.isActive) {
-        throw StateError('Cartão de saldo indisponível.');
-      }
-      if (chargeDocument.exists) {
-        final persistedAmount = _parseDouble(chargeDocument.data()?['amount']);
-        if (!_amountsMatch(persistedAmount, amount)) {
-          throw StateError('O transactionId já pertence a outra compra.');
-        }
-        if (!savedTransaction.exists) {
-          transaction.set(transactionReference, transactionModel.toMap());
-        }
-        return;
-      }
-      if (!card.canSpendBalance(amount)) {
-        throw StateError('Saldo insuficiente no cartão.');
-      }
-      if (savedTransaction.exists) {
-        throw StateError('O transactionId já pertence a outra compra.');
-      }
-      transaction.update(cardReference, {
-        'balanceAmount': FieldValue.increment(-amount),
-      });
-      transaction.set(chargeReference, {
-        'transactionId': transactionId,
-        'amount': amount,
-        'purchaseDate': transactionModel.date.toIso8601String(),
-        'createdAt': DateTime.now().toIso8601String(),
-      });
-      transaction.set(transactionReference, transactionModel.toMap());
-    });
+    await FirebaseFunctions.instance
+        .httpsCallable('registerBalanceCardPurchase')
+        .call({
+          'cardId': normalizedCardId,
+          'transactionWalletId': transactionWallet.id,
+          'transaction': transactionModel.toMap(),
+        });
   }
 
   Future<CreditCardInvoiceModel> initializeCurrentInvoice({
@@ -646,53 +576,21 @@ class CreditCardRepository {
     required double amount,
     DateTime? referenceDate,
   }) async {
-    final userId = _requireUserId();
+    _requireUserId();
     if (!amount.isFinite || amount < 0) {
       throw ArgumentError.value(amount, 'amount', 'Informe um valor válido.');
     }
-    final cardReference = _cardReference(cardId.trim());
     final date = referenceDate ?? DateTime.now();
-    return _firestore.runTransaction((transaction) async {
-      final cardDocument = await transaction.get(cardReference);
-      if (!cardDocument.exists || cardDocument.data() == null) {
-        throw StateError('Cartão não encontrado.');
-      }
-      final cardData = Map<String, dynamic>.from(cardDocument.data()!)
-        ..['id'] = cardDocument.id;
-      final card = CreditCardModel.fromMap(cardData);
-      if (card.ownerMemberId != userId || !card.isActive) {
-        throw StateError('Cartão indisponível.');
-      }
-      if (!card.isCredit)
-        throw StateError('Cartão de saldo não possui fatura.');
-      final invoice = _buildInvoice(card: card, purchaseDate: date);
-      final invoiceReference = cardReference
-          .collection(_invoicesCollection)
-          .doc(invoice.id);
-      final existingDocument = await transaction.get(invoiceReference);
-      final existing =
-          existingDocument.exists && existingDocument.data() != null
-          ? CreditCardInvoiceModel.fromMap(existingDocument.data()!)
-          : invoice;
-      if (existing.isPaid) throw StateError('A fatura já foi paga.');
-      final delta = amount - existing.initialBalance;
-      final updated = _invoiceWithTotal(
-        existing,
-        existing.total + delta,
-        date,
-        initialBalance: amount,
-      );
-      transaction.set(
-        invoiceReference,
-        updated.toMap(),
-        SetOptions(merge: true),
-      );
-      if (delta != 0)
-        transaction.update(cardReference, {
-          'usedLimit': FieldValue.increment(delta),
+    final result = await FirebaseFunctions.instance
+        .httpsCallable('initializeCreditCardInvoice')
+        .call({
+          'cardId': cardId.trim(),
+          'amount': amount,
+          'referenceDate': date.toIso8601String(),
         });
-      return updated;
-    });
+    return CreditCardInvoiceModel.fromMap(
+      Map<String, dynamic>.from(result.data as Map),
+    );
   }
 
   Future<CreditCardInvoiceModel> payInvoice({
@@ -701,93 +599,23 @@ class CreditCardRepository {
     String? walletId,
     DateTime? paidAt,
   }) async {
-    final userId = _requireUserId();
     final normalizedCardId = cardId.trim();
     final normalizedInvoiceId = invoiceId.trim();
-    final card = await getCardById(normalizedCardId);
-    if (card == null || !card.isCredit) {
-      throw StateError('Cartão de saldo não possui pagamento de fatura.');
-    }
-
     if (normalizedCardId.isEmpty || normalizedInvoiceId.isEmpty) {
       throw ArgumentError('O cartão e a fatura precisam ser identificados.');
     }
-
-    final cardReference = _cardReference(normalizedCardId);
-    final invoiceReference = cardReference
-        .collection(_invoicesCollection)
-        .doc(normalizedInvoiceId);
-    final paymentDate = paidAt ?? DateTime.now();
-
-    return _firestore.runTransaction((transaction) async {
-      final cardDocument = await transaction.get(cardReference);
-      final invoiceDocument = await transaction.get(invoiceReference);
-
-      if (!cardDocument.exists || cardDocument.data() == null) {
-        throw StateError('Cartão não encontrado.');
-      }
-
-      if (!invoiceDocument.exists || invoiceDocument.data() == null) {
-        throw StateError('Fatura não encontrada.');
-      }
-
-      final cardData = Map<String, dynamic>.from(cardDocument.data()!);
-      cardData['id'] = cardDocument.id;
-      final card = CreditCardModel.fromMap(cardData);
-      final invoice = CreditCardInvoiceModel.fromMap(invoiceDocument.data()!);
-
-      if (card.ownerMemberId != userId || invoice.ownerMemberId != userId) {
-        throw StateError('Usuário sem acesso a esta fatura.');
-      }
-
-      if (invoice.isPaid) {
-        return invoice;
-      }
-
-      final selectedWalletId = walletId?.trim().isNotEmpty == true
-          ? walletId!.trim()
-          : card.walletId;
-      if (selectedWalletId == null || selectedWalletId.isEmpty) {
-        throw StateError('Selecione uma carteira para pagar esta fatura.');
-      }
-      final walletReference = _walletReference(
-        userId: userId,
-        walletId: selectedWalletId,
-      );
-      final walletDocument = await transaction.get(walletReference);
-
-      _validateIndividualWallet(
-        document: walletDocument,
-        ownerMemberId: userId,
-      );
-
-      final walletBalance = _parseDouble(walletDocument.data()?['balance']);
-
-      if (!_hasSufficientBalance(walletBalance, invoice.total)) {
-        throw StateError('Saldo insuficiente para pagar esta fatura.');
-      }
-
-      final paidInvoice = _paidInvoice(
-        invoice,
-        paymentDate: paymentDate,
-        paymentWalletId: selectedWalletId,
-      );
-
-      transaction.update(walletReference, {
-        'balance': FieldValue.increment(-invoice.total),
-        'updatedAt': paymentDate.toIso8601String(),
-      });
-      transaction.update(cardReference, {
-        'usedLimit': FieldValue.increment(-invoice.total),
-      });
-      transaction.set(
-        invoiceReference,
-        paidInvoice.toMap(),
-        SetOptions(merge: true),
-      );
-
-      return paidInvoice;
-    });
+    final result = await FirebaseFunctions.instance
+        .httpsCallable('payCreditCardInvoice')
+        .call({
+          'cardId': normalizedCardId,
+          'invoiceId': normalizedInvoiceId,
+          'walletId': walletId?.trim(),
+          'paidAt': paidAt?.toIso8601String(),
+        });
+    final data = Map<String, dynamic>.from(result.data as Map);
+    return CreditCardInvoiceModel.fromMap(
+      Map<String, dynamic>.from(data['invoice'] as Map),
+    );
   }
 
   DocumentReference<Map<String, dynamic>> _transactionReference({
@@ -889,6 +717,17 @@ class CreditCardRepository {
       throw StateError('O transactionId já pertence a outra compra.');
     }
   }
+
+  bool _canConvertPendingPurchase({
+    required TransactionModel persisted,
+    required TransactionModel requested,
+  }) =>
+      persisted.isFinanciallyPending &&
+      persisted.id.trim() == requested.id.trim() &&
+      persisted.walletId.trim() == requested.walletId.trim() &&
+      persisted.type == 'expense' &&
+      requested.type == 'expense' &&
+      _amountsMatch(persisted.value, requested.value);
 
   bool _amountsMatch(double first, double second) {
     return (first * 100).round() == (second * 100).round();

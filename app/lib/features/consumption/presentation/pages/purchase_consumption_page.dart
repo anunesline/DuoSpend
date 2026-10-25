@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../../auth/data/repositories/user_repository.dart';
 import '../../../home/presentation/widgets/orbit_home_primitives.dart';
 import '../../../transactions/domain/purchase/models/purchase_item_model.dart';
+import '../../../transactions/domain/purchase/models/purchase_model.dart';
 import '../../../transactions/domain/purchase/repositories/purchase_repository.dart';
 import '../../application/purchase_consumption_loader.dart';
 import '../controllers/purchase_consumption_controller.dart';
@@ -22,7 +23,7 @@ class PurchaseConsumptionPage extends StatefulWidget {
   final PurchaseRepository repository;
   final bool embedded;
   final List<Widget> leading;
-  final VoidCallback? onSaved;
+  final ValueChanged<PurchaseModel>? onSaved;
 
   @override
   State<PurchaseConsumptionPage> createState() =>
@@ -38,21 +39,61 @@ class _PurchaseConsumptionPageState extends State<PurchaseConsumptionPage> {
   @override
   void initState() {
     super.initState();
-    _controller = PurchaseConsumptionController(
-      purchase: widget.data.purchase,
-      scopeId: widget.data.scopeId,
-      memberIds: widget.data.members.map((member) => member.userId).toList(),
-    );
+    _controller = _controllerFor(widget.data);
+  }
+
+  @override
+  void didUpdateWidget(covariant PurchaseConsumptionPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_contextChanged(oldWidget.data, widget.data) ||
+        _saving ||
+        _controller.hasChanges) {
+      return;
+    }
+    // PurchaseDetailPage keeps its three tabs alive. Once a wallet/context
+    // change finishes loading, this state must not keep the old household's
+    // member IDs until the app is rebuilt.
+    _controller = _controllerFor(widget.data);
+    _error = null;
+  }
+
+  PurchaseConsumptionController _controllerFor(PurchaseConsumptionData data) =>
+      PurchaseConsumptionController(
+        purchase: data.purchase,
+        scopeId: data.scopeId,
+        memberIds: data.members.map((member) => member.userId).toList(),
+      );
+
+  bool _contextChanged(
+    PurchaseConsumptionData previous,
+    PurchaseConsumptionData current,
+  ) {
+    if (previous.scopeId != current.scopeId ||
+        previous.wallet?.id != current.wallet?.id ||
+        previous.purchase.id != current.purchase.id ||
+        previous.purchase.walletId != current.purchase.walletId) {
+      return true;
+    }
+    final before = previous.members.map((member) => member.userId).toSet();
+    final after = current.members.map((member) => member.userId).toSet();
+    return before.length != after.length || !before.containsAll(after);
   }
 
   String _number(double value) =>
       NumberFormat('0.######', 'pt_BR').format(value);
-  String _memberName(String id) => widget.data.members
-      .firstWhere((member) => member.userId == id)
-      .displayName;
-  Color _memberColor(String id) => widget.data.members.first.userId == id
-      ? OrbitHomeTokens.purple
-      : OrbitHomeTokens.cyan;
+  String _memberName(String id) {
+    for (final member in widget.data.members) {
+      if (member.userId == id) return member.displayName;
+    }
+    return 'Membro indisponível';
+  }
+
+  Color _memberColor(String id) {
+    final index = widget.data.members.indexWhere(
+      (member) => member.userId == id,
+    );
+    return index == 0 ? OrbitHomeTokens.purple : OrbitHomeTokens.cyan;
+  }
 
   (IconData, Color) _itemAppearance(PurchaseItemModel item) {
     final category = item.productCategoryId.trim().isNotEmpty
@@ -133,7 +174,7 @@ class _PurchaseConsumptionPageState extends State<PurchaseConsumptionPage> {
               .toList(),
         );
       });
-      widget.onSaved?.call();
+      widget.onSaved?.call(saved);
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Consumo salvo.')));
@@ -152,7 +193,9 @@ class _PurchaseConsumptionPageState extends State<PurchaseConsumptionPage> {
   String _selectionLabel(PurchaseItemModel item) {
     if (!_controller.isAssigned(item.id)) return 'Definir consumo';
     final ids = _controller.selectedMemberIds(item.id);
-    return ids.length == 2 ? 'Ambos' : _memberName(ids.single);
+    if (ids.length == 1) return _memberName(ids.single);
+    if (ids.length == 2 && _controller.canSelectBoth) return 'Ambos';
+    return '${ids.length} pessoas';
   }
 
   Future<void> _chooseConsumer(PurchaseItemModel item) async {
@@ -536,7 +579,9 @@ class _PurchaseConsumptionPageState extends State<PurchaseConsumptionPage> {
       child: Row(
         children: [
           Icon(
-            selected.length == 2 ? Icons.people_outline : Icons.person_outline,
+            selected.length == 2 && _controller.canSelectBoth
+                ? Icons.people_outline
+                : Icons.person_outline,
             size: 18,
           ),
           const SizedBox(width: 5),
@@ -582,6 +627,7 @@ class _PurchaseConsumptionPageState extends State<PurchaseConsumptionPage> {
     final hasBoth = _controller.items.any(
       (item) =>
           _controller.isAssigned(item.id) &&
+          _controller.canSelectBoth &&
           _controller.selectedMemberIds(item.id).length == 2,
     );
     return OrbitHomeSurface(
@@ -665,7 +711,13 @@ class _PurchaseConsumptionPageState extends State<PurchaseConsumptionPage> {
     PurchaseConsumptionSummary summary,
     double total,
   ) {
-    final consumption = summary.members[member.userId]!;
+    final consumption =
+        summary.members[member.userId] ??
+        MemberConsumptionSummary(
+          value: 0,
+          quantitiesByUnit: const {},
+          equivalentItemCount: 0,
+        );
     final color = _memberColor(member.userId);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -730,10 +782,13 @@ class _FinancialIndependenceNotice extends StatelessWidget {
     child: const Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(
-          Icons.info_outline_rounded,
-          color: OrbitHomeTokens.purple,
-          size: 20,
+        Tooltip(
+          message: 'Consumo não altera quem pagou nem a divisão financeira.',
+          child: Icon(
+            Icons.info_outline_rounded,
+            color: OrbitHomeTokens.purple,
+            size: 20,
+          ),
         ),
         SizedBox(width: 10),
         Expanded(

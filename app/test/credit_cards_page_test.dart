@@ -39,6 +39,7 @@ void main() {
           signedIn: true,
         ),
       ),
+      loadWallets: () async => const [],
     );
   }
 
@@ -96,7 +97,10 @@ void main() {
 
     final errors = await runWithoutFlutterErrors(() async {
       await fillCard(tester);
-      await tester.tap(find.text('Sem carteira'));
+      final walletSelector = find.byType(DropdownButtonFormField<String>).last;
+      await tester.ensureVisible(walletSelector);
+      await tester.pumpAndSettle();
+      await tester.tap(walletSelector);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Carteira Principal'));
       await tester.pumpAndSettle();

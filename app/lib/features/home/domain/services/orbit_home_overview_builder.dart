@@ -177,8 +177,12 @@ class OrbitHomeOverviewBuilder {
                   (item) =>
                       item.walletId == wallet.id &&
                       item.isAwaitingConfirmation &&
-                      item.paidByMemberId?.trim().isNotEmpty == true &&
-                      item.paidByMemberId != currentUserId,
+                      (item.paidByMemberId ?? item.plannedPayerMemberId)
+                              ?.trim()
+                              .isNotEmpty ==
+                          true &&
+                      (item.paidByMemberId ?? item.plannedPayerMemberId) !=
+                          currentUserId,
                 )
                 .length
           : 0,

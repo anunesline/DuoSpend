@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 import '../models/household_task.dart';
 import '../models/household_task_reminder.dart';
 import '../repositories/household_task_reminder_repository.dart';
+import 'household_scope_id.dart';
 
 class HouseholdTaskReminderResult {
   final HouseholdTaskReminder? reminder;
@@ -69,8 +70,15 @@ class HouseholdTaskReminderService {
     }
 
     final isPersonal = task.scope == HouseholdTaskScope.personal;
-    final recipient = isPersonal ? sender : task.assigneeId?.trim();
-    if (recipient == null || recipient.isEmpty) {
+    final assigned = task.assigneeId?.trim();
+    final recipient = isPersonal
+        ? sender
+        : (assigned != null && assigned.isNotEmpty && assigned != sender
+              ? assigned
+              : HouseholdScopeId.members(
+                  task.scopeId,
+                ).firstWhere((member) => member != sender, orElse: () => ''));
+    if (recipient.isEmpty) {
       return HouseholdTaskReminderResult.invalid(
         'Defina um responsável antes de enviar um lembrete.',
       );

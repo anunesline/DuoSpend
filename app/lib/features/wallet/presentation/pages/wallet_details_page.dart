@@ -5,6 +5,7 @@ import '../../../../core/design_system/duo_colors.dart';
 import '../../../financial_intelligence/presentation/pages/insights_page.dart';
 import '../../../finances/data/financial_accounts_repository.dart';
 import '../../../finances/presentation/account_detail_page.dart';
+import '../../../finances/presentation/account_form_page.dart';
 import '../../../goals/presentation/pages/savings_goals_page.dart';
 import '../../../home/data/models/wallet_model.dart';
 import '../../../home/presentation/widgets/orbit_home_primitives.dart';
@@ -12,7 +13,7 @@ import '../../../reports/presentation/pages/category_report_page.dart';
 import '../../../transactions/data/models/transaction_model.dart';
 import '../../../transactions/domain/calendar/financial_calendar_entry.dart';
 import '../../../transactions/presentation/pages/financial_calendar_page.dart';
-import '../../../transactions/presentation/pages/transaction_detail_page.dart';
+import '../../../transactions/presentation/navigation/open_transaction_detail.dart';
 import '../../../transactions/presentation/transaction_timestamp_presentation.dart';
 import '../controllers/wallet_details_controller.dart';
 import 'credit_cards_page.dart';
@@ -23,6 +24,7 @@ const _border = OrbitHomeTokens.border;
 const _purple = OrbitHomeTokens.purple;
 const _muted = OrbitHomeTokens.muted;
 const _green = OrbitHomeTokens.green;
+const _income = OrbitHomeTokens.income;
 const _red = OrbitHomeTokens.red;
 const _cyan = OrbitHomeTokens.cyan;
 const _amber = OrbitHomeTokens.amber;
@@ -41,6 +43,7 @@ class WalletDetailsPage extends StatefulWidget {
   final Future<void> Function()? onRoutines;
   final WalletDetailsController? controller;
   final Future<WalletDetailsData> Function(WalletModel)? dataLoader;
+  final FinancialAccountsRepository? accountsRepository;
   final bool valuesVisible;
   final VoidCallback? onHome, onFinance;
 
@@ -53,6 +56,7 @@ class WalletDetailsPage extends StatefulWidget {
     this.onRoutines,
     this.controller,
     this.dataLoader,
+    this.accountsRepository,
     this.valuesVisible = true,
     this.onHome,
     this.onFinance,
@@ -159,6 +163,31 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
     );
   }
 
+  /// Only Solo accounts use the financial-account metadata form. Shared
+  /// wallets keep their own informational header and cannot be edited through
+  /// an individual-account repository.
+  Future<void> _editAccount() async {
+    if (!wallet.isIndividual) return;
+    final repository =
+        widget.accountsRepository ?? FinancialAccountsRepository();
+    var isPrimary = false;
+    try {
+      isPrimary = await repository.loadPrimaryId() == wallet.id;
+    } catch (_) {
+      // The form can still safely edit metadata; primary is not changed unless
+      // the user explicitly selects it there.
+    }
+    if (!mounted) return;
+    await _open(
+      AccountFormPage(
+        repository: repository,
+        kind: wallet.accountKind,
+        account: wallet,
+        isPrimary: isPrimary,
+      ),
+    );
+  }
+
   void _goals() {
     final userId = widget.currentUserId;
     if (userId == null || userId.isEmpty) {
@@ -174,14 +203,14 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
     );
   }
 
-  void _details(
+  Future<void> _details(
     TransactionModel transaction, {
     DateTime? recurrenceOccurrenceDate,
-  }) => _open(
-    TransactionDetailPage(
-      transaction: transaction,
-      recurrenceOccurrenceDate: recurrenceOccurrenceDate,
-    ),
+  }) => openTransactionDetail(
+    context,
+    transaction: transaction,
+    currentUserId: widget.currentUserId,
+    recurrenceOccurrenceDate: recurrenceOccurrenceDate,
   );
 
   Future<void> _choosePeriod() async {
@@ -401,9 +430,13 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
           ),
         ),
         _IconButton(
-          icon: Icons.info_outline_rounded,
-          label: 'Informações da carteira',
-          onTap: _settings,
+          icon: wallet.isIndividual
+              ? Icons.edit_outlined
+              : Icons.info_outline_rounded,
+          label: wallet.isIndividual
+              ? 'Editar conta'
+              : 'Informações da carteira',
+          onTap: wallet.isIndividual ? _editAccount : _settings,
         ),
       ],
     ),
@@ -709,7 +742,7 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
           IntrinsicHeight(
             child: Row(
               children: [
-                Expanded(child: _metric('Entradas', _money(income), _green)),
+                Expanded(child: _metric('Entradas', _money(income), _income)),
                 const VerticalDivider(width: 26, color: _border),
                 Expanded(
                   child: _metric(
@@ -748,7 +781,7 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
                             1,
                             10000,
                           ),
-                          child: Container(color: _green),
+                          child: Container(color: _income),
                         ),
                       if (expense > 0)
                         Expanded(
@@ -768,7 +801,7 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
               Expanded(
                 child: Text(
                   '${showValues ? '$incomePercent%' : '••'} entradas',
-                  style: const TextStyle(fontSize: 10, color: _green),
+                  style: const TextStyle(fontSize: 10, color: _income),
                 ),
               ),
               Expanded(
@@ -862,7 +895,7 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
 
   Widget _movement(FinancialCalendarEntry entry) {
     final invoice = entry.kind == FinancialCalendarEntryKind.creditCardInvoice;
-    final color = entry.isIncome ? _green : _red;
+    final color = entry.isIncome ? _income : _red;
     var name = entry.title;
     if (invoice) {
       for (final card in _controller.data.cards) {
@@ -943,7 +976,7 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
                 child: _Amount(
                   _signed(entry.signedValue),
                   size: 12,
-                  color: entry.isIncome ? _green : _red,
+                  color: entry.isIncome ? _income : _red,
                 ),
               ),
             ),
@@ -1071,7 +1104,7 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
         Icons.trending_up_rounded,
         'Investimentos',
         'Em breve',
-        _green,
+        _income,
         () => _message(
           'Investimentos estão chegando 💜 Em breve você poderá acompanhar seus investimentos pelo Orbit.',
         ),
@@ -1200,7 +1233,7 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
                   transaction.type == 'income'
                       ? Icons.arrow_upward
                       : Icons.arrow_downward,
-                  color: transaction.type == 'income' ? _green : _purple,
+                  color: transaction.type == 'income' ? _income : _purple,
                 ),
               ),
               title: Text(
@@ -1208,9 +1241,13 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
                 style: const TextStyle(fontSize: 13, color: _white),
               ),
               subtitle: Text(
-                transaction.financialSettledAt == null
-                    ? 'Incluída em ${DateFormat('dd/MM às HH:mm').format(localTransactionTimestamp(transaction.createdAt))}'
-                    : 'Efetivada em ${DateFormat('dd/MM às HH:mm').format(localTransactionTimestamp(transaction.financialSettledAt!))}',
+                [
+                  if (transaction.dueDate != null)
+                    'Vencimento ${DateFormat('dd/MM/yyyy').format(transaction.dueDate!)}',
+                  if (transaction.financialSettledAt != null)
+                    'Pago em ${DateFormat('dd/MM/yyyy').format(localTransactionTimestamp(transaction.financialSettledAt!))}',
+                  'Status: ${transaction.financialStatusLabel}',
+                ].join(' · '),
                 style: const TextStyle(fontSize: 10, color: _muted),
               ),
               trailing: Text(
@@ -1221,7 +1258,7 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
                 ),
                 style: TextStyle(
                   fontSize: 12,
-                  color: transaction.type == 'income' ? _green : _white,
+                  color: transaction.type == 'income' ? _income : _white,
                 ),
               ),
             ),
@@ -1374,11 +1411,11 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 21, color: active ? _purple : _muted),
+            Icon(icon, size: 21, color: active ? _green : _muted),
             const SizedBox(height: 5),
             Text(
               label,
-              style: TextStyle(fontSize: 10, color: active ? _purple : _muted),
+              style: TextStyle(fontSize: 10, color: active ? _green : _muted),
             ),
           ],
         ),

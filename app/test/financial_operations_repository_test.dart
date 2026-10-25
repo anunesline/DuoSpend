@@ -136,6 +136,106 @@ void main() {
       );
       expect(visibleTransactions, hasLength(1));
       expect(visibleTransactions.single.isFinanciallySettled, isTrue);
+      final operation = await firestore
+          .collection('financialOperations')
+          .doc('${obligation.id}:wallet-impact:v1')
+          .get();
+      expect(operation.exists, isTrue);
+      expect(operation.data()!['sourceId'], financialWallet.id);
+      expect(operation.data()!['direction'], 'debit');
+      expect(operation.data()!['state'], 'applied');
+    });
+
+    test('criação imediata grava transação, impacto e operação uma vez', () async {
+      final firestore = FakeFirebaseFirestore();
+      final financialWallet = wallet(id: 'financial-wallet');
+      final transactionWallet = wallet(id: 'transaction-wallet');
+      final item = transaction(
+        id: 'immediate-1',
+        walletId: transactionWallet.id,
+        financialStatus: 'settled',
+      ).copyWith(financialSettledAt: DateTime(2026, 8, 10, 12));
+      await firestore
+          .collection('wallets')
+          .doc(financialWallet.id)
+          .set(financialWallet.toMap());
+      final repository = TransactionRepository(
+        firestore: firestore,
+        auth: signedInAuth(),
+      );
+
+      await repository.addTransactionsWithFinancialImpact(
+        [item],
+        transactionWallet: transactionWallet,
+        financialWallet: financialWallet,
+      );
+      await repository.addTransactionsWithFinancialImpact(
+        [item],
+        transactionWallet: transactionWallet,
+        financialWallet: financialWallet,
+      );
+
+      final savedWallet = await firestore
+          .collection('wallets')
+          .doc(financialWallet.id)
+          .get();
+      final operation = await firestore
+          .collection('financialOperations')
+          .doc('${item.id}:wallet-impact:v1')
+          .get();
+      expect(savedWallet.data()!['balance'], 900);
+      expect(operation.exists, isTrue);
+      expect(operation.data()!['amount'], 100);
+      expect(
+        await repository.getTransactionsByWallet(
+          transactionWallet.id,
+          wallet: transactionWallet,
+        ),
+        hasLength(1),
+      );
+    });
+
+    test('transação antiga sem operação não recebe impacto presumido', () async {
+      final firestore = FakeFirebaseFirestore();
+      final financialWallet = wallet(id: 'financial-wallet');
+      final transactionWallet = wallet(id: 'transaction-wallet');
+      final item = transaction(
+        id: 'legacy-1',
+        walletId: transactionWallet.id,
+        financialStatus: 'settled',
+      );
+      await firestore
+          .collection('wallets')
+          .doc(financialWallet.id)
+          .set(financialWallet.toMap());
+      await firestore
+          .collection('users')
+          .doc(userId)
+          .collection('transactions')
+          .doc(item.id)
+          .set(item.toMap());
+      final repository = TransactionRepository(
+        firestore: firestore,
+        auth: signedInAuth(),
+      );
+
+      await expectLater(
+        repository.addTransactionsWithFinancialImpact(
+          [item],
+          transactionWallet: transactionWallet,
+          financialWallet: financialWallet,
+        ),
+        throwsA(isA<StateError>()),
+      );
+      final savedWallet = await firestore
+          .collection('wallets')
+          .doc(financialWallet.id)
+          .get();
+      expect(savedWallet.data()!['balance'], 1000);
+      expect(
+        (await firestore.collection('financialOperations').get()).docs,
+        isEmpty,
+      );
     });
 
     test('receita recebida aumenta saldo e permanece em Transações', () async {
@@ -486,7 +586,7 @@ void main() {
 
       final invoices = await repository.getInvoices(cardId: card.id);
       final byReference = {
-        for (final invoice in invoices) => invoice.referenceMonth: invoice.total,
+        for (final invoice in invoices) invoice.referenceMonth: invoice.total,
       };
 
       expect(installments, hasLength(3));

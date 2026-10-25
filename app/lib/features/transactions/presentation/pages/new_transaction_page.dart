@@ -22,6 +22,8 @@ import '../../../home/data/models/credit_card_model.dart';
 import '../../../home/data/models/wallet_model.dart';
 import '../../../home/data/repositories/credit_card_repository.dart';
 import '../../../household_routines/domain/services/household_scope_id.dart';
+import '../../../finances/domain/services/custom_category_taxonomy.dart';
+import '../../../finances/presentation/widgets/custom_category_dialog.dart';
 import '../../../auth/data/repositories/user_repository.dart';
 import '../../data/models/transaction_item_model.dart';
 import '../../data/models/product_model.dart';
@@ -93,6 +95,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
   String selectedSplitType = FinancialSplitRules.splitTypeEqual;
   double currentUserSplitPercent = 50;
   PaymentMethod selectedPaymentMethod = PaymentMethod.pix;
+  bool _paymentPending = false;
   String? selectedCreditCardId;
   late String _contextWalletId;
   List<CreditCardModel> _creditCards = const [];
@@ -106,6 +109,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
   DateTime firstInstallmentDate = DateTime.now();
   DateTime transactionDate = DateTime.now();
   TaxonomyItem selectedCategory = DuoTaxonomy.items.first;
+  List<TaxonomyItem> _availableCategories = DuoTaxonomy.items;
   TaxonomyItem? selectedSubcategory =
       DuoTaxonomy.items.first.children.isNotEmpty
       ? DuoTaxonomy.items.first.children.first
@@ -121,10 +125,44 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
     _syncFinancialCategory();
     _applyReceiptDraft();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadCustomCategories();
       _initializeFinancialWalletSelection();
       _loadCreditCards();
       _loadPartnerDisplayName();
     });
+  }
+
+  Future<void> _loadCustomCategories() async {
+    final userId = FirebaseAuth.instance.currentUser?.uid;
+    if (userId == null || userId.isEmpty) return;
+    final wallet = widget.walletContext.wallets.where((item) => item.id == _contextWalletId).firstOrNull;
+    final scopeId = wallet?.isShared == true ? 'wallet:${wallet!.id}' : 'user:$userId';
+    try {
+      final categories = await CustomCategoryTaxonomy.load(scopeId: scopeId);
+      if (!mounted) return;
+      setState(() {
+        _availableCategories = categories;
+        selectedCategory = categories.firstWhere(
+          (item) => item.name == selectedCategory.name,
+          orElse: () => categories.first,
+        );
+        final previousSubcategoryName = selectedSubcategory?.name;
+        selectedSubcategory = previousSubcategoryName == null
+            ? null
+            : selectedCategory.children
+                  .where((item) => item.name == previousSubcategoryName)
+                  .firstOrNull;
+      });
+    } catch (_) {}
+  }
+
+  String? _categoryScopeId() {
+    final userId = FirebaseAuth.instance.currentUser?.uid;
+    if (userId == null || userId.isEmpty) return null;
+    final wallet = widget.walletContext.wallets
+        .where((item) => item.id == _contextWalletId)
+        .firstOrNull;
+    return wallet?.isShared == true ? 'wallet:${wallet!.id}' : 'user:$userId';
   }
 
   void _applyReceiptDraft([ReceiptTransactionDraft? importedDraft]) {
@@ -236,24 +274,6 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
     );
   }
 
-  WalletModel _resolveTransactionWallet({
-    required WalletModel activeWallet,
-    required String currentUserId,
-    required String purchaseDestination,
-  }) {
-    final requiresSharedContext =
-        purchaseDestination == FinancialSplitRules.purchaseForPartner ||
-        purchaseDestination == FinancialSplitRules.purchaseForBoth;
-    if (!requiresSharedContext) return activeWallet;
-    if (activeWallet.isShared && activeWallet.hasPartner) return activeWallet;
-    final sharedWallet = _resolveConnectedSharedWallet(
-      currentUserId: currentUserId,
-    );
-    if (sharedWallet == null)
-      throw Exception('Não foi possível identificar a carteira compartilhada.');
-    return sharedWallet;
-  }
-
   Future<void> _loadPartnerDisplayName() async {
     final currentUser = FirebaseAuth.instance.currentUser;
     final activeWallet = _resolveActiveWallet();
@@ -292,7 +312,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
     final items = purchaseController.items;
     if (items.isEmpty) {
       setState(() {
-        selectedCategory = DuoTaxonomy.items.first;
+        selectedCategory = _availableCategories.first;
         selectedSubcategory = selectedCategory.children.isNotEmpty
             ? selectedCategory.children.first
             : null;
@@ -332,7 +352,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
           : current;
     });
     TaxonomyItem? category;
-    for (final candidate in DuoTaxonomy.items) {
+    for (final candidate in _availableCategories) {
       if (candidate.name == categoryName) {
         category = candidate;
         break;
@@ -619,6 +639,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
           productRepository: widget.productRepository,
           currentMemberId: members.currentId,
           partnerMemberId: members.partnerId,
+          categoryScopeId: _categoryScopeId(),
           currentMemberLabel: 'Eu',
           partnerMemberLabel: members.partnerLabel,
         ),
@@ -645,6 +666,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
           productRepository: widget.productRepository,
           currentMemberId: members.currentId,
           partnerMemberId: members.partnerId,
+          categoryScopeId: _categoryScopeId(),
           currentMemberLabel: 'Eu',
           partnerMemberLabel: members.partnerLabel,
         ),
@@ -836,9 +858,12 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
     }
     var financialWalletId = payerMemberId == user.uid
         ? _resolveSelectedFinancialWalletId()
-        : null;
+        : selectedOriginWalletId ?? _contextWalletId;
     String? paymentSourceId;
-    if (selectedPaymentMethod.isCreditCard) {
+    if (_paymentPending) {
+      financialWalletId = null;
+      paymentSourceId = null;
+    } else if (selectedPaymentMethod.isCreditCard) {
       if (payerMemberId != user.uid) {
         _showMessage(
           'Somente o titular pode lançar uma compra no próprio cartão.',
@@ -865,12 +890,9 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
     } else if (selectedPaymentMethod.requiresPaymentSource) {
       paymentSourceId = financialWalletId;
     }
-    if (!selectedPaymentMethod.isCreditCard) {
-      financialWalletId = transactionWallet.id;
-    }
-    if (!selectedPaymentMethod.isCreditCard && financialWalletId == null) {
+    if (!_paymentPending && !selectedPaymentMethod.isCreditCard && financialWalletId == null) {
       _showMessage(
-        'Selecione uma conta de origem para registrar esta movimentação.',
+        'Selecione uma carteira de origem autorizada para registrar esta movimentação.',
       );
       return;
     }
@@ -940,6 +962,9 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
         financialWalletId: financialWalletId,
         paymentMethod: selectedPaymentMethod,
         paymentSourceId: paymentSourceId,
+        createdByUserId: user.uid,
+        plannedPayerMemberId: payerMemberId,
+        paymentPending: _paymentPending,
         transactionDate: transactionDate,
         householdListScopeId: HouseholdScopeId.forContext(
           currentUserId: user.uid,
@@ -1082,6 +1107,15 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
     padding: const EdgeInsets.all(AppSpacing.lg),
     child: Column(
       children: [
+        if (enabled && widget.walletContext.selectedWalletIsShared)
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Ainda não foi pago'),
+            subtitle: const Text('O responsável poderá pagar depois.'),
+            value: _paymentPending,
+            onChanged: (value) => setState(() => _paymentPending = value),
+          ),
+        if (!_paymentPending) ...[
         DuoDropdown<PaymentMethod>(
           label: 'Forma de pagamento',
           value: selectedPaymentMethod,
@@ -1136,6 +1170,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
               padding: EdgeInsets.only(top: 10),
               child: Text('Nenhum cartão cadastrado. Adicione um pela Home.'),
             ),
+        ],
         ],
       ],
     ),
@@ -1290,7 +1325,27 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 12),
-            for (final category in DuoTaxonomy.items)
+            ListTile(
+              leading: const Icon(Icons.add),
+              title: const Text('+ Nova categoria'),
+              onTap: () async {
+                final created = await showCustomCategoryDialog(
+                  context: context,
+                  scopeId: _categoryScopeId()!,
+                );
+                if (created == null || !mounted) return;
+                final categories = await CustomCategoryTaxonomy.load(
+                  scopeId: _categoryScopeId()!,
+                );
+                setState(() {
+                  _availableCategories = categories;
+                  selectedCategory = categories.firstWhere((item) => item.id == created.id);
+                  selectedSubcategory = selectedCategory.children.firstOrNull;
+                });
+                if (sheetContext.mounted) Navigator.pop(sheetContext);
+              },
+            ),
+            for (final category in _availableCategories)
               ExpansionTile(
                 key: ValueKey(category.id),
                 initiallyExpanded: category.id == selectedCategory.id,
@@ -1306,6 +1361,28 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
                         Navigator.pop(sheetContext);
                       },
                     ),
+                  ListTile(
+                    leading: const Icon(Icons.add),
+                    title: const Text('+ Nova subcategoria'),
+                    onTap: () async {
+                      final created = await showCustomCategoryDialog(
+                        context: context,
+                        scopeId: _categoryScopeId()!,
+                        parentId: category.id,
+                        parentName: category.name,
+                      );
+                      if (created == null || !mounted) return;
+                      final categories = await CustomCategoryTaxonomy.load(
+                        scopeId: _categoryScopeId()!,
+                      );
+                      setState(() {
+                        _availableCategories = categories;
+                        selectedCategory = categories.firstWhere((item) => item.id == category.id);
+                        selectedSubcategory = selectedCategory.children.firstWhere((item) => item.id == created.id);
+                      });
+                      if (sheetContext.mounted) Navigator.pop(sheetContext);
+                    },
+                  ),
                   for (final subcategory in category.children)
                     ListTile(
                       leading: Text(subcategory.icon),
@@ -1532,10 +1609,13 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    const Icon(
-                      Icons.info_outline,
-                      size: 17,
-                      color: transactionAccent,
+                    const Tooltip(
+                      message: 'A divisão desta despesa segue a configuração escolhida.',
+                      child: Icon(
+                        Icons.info_outline,
+                        size: 17,
+                        color: transactionAccent,
+                      ),
                     ),
                   ],
                 ),

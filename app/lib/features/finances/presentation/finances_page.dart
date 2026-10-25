@@ -21,6 +21,7 @@ class FinancesPage extends StatefulWidget {
       onReports,
       onGoals,
       onAccountsChanged;
+  final Future<void> Function()? onCategories;
   final bool hasWallet;
   final VoidCallback onProfile, onNotifications;
   final bool hasPendingItems;
@@ -42,6 +43,7 @@ class FinancesPage extends StatefulWidget {
     required this.onReports,
     required this.onGoals,
     required this.onAccountsChanged,
+    this.onCategories,
     required this.hasWallet,
     required this.onProfile,
     required this.onNotifications,
@@ -152,19 +154,27 @@ class _FinancesPageState extends State<FinancesPage> {
         () => _open('Cartões', widget.onCards, needsWallet: false),
       ),
       (
-        'Contas a pagar',
+        'Calendário',
         'Boletos, assinaturas e despesas fixas',
-        Icons.receipt_long_outlined,
+        Icons.calendar_month_outlined,
         OrbitHomeTokens.amber,
-        () => _open('Contas a pagar', widget.onBills),
+        () => _open('Calendário', widget.onBills),
       ),
       (
         'Orçamentos',
         'Planeje e acompanhe seus gastos',
-        Icons.calendar_month_outlined,
+        Icons.account_balance_wallet_outlined,
         OrbitHomeTokens.cyan,
         () => _open('Orçamentos', widget.onBudgets),
       ),
+      if (widget.onCategories != null)
+        (
+          'Categorias',
+          'Gerencie categorias e subcategorias personalizadas',
+          Icons.category_outlined,
+          OrbitHomeTokens.cyan,
+          () => _open('Categorias', widget.onCategories!, needsWallet: false),
+        ),
       (
         'Transações',
         'Veja todo o seu histórico',
@@ -183,7 +193,7 @@ class _FinancesPageState extends State<FinancesPage> {
         'Metas',
         'Conquiste seus objetivos',
         Icons.emoji_objects_outlined,
-        OrbitHomeTokens.purple,
+        OrbitHomeTokens.green,
         () => _open('Metas', widget.onGoals),
       ),
     ];

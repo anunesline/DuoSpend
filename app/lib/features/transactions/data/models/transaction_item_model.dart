@@ -4,6 +4,9 @@ class TransactionItemModel {
   final String id;
   final String transactionId;
   final String? productId;
+  /// Optional global catalog identity. Legacy items keep these fields null.
+  final String? canonicalProductId;
+  final String? variantId;
   final String? merchantId;
 
   final String name;
@@ -40,6 +43,8 @@ class TransactionItemModel {
     required this.id,
     required this.transactionId,
     this.productId,
+    this.canonicalProductId,
+    this.variantId,
     this.merchantId,
     required this.name,
     required this.brand,
@@ -70,6 +75,8 @@ class TransactionItemModel {
   TransactionItemModel copyWith({
     String? transactionId,
     String? productId,
+    String? canonicalProductId,
+    String? variantId,
     String? merchantId,
     String? barcode,
     String? printedCode,
@@ -80,6 +87,8 @@ class TransactionItemModel {
       id: id,
       transactionId: transactionId ?? this.transactionId,
       productId: productId ?? this.productId,
+      canonicalProductId: canonicalProductId ?? this.canonicalProductId,
+      variantId: variantId ?? this.variantId,
       merchantId: merchantId ?? this.merchantId,
       name: name,
       brand: brand,
@@ -105,6 +114,8 @@ class TransactionItemModel {
       'id': id,
       'transactionId': transactionId,
       'productId': productId,
+      'canonicalProductId': canonicalProductId,
+      'variantId': variantId,
       'merchantId': merchantId,
       'name': name,
       'brand': brand,
@@ -132,6 +143,8 @@ class TransactionItemModel {
       id: map['id'] ?? '',
       transactionId: map['transactionId'] ?? '',
       productId: map['productId'],
+      canonicalProductId: map['canonicalProductId']?.toString(),
+      variantId: map['variantId']?.toString(),
       merchantId: map['merchantId'],
       name: map['name'] ?? '',
       brand: map['brand'] ?? '',

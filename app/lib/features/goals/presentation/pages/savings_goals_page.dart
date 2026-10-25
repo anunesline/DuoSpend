@@ -1259,7 +1259,7 @@ class _HistorySheet extends StatelessWidget {
                         final movement = movements[index];
                         final contribution = movement.isContribution;
                         final color = contribution
-                            ? OrbitHomeTokens.green
+                            ? OrbitHomeTokens.income
                             : OrbitHomeTokens.red;
                         return Container(
                           padding: const EdgeInsets.all(14),

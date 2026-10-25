@@ -4,6 +4,7 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:app/features/home/data/models/credit_card_model.dart';
 import 'package:app/features/home/data/models/credit_card_invoice_model.dart';
+import 'package:app/features/home/data/models/wallet_model.dart';
 import 'package:app/features/home/data/repositories/credit_card_repository.dart';
 import 'package:app/features/transactions/data/models/transaction_model.dart';
 import 'package:app/features/wallet/presentation/controllers/credit_card_controller.dart';
@@ -66,6 +67,7 @@ class VisualCardRepository extends CreditCardRepository {
   @override
   Future<List<TransactionModel>> getCardPurchases({
     required String cardId,
+    WalletModel? transactionWallet,
   }) async => empty
       ? []
       : [

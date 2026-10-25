@@ -16,6 +16,7 @@ dependencies:
   firebase_core: ^3.0.0
   firebase_auth: ^5.7.0
   cloud_firestore: ^5.0.0
+  cloud_functions: ^5.1.0
   google_sign_in: ^6.2.1
   flutter_riverpod: ^2.6.1
   image_picker: ^1.2.3
@@ -30,6 +31,8 @@ dependencies:
   shared_preferences: ^2.5.4
 
 dev_dependencies:
+  integration_test:
+    sdk: flutter
   flutter_launcher_icons: ^0.14.4
   flutter_test:
     sdk: flutter

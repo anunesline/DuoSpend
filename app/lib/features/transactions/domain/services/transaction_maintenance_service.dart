@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 
 import '../../../home/data/models/credit_card_invoice_model.dart';
 import '../../../home/data/models/credit_card_model.dart';
@@ -7,6 +8,7 @@ import '../../../home/data/models/wallet_model.dart';
 import '../../../home/data/repositories/wallet_repository.dart';
 import '../../../../shared/knowledge/taxonomy/duo_taxonomy.dart';
 import '../../data/models/transaction_model.dart';
+import '../financial_split/financial_split_rules.dart';
 import '../models/recurring_transaction_frequency.dart';
 import 'recurring_transaction_service.dart';
 import '../purchase/services/balance_settlement_synchronizer.dart';
@@ -24,17 +26,18 @@ class TransactionMaintenanceService {
     FirebaseAuth? auth,
     WalletRepository? walletRepository,
     BalanceSettlementSynchronizer? settlementSynchronizer,
-  })  : _firestore = firestore ?? FirebaseFirestore.instance,
-        _auth = auth ?? FirebaseAuth.instance,
-        _walletRepository = walletRepository ?? WalletRepository(),
-        _settlementSynchronizer =
-            settlementSynchronizer ?? BalanceSettlementSynchronizer();
+  }) : _firestore = firestore ?? FirebaseFirestore.instance,
+       _auth = auth ?? FirebaseAuth.instance,
+       _walletRepository = walletRepository ?? WalletRepository(),
+       _settlementSynchronizer =
+           settlementSynchronizer ?? BalanceSettlementSynchronizer();
 
   Future<TransactionModel> updateTransaction({
     required TransactionModel original,
     required String description,
     required double value,
     required DateTime date,
+    DateTime? dueDate,
     required String category,
     required String subcategory,
     String? notes,
@@ -75,7 +78,10 @@ class TransactionMaintenanceService {
       description: normalizedDescription,
       value: value,
       date: date,
-      category: normalizedCategory.isEmpty ? original.category : normalizedCategory,
+      dueDate: dueDate ?? original.dueDate,
+      category: normalizedCategory.isEmpty
+          ? original.category
+          : normalizedCategory,
       subcategory: normalizedSubcategory.isEmpty
           ? original.subcategory
           : normalizedSubcategory,
@@ -93,12 +99,173 @@ class TransactionMaintenanceService {
       return updated;
     }
 
-    final financialWallet = await _resolveFinancialWallet(original);
-    final financialReference = _financialWalletReference(
-      userId: userId,
-      walletId: financialWallet.id,
+    final result = await FirebaseFunctions.instance
+        .httpsCallable('correctSettledTransaction')
+        .call({
+          'action': 'valueCorrection',
+          'transactionId': original.id,
+          'transactionWalletId': original.walletId,
+          'newValue': value,
+          'description': normalizedDescription,
+          'date': date.toIso8601String(),
+          'dueDate': dueDate?.toIso8601String(),
+          'category': normalizedCategory,
+          'subcategory': normalizedSubcategory,
+          'notes': notes?.trim(),
+        });
+    return TransactionModel.fromMap(
+      Map<String, dynamic>.from(
+        Map<String, dynamic>.from(result.data as Map)['transaction'] as Map,
+      ),
     );
-    final balanceDelta = _balanceEffect(updated) - _balanceEffect(original);
+  }
+
+  /// Moves the transaction record between Solo/Nos wallet collections and,
+  /// when there is ledger evidence, moves the persisted balance effect too.
+  Future<TransactionModel> migrateTransactionWallet({
+    required TransactionModel original,
+    required WalletModel destinationWallet,
+  }) async {
+    final userId = _requireUserId();
+    final sourceWallet = await _requireTransactionWallet(original.walletId);
+    _validateCanManage(original, sourceWallet, userId);
+    if (!destinationWallet.hasMember(userId)) {
+      throw StateError('Você não participa da carteira de destino.');
+    }
+    if (destinationWallet.id == sourceWallet.id) return original;
+    if (original.paymentMethod == 'creditCard') {
+      throw StateError('Compras no crédito permanecem vinculadas à fatura.');
+    }
+    if (original.isFinanciallySettled) {
+      throw StateError(
+        'Transações efetivadas não podem mudar de carteira pelo Flutter. '
+        'É necessária uma operação de backend para preservar o histórico.',
+      );
+    }
+
+    final updated = original.copyWith(walletId: destinationWallet.id);
+    final sourceReference = _transactionReference(
+      userId: userId,
+      wallet: sourceWallet,
+      transactionId: original.id,
+    );
+    final destinationReference = _transactionReference(
+      userId: userId,
+      wallet: destinationWallet,
+      transactionId: original.id,
+    );
+    final migrationReference = _firestore
+        .collection('financialOperations')
+        .doc(
+          '${original.id}:wallet-migration:${sourceWallet.id}:${destinationWallet.id}',
+        );
+    await _firestore.runTransaction((firestoreTransaction) async {
+      final migration = await firestoreTransaction.get(migrationReference);
+      if (migration.exists) return;
+      final persistedDocument = await firestoreTransaction.get(sourceReference);
+      if (!persistedDocument.exists || persistedDocument.data() == null) {
+        throw StateError('Transação não encontrada.');
+      }
+      final persisted = TransactionModel.fromMap(persistedDocument.data()!);
+      if (persisted.isFinanciallySettled != original.isFinanciallySettled ||
+          !_sameAmount(persisted.value, original.value)) {
+        throw StateError(
+          'A transação mudou. Atualize a tela e tente novamente.',
+        );
+      }
+      firestoreTransaction.delete(sourceReference);
+      firestoreTransaction.set(destinationReference, updated.toMap());
+      firestoreTransaction.set(migrationReference, {
+        'operationType': 'transactionWalletMigration',
+        'transactionId': original.id,
+        'sourceWalletId': sourceWallet.id,
+        'destinationWalletId': destinationWallet.id,
+        'actorUserId': userId,
+        'state': 'applied',
+        'createdAt': DateTime.now().toIso8601String(),
+      });
+    });
+    return updated;
+  }
+
+  /// Changes the payer and financial source as one financial operation.
+  ///
+  /// For an already settled transaction, the previous source is reversed and
+  /// the new source is applied in the same Firestore transaction. This method
+  /// deliberately does not support credit-card purchases: their source is a
+  /// card/fatura contract, not a wallet balance.
+  Future<TransactionModel> updateFinancialAssignment({
+    required TransactionModel original,
+    required String payerMemberId,
+    required String financialWalletId,
+  }) async {
+    final userId = _requireUserId();
+    final transactionWallet = await _requireTransactionWallet(
+      original.walletId,
+    );
+    _validateCanManage(original, transactionWallet, userId);
+
+    if (original.paymentMethod == 'creditCard') {
+      throw StateError(
+        'A origem financeira de compras no crédito pertence à fatura.',
+      );
+    }
+
+    final payer = payerMemberId.trim();
+    final sourceId = financialWalletId.trim();
+    if (payer.isEmpty || sourceId.isEmpty) {
+      throw ArgumentError('Informe pagador e carteira de origem.');
+    }
+
+    final sourceWallet = await _walletRepository.getWalletById(sourceId);
+    if (sourceWallet == null || !sourceWallet.hasMember(userId)) {
+      throw StateError('A carteira de origem não está disponível para você.');
+    }
+    if (sourceWallet.isIndividual && !sourceWallet.isOwner(payer)) {
+      throw StateError('A carteira pessoal não pertence ao pagador.');
+    }
+    if (sourceWallet.isShared && !sourceWallet.hasMember(payer)) {
+      throw StateError('O pagador não participa da carteira compartilhada.');
+    }
+
+    final updated = original.copyWith(
+      paidByMemberId: payer,
+      paymentSourceId: sourceWallet.id,
+    );
+    final transactionReference = _transactionReference(
+      userId: userId,
+      wallet: transactionWallet,
+      transactionId: original.id,
+    );
+    final newSourceReference = _financialWalletReference(
+      userId: userId,
+      walletId: sourceWallet.id,
+    );
+    final oldSource = await _resolveFinancialWallet(original);
+    final oldSourceReference = _financialWalletReference(
+      userId: userId,
+      walletId: oldSource.id,
+    );
+    final assignmentReference = _firestore
+        .collection('financialOperations')
+        .doc('${original.id}:financial-assignment:${oldSource.id}:$sourceId');
+
+    if (original.isFinanciallySettled) {
+      final result = await FirebaseFunctions.instance
+          .httpsCallable('correctSettledTransaction')
+          .call({
+            'action': 'assignmentCorrection',
+            'transactionId': original.id,
+            'transactionWalletId': original.walletId,
+            'newSourceWalletId': sourceWallet.id,
+            'newPayerMemberId': payer,
+          });
+      return TransactionModel.fromMap(
+        Map<String, dynamic>.from(
+          Map<String, dynamic>.from(result.data as Map)['transaction'] as Map,
+        ),
+      );
+    }
 
     await _firestore.runTransaction((firestoreTransaction) async {
       final persistedDocument = await firestoreTransaction.get(
@@ -108,20 +275,137 @@ class TransactionMaintenanceService {
         throw StateError('Transação não encontrada.');
       }
       final persisted = TransactionModel.fromMap(persistedDocument.data()!);
-      if (!_sameAmount(persisted.value, original.value)) {
-        throw StateError('A transação mudou. Atualize a tela e tente novamente.');
+      if (persisted.isFinanciallySettled != original.isFinanciallySettled ||
+          !_sameAmount(persisted.value, original.value)) {
+        throw StateError(
+          'A transação mudou. Atualize a tela e tente novamente.',
+        );
       }
 
       firestoreTransaction.update(transactionReference, updated.toMap());
-      if (balanceDelta.abs() >= 0.005) {
-        firestoreTransaction.update(financialReference, {
-          'balance': FieldValue.increment(balanceDelta),
+      if (persisted.isFinanciallySettled && oldSource.id != sourceWallet.id) {
+        final effect = _balanceEffect(persisted);
+        firestoreTransaction.update(oldSourceReference, {
+          'balance': FieldValue.increment(-effect),
           'updatedAt': DateTime.now().toIso8601String(),
+        });
+        firestoreTransaction.update(newSourceReference, {
+          'balance': FieldValue.increment(effect),
+          'updatedAt': DateTime.now().toIso8601String(),
+        });
+      }
+      if (oldSource.id != sourceWallet.id ||
+          persisted.paidByMemberId?.trim() != payer) {
+        firestoreTransaction.set(assignmentReference, {
+          'operationType': 'financialAssignmentMigration',
+          'transactionId': original.id,
+          'sourceWalletId': oldSource.id,
+          'destinationWalletId': sourceWallet.id,
+          'previousPayerMemberId': persisted.paidByMemberId,
+          'payerMemberId': payer,
+          'amount': persisted.value,
+          'direction': persisted.type == 'income' ? 'credit' : 'debit',
+          'state': 'applied',
+          'actorUserId': userId,
+          'createdAt': DateTime.now().toIso8601String(),
         });
       }
     });
 
     return updated;
+  }
+
+  /// Changes only who is expected to pay a pending shared transaction.
+  ///
+  /// This is metadata, not a financial assignment: it must not select a
+  /// source, settle the transaction, move balances, or write a ledger entry.
+  Future<TransactionModel> updatePlannedPayer({
+    required TransactionModel original,
+    required String plannedPayerMemberId,
+  }) async {
+    final userId = _requireUserId();
+    final wallet = await _requireTransactionWallet(original.walletId);
+    _validateCanManage(original, wallet, userId);
+
+    if (!wallet.isShared) {
+      throw StateError(
+        'O responsável previsto só pode ser alterado em uma transação Nós.',
+      );
+    }
+    if (original.isFinanciallySettled) {
+      throw StateError(
+        'Uma transação efetivada deve corrigir o pagador e a origem financeira.',
+      );
+    }
+
+    final plannedPayer = plannedPayerMemberId.trim();
+    if (plannedPayer.isEmpty || !wallet.hasMember(plannedPayer)) {
+      throw StateError('O responsável previsto não participa desta carteira.');
+    }
+
+    final transactionReference = _transactionReference(
+      userId: userId,
+      wallet: wallet,
+      transactionId: original.id,
+    );
+    final updated = original.copyWith(plannedPayerMemberId: plannedPayer);
+
+    await _firestore.runTransaction((firestoreTransaction) async {
+      final persistedDocument = await firestoreTransaction.get(
+        transactionReference,
+      );
+      if (!persistedDocument.exists || persistedDocument.data() == null) {
+        throw StateError('Transação não encontrada.');
+      }
+      final persisted = TransactionModel.fromMap(persistedDocument.data()!);
+      if (persisted.isFinanciallySettled) {
+        throw StateError(
+          'A transação já foi efetivada. Atualize a tela e tente novamente.',
+        );
+      }
+      firestoreTransaction.update(transactionReference, {
+        'plannedPayerMemberId': plannedPayer,
+        'paidByMemberId': null,
+      });
+    });
+
+    return updated;
+  }
+
+  /// Updates who the expense belongs to without changing who paid it or any
+  /// financial assignment. Financial shares remain untouched on purpose.
+  Future<TransactionModel> updatePurchaseContext({
+    required TransactionModel original,
+    required String purchaseFor,
+  }) async {
+    final userId = _requireUserId();
+    final wallet = await _requireTransactionWallet(original.walletId);
+    _validateCanManage(original, wallet, userId);
+
+    final normalized = purchaseFor.trim();
+    if (!FinancialSplitRules.isValidPurchaseDestination(normalized)) {
+      throw ArgumentError('Contexto da compra inválido.');
+    }
+    if (!wallet.isShared && normalized != FinancialSplitRules.purchaseForSelf) {
+      throw StateError(
+        'Contextos Parceiro e Nós exigem uma carteira compartilhada.',
+      );
+    }
+    if (normalized == original.purchaseFor) return original;
+
+    final reference = _transactionReference(
+      userId: userId,
+      wallet: wallet,
+      transactionId: original.id,
+    );
+    await _firestore.runTransaction((transaction) async {
+      final document = await transaction.get(reference);
+      if (!document.exists || document.data() == null) {
+        throw StateError('Transação não encontrada.');
+      }
+      transaction.update(reference, {'purchaseFor': normalized});
+    });
+    return original.copyWith(purchaseFor: normalized);
   }
 
   /// Splits a recurring template at the selected occurrence instead of
@@ -143,7 +427,8 @@ class TransactionMaintenanceService {
     }
     if (original.isFinanciallySettled) {
       throw StateError(
-        'Uma ocorrência recorrente já efetivada não pode alterar a série.');
+        'Uma ocorrência recorrente já efetivada não pode alterar a série.',
+      );
     }
 
     final userId = _requireUserId();
@@ -156,8 +441,11 @@ class TransactionMaintenanceService {
       throw ArgumentError('Confira descrição e valor.');
     }
     if (original.paymentMethod == 'creditCard' &&
-        (!_sameAmount(original.value, value) || !_sameMoment(original.date, date))) {
-      throw StateError('Em compras no crédito, valor e data pertencem à fatura.');
+        (!_sameAmount(original.value, value) ||
+            !_sameMoment(original.date, date))) {
+      throw StateError(
+        'Em compras no crédito, valor e data pertencem à fatura.',
+      );
     }
     if (original.hasFinancialSplit && !_sameAmount(original.value, value)) {
       throw StateError('Altere a divisão financeira recriando o lançamento.');
@@ -165,8 +453,10 @@ class TransactionMaintenanceService {
 
     final recurringId = original.recurringId?.trim();
     final frequencyValue = original.recurringFrequency;
-    if (recurringId == null || recurringId.isEmpty ||
-        frequencyValue == null || frequencyValue.trim().isEmpty) {
+    if (recurringId == null ||
+        recurringId.isEmpty ||
+        frequencyValue == null ||
+        frequencyValue.trim().isEmpty) {
       throw StateError('A recorrência está incompleta.');
     }
     final recurrence = const RecurringTransactionService();
@@ -196,7 +486,8 @@ class TransactionMaintenanceService {
       currentDate: occurrences[index],
       frequency: frequency,
     );
-    final hasNext = original.recurringNeverEnds ||
+    final hasNext =
+        original.recurringNeverEnds ||
         (original.recurringEndDate != null &&
             !next.isAfter(original.recurringEndDate!));
 
@@ -205,7 +496,9 @@ class TransactionMaintenanceService {
       description: normalizedDescription,
       value: value,
       date: date,
-      category: normalizedCategory.isEmpty ? original.category : normalizedCategory,
+      category: normalizedCategory.isEmpty
+          ? original.category
+          : normalizedCategory,
       subcategory: normalizedSubcategory.isEmpty
           ? original.subcategory
           : normalizedSubcategory,
@@ -229,20 +522,26 @@ class TransactionMaintenanceService {
     );
 
     await _firestore.runTransaction((firestoreTransaction) async {
-      final existingOccurrence = await firestoreTransaction.get(occurrenceReference);
+      final existingOccurrence = await firestoreTransaction.get(
+        occurrenceReference,
+      );
       if (existingOccurrence.exists && existingOccurrence.data() != null) {
         final persisted = TransactionModel.fromMap(existingOccurrence.data()!);
         if (persisted.isFinanciallySettled) {
-          throw StateError('Uma ocorrência já efetivada não pode ser reescrita.');
+          throw StateError(
+            'Uma ocorrência já efetivada não pode ser reescrita.',
+          );
         }
       }
       if (previous == null) {
         firestoreTransaction.delete(transactionReference);
       } else {
-        firestoreTransaction.update(transactionReference, original.copyWith(
-          recurringEndDate: previous,
-          recurringNeverEnds: false,
-        ).toMap());
+        firestoreTransaction.update(
+          transactionReference,
+          original
+              .copyWith(recurringEndDate: previous, recurringNeverEnds: false)
+              .toMap(),
+        );
       }
       firestoreTransaction.set(occurrenceReference, editedOccurrence.toMap());
       if (hasNext) {
@@ -259,7 +558,11 @@ class TransactionMaintenanceService {
           clearFinancialSettledAt: true,
         );
         firestoreTransaction.set(
-          _transactionReference(userId: userId, wallet: wallet, transactionId: futureTemplate.id),
+          _transactionReference(
+            userId: userId,
+            wallet: wallet,
+            transactionId: futureTemplate.id,
+          ),
           futureTemplate.toMap(),
         );
       }
@@ -293,7 +596,10 @@ class TransactionMaintenanceService {
     }
 
     if (wallet.isShared) {
-      await _settlementSynchronizer.synchronize(walletId: wallet.id);
+      await _settlementSynchronizer.synchronize(
+        walletId: wallet.id,
+        wallet: wallet,
+      );
     }
   }
 
@@ -313,26 +619,10 @@ class TransactionMaintenanceService {
       return;
     }
 
-    final financialWallet = await _resolveFinancialWallet(transaction);
-    final financialReference = _financialWalletReference(
-      userId: userId,
-      walletId: financialWallet.id,
+    throw StateError(
+      'Transações efetivadas não podem ser excluídas. Registre um estorno '
+      'auditável para preservar o histórico financeiro.',
     );
-    final reversal = -_balanceEffect(transaction);
-
-    await _firestore.runTransaction((firestoreTransaction) async {
-      final persistedDocument = await firestoreTransaction.get(
-        transactionReference,
-      );
-      if (!persistedDocument.exists || persistedDocument.data() == null) {
-        return;
-      }
-      firestoreTransaction.delete(transactionReference);
-      firestoreTransaction.update(financialReference, {
-        'balance': FieldValue.increment(reversal),
-        'updatedAt': DateTime.now().toIso8601String(),
-      });
-    });
   }
 
   Future<void> _deleteCreditCardPurchase({
@@ -340,6 +630,12 @@ class TransactionMaintenanceService {
     required WalletModel wallet,
     required String userId,
   }) async {
+    throw StateError(
+      'Compras com cartão não podem ser excluídas diretamente. Preserve a '
+      'compra e registre um estorno auditável.',
+    );
+
+    /*
     final cardId = transaction.paymentSourceId?.trim();
     if (cardId == null || cardId.isEmpty) {
       throw StateError('A compra não possui um cartão de origem válido.');
@@ -390,7 +686,9 @@ class TransactionMaintenanceService {
       if (invoiceId == null || invoiceId.isEmpty) {
         throw StateError('Fatura da compra não encontrada.');
       }
-      final invoiceReference = cardReference.collection('invoices').doc(invoiceId);
+      final invoiceReference = cardReference
+          .collection('invoices')
+          .doc(invoiceId);
       final invoiceDocument = await firestoreTransaction.get(invoiceReference);
       if (!invoiceDocument.exists || invoiceDocument.data() == null) {
         throw StateError('Fatura da compra não encontrada.');
@@ -405,7 +703,9 @@ class TransactionMaintenanceService {
       }
 
       final amount = transaction.value;
-      final newTotal = (invoice.total - amount).clamp(0, double.infinity).toDouble();
+      final newTotal = (invoice.total - amount)
+          .clamp(0, double.infinity)
+          .toDouble();
       firestoreTransaction.update(cardReference, {
         'usedLimit': FieldValue.increment(-amount),
       });
@@ -420,6 +720,7 @@ class TransactionMaintenanceService {
       firestoreTransaction.delete(chargeReference);
       firestoreTransaction.delete(transactionReference);
     });
+    */
   }
 
   Future<WalletModel> _requireTransactionWallet(String walletId) async {
@@ -436,12 +737,14 @@ class TransactionMaintenanceService {
     final sourceId = transaction.paymentSourceId?.trim();
     if (sourceId != null && sourceId.isNotEmpty) {
       final wallet = await _walletRepository.getWalletById(sourceId);
-      if (wallet != null && wallet.isIndividual) return wallet;
+      if (wallet != null && wallet.hasMember(_requireUserId())) return wallet;
     }
 
     final payerId = transaction.paidByMemberId?.trim();
     if (payerId != null && payerId.isNotEmpty) {
-      final wallet = await _walletRepository.getFinancialWalletForMember(payerId);
+      final wallet = await _walletRepository.getFinancialWalletForMember(
+        payerId,
+      );
       if (wallet != null) return wallet;
     }
 
@@ -456,9 +759,15 @@ class TransactionMaintenanceService {
     if (!wallet.hasMember(userId)) {
       throw StateError('Você não participa da carteira desta transação.');
     }
-    final payer = transaction.paidByMemberId?.trim();
-    if (payer != null && payer.isNotEmpty && payer != userId) {
-      throw StateError('Somente quem lançou/pagou pode alterar esta transação.');
+    if (wallet.isShared) {
+      // Any member may correct a shared transaction. The financial source
+      // validation below still prevents access to another member's wallet.
+    } else if (transaction.isFinanciallySettled &&
+        transaction.paidByMemberId?.trim().isNotEmpty == true &&
+        transaction.paidByMemberId!.trim() != userId) {
+      throw StateError(
+        'Somente quem lançou/pagou pode alterar esta transação.',
+      );
     }
     if (wallet.isIndividual && !wallet.isOwner(userId)) {
       throw StateError('Você não pode alterar transações desta carteira.');
@@ -480,7 +789,9 @@ class TransactionMaintenanceService {
   }
 
   bool _sameDay(DateTime first, DateTime second) =>
-      first.year == second.year && first.month == second.month && first.day == second.day;
+      first.year == second.year &&
+      first.month == second.month &&
+      first.day == second.day;
 
   String _recurringOccurrenceId(String templateId, DateTime date) =>
       '$templateId-${date.toIso8601String()}';
@@ -526,3 +837,6 @@ class TransactionMaintenanceService {
     return _firestore.collection('wallets').doc(walletId);
   }
 }
+    if (original.isFinanciallyReversed && valueChanged) {
+      throw StateError('Uma transação estornada não pode alterar seu valor.');
+    }

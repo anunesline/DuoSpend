@@ -2,15 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/design_system/duo_colors.dart';
+import '../../../home/data/models/credit_card_model.dart';
 import '../../../home/data/models/wallet_model.dart';
 import '../../../home/presentation/widgets/orbit_home_chrome.dart';
 import '../../../home/presentation/widgets/orbit_home_primitives.dart';
+import '../../../auth/data/repositories/user_repository.dart';
 import '../../data/models/transaction_model.dart';
 import '../../domain/calendar/financial_calendar_entry.dart';
 import '../controllers/financial_calendar_controller.dart';
+import '../navigation/open_transaction_detail.dart';
+import 'transaction_detail_actions.dart';
 import '../transaction_timestamp_presentation.dart';
+import '../widgets/transaction_payment_sheet.dart';
 
 enum FinancialCalendarEntryContext { general, bills, commitments }
+
+enum FinancialCalendarFilter { all, pending, settled, overdue }
 
 class FinancialCalendarPage extends StatefulWidget {
   final WalletModel wallet;
@@ -18,6 +25,16 @@ class FinancialCalendarPage extends StatefulWidget {
   final FinancialCalendarEntryContext entryContext;
   final FinancialCalendarController? calendarController;
   final VoidCallback? onAdd;
+  final TransactionPaymentResourcesLoader? paymentResourcesLoader;
+  final TransactionPaymentSubmit? paymentSubmit;
+  final String? currentUserId;
+  final Future<TransactionDetailResult?> Function(
+    BuildContext,
+    TransactionModel,
+  )?
+  openTransaction;
+  final Future<Map<String, UserProfileSummary>> Function(Set<String> ids)?
+  memberNamesLoader;
 
   const FinancialCalendarPage({
     super.key,
@@ -26,6 +43,11 @@ class FinancialCalendarPage extends StatefulWidget {
     this.entryContext = FinancialCalendarEntryContext.general,
     this.calendarController,
     this.onAdd,
+    this.paymentResourcesLoader,
+    this.paymentSubmit,
+    this.currentUserId,
+    this.openTransaction,
+    this.memberNamesLoader,
   });
 
   @override
@@ -35,12 +57,85 @@ class FinancialCalendarPage extends StatefulWidget {
 class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
   late final FinancialCalendarController controller;
   bool _showValues = true;
+  FinancialCalendarFilter _filter = FinancialCalendarFilter.all;
+  String? _expandedEntryId;
+  final Map<String, TransactionModel> _updatedTransactions = {};
+  Map<String, UserProfileSummary> _memberNames = const {};
 
   @override
   void initState() {
     super.initState();
     controller = widget.calendarController ?? FinancialCalendarController();
     controller.load(wallet: widget.wallet, transactions: widget.transactions);
+    _loadMemberNames();
+  }
+
+  Future<void> _loadMemberNames() async {
+    final ids = <String>{
+      ...widget.wallet.memberIds,
+      for (final transaction in widget.transactions) ...[
+        if ((transaction.createdByUserId ?? '').trim().isNotEmpty)
+          transaction.createdByUserId!.trim(),
+        if ((transaction.plannedPayerMemberId ?? '').trim().isNotEmpty)
+          transaction.plannedPayerMemberId!.trim(),
+        if ((transaction.paidByMemberId ?? '').trim().isNotEmpty)
+          transaction.paidByMemberId!.trim(),
+      ],
+    };
+    try {
+      final loaded = widget.memberNamesLoader != null
+          ? await widget.memberNamesLoader!(ids)
+          : await UserRepository().getUserProfileSummaries(ids);
+      if (mounted) setState(() => _memberNames = loaded);
+    } catch (_) {
+      // Missing profiles keep neutral labels; technical ids are never shown.
+    }
+  }
+
+  String _entryId(FinancialCalendarEntry entry) {
+    final transaction = entry.transaction;
+    if (transaction == null) return '${entry.kind.name}:${entry.date}';
+    return '${transaction.id}:${entry.date.millisecondsSinceEpoch}';
+  }
+
+  TransactionModel? _transactionFor(FinancialCalendarEntry entry) {
+    final transaction = entry.transaction;
+    if (transaction == null) return null;
+    return _updatedTransactions[transaction.id] ?? transaction;
+  }
+
+  void _toggleEntry(FinancialCalendarEntry entry) {
+    if (entry.transaction == null) return;
+    final id = _entryId(entry);
+    setState(() {
+      if (_expandedEntryId == id) {
+        _expandedEntryId = null;
+      } else {
+        _expandedEntryId = id;
+      }
+    });
+  }
+
+  Future<void> _editEntry(FinancialCalendarEntry entry) async {
+    final transaction = _transactionFor(entry);
+    if (transaction == null) return;
+    final result = widget.openTransaction != null
+        ? await widget.openTransaction!(context, transaction)
+        : await openTransactionDetail(
+            context,
+            transaction: transaction,
+            currentUserId: widget.currentUserId,
+          );
+    if (!mounted || result == null) return;
+    setState(() {
+      if (result.deleted) {
+        _updatedTransactions.remove(transaction.id);
+        _expandedEntryId = null;
+      } else if (result.transaction != null) {
+        _updatedTransactions[transaction.id] = result.transaction!;
+        _expandedEntryId = _entryId(entry);
+      }
+    });
   }
 
   @override
@@ -73,8 +168,8 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
 
   String get _pageTitle => switch (widget.entryContext) {
     FinancialCalendarEntryContext.general => 'Calendário',
-    FinancialCalendarEntryContext.bills => 'Contas a pagar',
-    FinancialCalendarEntryContext.commitments => 'Contas a pagar',
+    FinancialCalendarEntryContext.bills => 'Calendário',
+    FinancialCalendarEntryContext.commitments => 'Calendário',
   };
 
   String get _scopeLabel => widget.wallet.isShared
@@ -85,16 +180,35 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
       ? 'Obrigações e vencimentos · $_scopeLabel'
       : 'Planeje e organize suas finanças · $_scopeLabel';
 
-  bool _isObligation(FinancialCalendarEntry entry) =>
-      entry.isExpense &&
-      (entry.isProjected ||
-          entry.status == FinancialCalendarEntryStatus.overdue);
+  bool _isObligation(FinancialCalendarEntry entry) => entry.isExpense;
 
   List<FinancialCalendarEntry> _entriesForContext(
     List<FinancialCalendarEntry> entries,
-  ) => _obligationsMode
-      ? List.unmodifiable(entries.where(_isObligation))
-      : entries;
+  ) {
+    final scoped = _obligationsMode ? entries.where(_isObligation) : entries;
+    return List.unmodifiable(scoped.where(_matchesFilter));
+  }
+
+  bool _matchesFilter(FinancialCalendarEntry entry) {
+    return switch (_filter) {
+      FinancialCalendarFilter.all => true,
+      FinancialCalendarFilter.pending =>
+        entry.isProjected &&
+            entry.status != FinancialCalendarEntryStatus.overdue,
+      FinancialCalendarFilter.settled =>
+        !entry.isProjected &&
+            entry.status == FinancialCalendarEntryStatus.settled,
+      FinancialCalendarFilter.overdue =>
+        entry.status == FinancialCalendarEntryStatus.overdue,
+    };
+  }
+
+  String _filterLabel(FinancialCalendarFilter filter) => switch (filter) {
+    FinancialCalendarFilter.all => 'Todas',
+    FinancialCalendarFilter.pending => 'A pagar / pendentes',
+    FinancialCalendarFilter.settled => 'Pagas / efetivadas',
+    FinancialCalendarFilter.overdue => 'Atrasadas',
+  };
 
   String _entryLabel(FinancialCalendarEntry entry) {
     switch (entry.kind) {
@@ -124,7 +238,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
       case FinancialCalendarEntryKind.installment:
         return const Color(0xFF4AA3FF);
       case FinancialCalendarEntryKind.transaction:
-        return entry.isIncome ? OrbitHomeTokens.green : OrbitHomeTokens.red;
+        return entry.isIncome ? OrbitHomeTokens.income : OrbitHomeTokens.red;
     }
   }
 
@@ -145,33 +259,110 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
 
   Future<void> _settleEntry(FinancialCalendarEntry entry) async {
     final isIncome = entry.isIncome;
-    final confirmed = await showDialog<bool>(
+    if (!isIncome && entry.transaction != null) {
+      final updated = await TransactionPaymentSheet.show(
+        context,
+        transaction: entry.transaction!,
+        loadResources: widget.paymentResourcesLoader,
+        submit: widget.paymentSubmit,
+      );
+      if (updated == null || !mounted) return;
+      setState(() => _updatedTransactions[updated.id] = updated);
+      await controller.load(
+        wallet: widget.wallet,
+        transactions: widget.transactions,
+        reloadTransactions: true,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              updated.isSettledByInvoice
+                  ? 'Compra vinculada à fatura.'
+                  : 'Pagamento confirmado.',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      return;
+    }
+    final balanceCards = isIncome
+        ? const <CreditCardModel>[]
+        : await controller.eligibleBalanceCards(widget.wallet);
+    var selectedSource =
+        balanceCards.any(
+          (card) => card.id == entry.transaction?.paymentSourceId,
+        )
+        ? entry.transaction!.paymentSourceId!
+        : '__wallet__';
+    if (!mounted) return;
+    final confirmedSource = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(isIncome ? 'Confirmar recebimento' : 'Confirmar pagamento'),
-        content: Text(
-          isIncome
-              ? 'O valor será creditado na carteira vinculada.'
-              : 'O valor será debitado da carteira vinculada.',
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(
+            isIncome ? 'Confirmar recebimento' : 'Confirmar pagamento',
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                isIncome
+                    ? 'O valor será creditado na carteira vinculada.'
+                    : 'Selecione de onde saiu o dinheiro.',
+              ),
+              if (!isIncome) ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedSource,
+                  decoration: const InputDecoration(
+                    labelText: 'Origem financeira',
+                  ),
+                  items: [
+                    const DropdownMenuItem(
+                      value: '__wallet__',
+                      child: Text('Carteira bancária vinculada'),
+                    ),
+                    for (final card in balanceCards)
+                      DropdownMenuItem(
+                        value: card.id,
+                        child: Text('${card.name} · saldo/benefício'),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setDialogState(() => selectedSource = value);
+                    }
+                  },
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, selectedSource),
+              child: Text(isIncome ? 'Recebi' : 'Paguei'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(isIncome ? 'Recebi' : 'Paguei'),
-          ),
-        ],
       ),
     );
 
-    if (confirmed != true || !mounted) return;
+    if (confirmedSource == null || !mounted) return;
+    final balanceCard = confirmedSource == '__wallet__'
+        ? null
+        : balanceCards.where((card) => card.id == confirmedSource).firstOrNull;
 
     final settled = await controller.settleEntry(
       entry: entry,
       transactionWallet: widget.wallet,
+      balanceCard: balanceCard,
     );
 
     if (!mounted) return;
@@ -259,6 +450,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
                     reloadTransactions: true,
                   ),
                   child: ListView(
+                    key: const ValueKey('financial-calendar-scroll'),
                     padding: const EdgeInsets.fromLTRB(12, 6, 12, 18),
                     children: [
                       _ProjectionCard(
@@ -272,6 +464,12 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
                         onToggleValues: () {
                           setState(() => _showValues = !_showValues);
                         },
+                      ),
+                      const SizedBox(height: 10),
+                      _CalendarFilters(
+                        selected: _filter,
+                        label: _filterLabel,
+                        onChanged: (value) => setState(() => _filter = value),
                       ),
                       const SizedBox(height: 10),
                       _CalendarPanel(
@@ -297,6 +495,13 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
                         entryIcon: _entryIcon,
                         isSettling: controller.isSettling,
                         onSettle: _settleEntry,
+                        expandedEntryId: _expandedEntryId,
+                        entryId: _entryId,
+                        transactionFor: _transactionFor,
+                        onToggle: _toggleEntry,
+                        onEdit: _editEntry,
+                        memberNames: _memberNames,
+                        wallet: widget.wallet,
                         errorMessage: controller.errorMessage,
                         emptyMessage: _obligationsMode
                             ? 'Nenhuma obrigação financeira neste período.'
@@ -501,6 +706,38 @@ class _ProjectionTrendPainter extends CustomPainter {
   bool shouldRepaint(covariant _ProjectionTrendPainter oldDelegate) {
     return oldDelegate.positive != positive ||
         oldDelegate.magnitude != magnitude;
+  }
+}
+
+class _CalendarFilters extends StatelessWidget {
+  final FinancialCalendarFilter selected;
+  final String Function(FinancialCalendarFilter) label;
+  final ValueChanged<FinancialCalendarFilter> onChanged;
+
+  const _CalendarFilters({
+    required this.selected,
+    required this.label,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final filter in FinancialCalendarFilter.values) ...[
+            ChoiceChip(
+              key: ValueKey('calendar-filter-${filter.name}'),
+              label: Text(label(filter)),
+              selected: selected == filter,
+              onSelected: (_) => onChanged(filter),
+            ),
+            const SizedBox(width: 6),
+          ],
+        ],
+      ),
+    );
   }
 }
 
@@ -743,6 +980,13 @@ class _DayPanel extends StatelessWidget {
   final IconData Function(FinancialCalendarEntry) entryIcon;
   final bool isSettling;
   final Future<void> Function(FinancialCalendarEntry) onSettle;
+  final String? expandedEntryId;
+  final String Function(FinancialCalendarEntry) entryId;
+  final TransactionModel? Function(FinancialCalendarEntry) transactionFor;
+  final ValueChanged<FinancialCalendarEntry> onToggle;
+  final Future<void> Function(FinancialCalendarEntry) onEdit;
+  final Map<String, UserProfileSummary> memberNames;
+  final WalletModel wallet;
   final String? errorMessage;
   final String emptyMessage;
   final VoidCallback? onShowMonth;
@@ -757,6 +1001,13 @@ class _DayPanel extends StatelessWidget {
     required this.entryIcon,
     required this.isSettling,
     required this.onSettle,
+    required this.expandedEntryId,
+    required this.entryId,
+    required this.transactionFor,
+    required this.onToggle,
+    required this.onEdit,
+    required this.memberNames,
+    required this.wallet,
     required this.errorMessage,
     required this.emptyMessage,
     required this.onShowMonth,
@@ -818,24 +1069,53 @@ class _DayPanel extends StatelessWidget {
               ),
             )
           else
-            for (var i = 0; i < entries.length; i++) ...[
-              _EntryRow(
-                entry: entries[i],
-                label: entryLabel(entries[i]),
-                color: entryColor(entries[i]),
-                icon: entryIcon(entries[i]),
-                formattedValue: formatMoney(entries[i].value),
-                isSettling: isSettling,
-                onSettle:
-                    entries[i].isProjected &&
-                        (entries[i].kind ==
-                                FinancialCalendarEntryKind.recurring ||
-                            entries[i].transaction?.isFinanciallyPending ==
-                                true)
-                    ? () => onSettle(entries[i])
-                    : null,
+            for (final indexedEntry in entries.indexed) ...[
+              Builder(
+                builder: (context) {
+                  final entry = indexedEntry.$2;
+                  final id = entryId(entry);
+                  final expanded = expandedEntryId == id;
+                  final transaction = transactionFor(entry);
+                  return Column(
+                    children: [
+                      _EntryRow(
+                        entry: entry,
+                        label: entryLabel(entry),
+                        color: entryColor(entry),
+                        icon: entryIcon(entry),
+                        formattedValue: formatMoney(entry.value),
+                        isSettling: isSettling,
+                        onSettle:
+                            entry.isProjected &&
+                                (entry.kind ==
+                                        FinancialCalendarEntryKind.recurring ||
+                                    entry.transaction?.isFinanciallyPending ==
+                                        true)
+                            ? () => onSettle(entry)
+                            : null,
+                        onOpenDetail: entry.transaction == null
+                            ? null
+                            : () => onToggle(entry),
+                        expanded: expanded,
+                      ),
+                      if (expanded && transaction != null)
+                        _ExpandedTransactionCard(
+                          key: ValueKey('calendar-expanded-$id'),
+                          transaction: transaction,
+                          wallet: wallet,
+                          memberNames: memberNames,
+                          onPay:
+                              transaction.isFinanciallyPending &&
+                                  transaction.type != 'income'
+                              ? () => onSettle(entry)
+                              : null,
+                          onEdit: () => onEdit(entry),
+                        ),
+                    ],
+                  );
+                },
               ),
-              if (i != entries.length - 1)
+              if (indexedEntry.$1 != entries.length - 1)
                 const Divider(height: 1, indent: 52, color: DuoColors.divider),
             ],
           if (onShowMonth != null) ...[
@@ -866,6 +1146,8 @@ class _EntryRow extends StatelessWidget {
   final String formattedValue;
   final bool isSettling;
   final VoidCallback? onSettle;
+  final VoidCallback? onOpenDetail;
+  final bool expanded;
 
   const _EntryRow({
     required this.entry,
@@ -875,6 +1157,8 @@ class _EntryRow extends StatelessWidget {
     required this.formattedValue,
     required this.isSettling,
     required this.onSettle,
+    required this.onOpenDetail,
+    required this.expanded,
   });
 
   String get _temporalLabel {
@@ -888,7 +1172,7 @@ class _EntryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: onSettle == null || isSettling ? null : onSettle,
+      onTap: isSettling ? null : onOpenDetail ?? onSettle,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
@@ -962,7 +1246,7 @@ class _EntryRow extends StatelessWidget {
                   '${entry.isIncome ? '+' : '-'} $formattedValue',
                   style: TextStyle(
                     color: entry.isIncome
-                        ? OrbitHomeTokens.green
+                        ? OrbitHomeTokens.income
                         : OrbitHomeTokens.red,
                     fontSize: 10,
                     fontWeight: FontWeight.w900,
@@ -971,8 +1255,10 @@ class _EntryRow extends StatelessWidget {
               ],
             ),
             const SizedBox(width: 2),
-            const Icon(
-              Icons.chevron_right_rounded,
+            Icon(
+              expanded
+                  ? Icons.keyboard_arrow_up_rounded
+                  : Icons.keyboard_arrow_down_rounded,
               color: DuoColors.textHint,
               size: 16,
             ),
@@ -983,13 +1269,170 @@ class _EntryRow extends StatelessWidget {
   }
 }
 
+class _ExpandedTransactionCard extends StatelessWidget {
+  const _ExpandedTransactionCard({
+    super.key,
+    required this.transaction,
+    required this.wallet,
+    required this.memberNames,
+    required this.onPay,
+    required this.onEdit,
+  });
+
+  final TransactionModel transaction;
+  final WalletModel wallet;
+  final Map<String, UserProfileSummary> memberNames;
+  final VoidCallback? onPay;
+  final Future<void> Function() onEdit;
+
+  String _memberLabel(String? id, String fallback) {
+    final normalized = id?.trim() ?? '';
+    if (normalized.isEmpty) return fallback;
+    return memberNames[normalized]?.displayName ?? 'Membro não identificado';
+  }
+
+  String _date(DateTime? value) =>
+      value == null ? 'Não informado' : DateFormat('dd/MM/yyyy').format(value);
+
+  @override
+  Widget build(BuildContext context) {
+    final responsibleId = transaction.isFinanciallySettled
+        ? transaction.paidByMemberId
+        : transaction.plannedPayerMemberId;
+    final responsibleLabel = transaction.isFinanciallySettled
+        ? 'Quem pagou'
+        : 'Responsável previsto';
+    return Container(
+      key: const ValueKey('calendar-compact-detail'),
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: DuoColors.surfaceLight.withValues(alpha: .72),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: DuoColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            transaction.description,
+            style: const TextStyle(
+              color: DuoColors.textPrimary,
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            NumberFormat.currency(
+              locale: 'pt_BR',
+              symbol: 'R\$',
+            ).format(transaction.value),
+            style: TextStyle(
+              color: transaction.type == 'income'
+                  ? OrbitHomeTokens.income
+                  : OrbitHomeTokens.red,
+              fontSize: 20,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 12),
+          _CompactFact(
+            label: 'Status',
+            value: transaction.financialStatusLabel,
+          ),
+          _CompactFact(
+            label: 'Contexto',
+            value: wallet.isShared ? 'Nós' : 'Eu',
+          ),
+          _CompactFact(label: 'Carteira', value: wallet.name),
+          _CompactFact(
+            label: responsibleLabel,
+            value: _memberLabel(responsibleId, 'Não definido'),
+          ),
+          _CompactFact(label: 'Vencimento', value: _date(transaction.dueDate)),
+          _CompactFact(
+            label: 'Cadastrada por',
+            value: _memberLabel(
+              transaction.createdByUserId,
+              'Autoria não informada',
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  key: const ValueKey('calendar-pay-transaction'),
+                  onPressed: onPay,
+                  icon: const Icon(Icons.payments_outlined, size: 18),
+                  label: const Text('Pagar'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const ValueKey('calendar-edit-transaction'),
+                  onPressed: () {
+                    onEdit();
+                  },
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('Editar'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CompactFact extends StatelessWidget {
+  const _CompactFact({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: DuoColors.textSecondary,
+              fontSize: 10,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: const TextStyle(
+              color: DuoColors.textPrimary,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _Legend extends StatelessWidget {
   const _Legend();
 
   @override
   Widget build(BuildContext context) {
     const items = [
-      ('Receitas', OrbitHomeTokens.green),
+      ('Receitas', OrbitHomeTokens.income),
       ('Despesas', OrbitHomeTokens.red),
       ('Faturas', Color(0xFFFFA726)),
       ('Recorrências', Color(0xFF9B6CFF)),

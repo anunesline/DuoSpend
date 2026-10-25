@@ -23,9 +23,9 @@ class BudgetConsumptionService {
           return transaction.type == 'expense' &&
               !transaction.isSettlement &&
               transaction.canAffectSharedBalance &&
-              (walletIsShared
-                  ? transaction.isSharedExpense
-                  : !transaction.isSharedExpense) &&
+              // The wallet defines the budget context. A shared purchase
+              // must count even before its split or payer correction exists.
+              (walletIsShared || !transaction.isSharedExpense) &&
               transaction.walletId.trim() == budget.walletId.trim() &&
               transaction.date.year == budget.month.year &&
               transaction.date.month == budget.month.month &&

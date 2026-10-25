@@ -1670,7 +1670,7 @@ class _MovementTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final contribution = movement.isContribution;
-    final color = contribution ? OrbitHomeTokens.green : OrbitHomeTokens.red;
+    final color = contribution ? OrbitHomeTokens.income : OrbitHomeTokens.red;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
       child: Row(

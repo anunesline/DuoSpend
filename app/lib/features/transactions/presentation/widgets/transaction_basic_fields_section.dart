@@ -218,7 +218,7 @@ class _TransactionTypeSelector extends StatelessWidget {
             label: 'Receita',
             icon: Icons.arrow_downward_rounded,
             isSelected: type == 'income',
-            accentColor: OrbitHomeTokens.green,
+            accentColor: OrbitHomeTokens.income,
             onTap: () => onTypeChanged('income'),
           ),
         ),

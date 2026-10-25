@@ -3,16 +3,17 @@ import 'package:intl/intl.dart';
 
 /// Scoped to the Home until the next screens adopt the approved visual system.
 abstract final class OrbitHomeTokens {
-  static const background = Color(0xFF030B17);
-  static const surface = Color(0xFF0D1626);
+  static const background = Color(0xFF010210);
+  static const surface = Color(0xFF060B1B);
   static const border = Color(0xFF273047);
-  static const text = Color(0xFFF5F3FC);
-  static const muted = Color(0xFFBEB9D4);
-  static const purple = Color(0xFFBB6CFF);
-  static const green = Color(0xFF08EC87);
-  static const cyan = Color(0xFF00B9FF);
-  static const amber = Color(0xFFFFA21A);
+  static const text = Color(0xFFF9F5FD);
+  static const muted = Color(0xFFF5F3FC);
+  static const purple = Color(0xFFA16FF0);
+  static const green = Color(0xFF4ED67F);
+  static const cyan = Color(0xFF07E7FF);
+  static const amber = Color(0xFFDEA256);
   static const red = Color(0xFFFF718B);
+  static const income = Color(0xFF08EC87);
   static const gap = 9.0;
   static const radius = 16.0;
   static const cardGradient = LinearGradient(
@@ -31,7 +32,7 @@ abstract final class OrbitHomeTokens {
     end: Alignment.bottomRight,
   );
   static Color balanceColor(double value) => value > 0
-      ? green
+      ? income
       : value < 0
       ? red
       : muted;

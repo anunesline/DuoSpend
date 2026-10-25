@@ -9,9 +9,10 @@ import '../../../../shared/knowledge/taxonomy/duo_taxonomy.dart';
 import '../../../home/data/models/credit_card_invoice_model.dart';
 import '../../../home/data/models/credit_card_model.dart';
 import '../../../home/data/models/wallet_model.dart';
+import '../../../home/data/repositories/wallet_repository.dart';
 import '../../../home/presentation/widgets/orbit_home_primitives.dart';
 import '../../../transactions/data/models/transaction_model.dart';
-import '../../../transactions/presentation/pages/transaction_detail_page.dart';
+import '../../../transactions/presentation/navigation/open_transaction_detail.dart';
 import '../controllers/credit_card_controller.dart';
 
 class CreditCardsPage extends StatefulWidget {
@@ -116,7 +117,21 @@ class _CreditCardsPageState extends State<CreditCardsPage> {
       dueDay: form.modality == CardModality.credit ? dueDay : null,
       balanceAmount: form.modality == CardModality.balance ? amount : null,
       lastFourDigits: form.digits.isEmpty ? null : form.digits,
+      sharedWithHousehold: false,
     );
+    if (!mounted) return;
+    if (card != null && form.sharedWithHousehold) {
+      final walletId = await _selectHouseholdWallet();
+      if (walletId == null) {
+        _showMessage('O cartão foi criado como privado: nenhuma carteira Nós foi selecionada.');
+      } else if (!await _controller.setHouseholdSharing(
+        cardId: card.id,
+        householdWalletId: walletId,
+        enabled: true,
+      )) {
+        _showMessage(_controller.errorMessage ?? 'Não foi possível ativar o compartilhamento.');
+      }
+    }
     if (!mounted) return;
     _showMessage(
       card == null
@@ -135,7 +150,7 @@ class _CreditCardsPageState extends State<CreditCardsPage> {
           money: _money,
           onPayInvoice: _payInvoice,
           onNewTransaction: widget.onNewTransaction,
-          onEdit: (updated) => _controller.updateCard(updated),
+          onEdit: _updateCard,
           onArchive: () => _controller.setCardActive(card, false),
           onReactivate: () => _controller.setCardActive(card, true),
           onDelete: () => _controller.deleteCard(card),
@@ -143,6 +158,47 @@ class _CreditCardsPageState extends State<CreditCardsPage> {
       ),
     );
     if (mounted) setState(() {});
+  }
+
+  Future<String?> _selectHouseholdWallet() async {
+    final wallets = await WalletRepository().getSharedWallets();
+    if (!mounted || wallets.isEmpty) return null;
+    if (wallets.length == 1) return wallets.single.id;
+    return showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Compartilhar em qual carteira Nós?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: wallets.map((wallet) => ListTile(
+            title: Text(wallet.name),
+            onTap: () => Navigator.pop(context, wallet.id),
+          )).toList(growable: false),
+        ),
+      ),
+    );
+  }
+
+  Future<CreditCardModel?> _updateCard(CreditCardModel requested) async {
+    final current = _controller.cards.where((card) => card.id == requested.id).firstOrNull;
+    if (current == null) return null;
+    final updated = await _controller.updateCard(
+      requested.copyWith(sharedWithHousehold: current.sharedWithHousehold),
+    );
+    if (updated == null || !mounted) return updated;
+    if (requested.sharedWithHousehold != current.sharedWithHousehold) {
+      final walletId = requested.sharedWithHousehold ? await _selectHouseholdWallet() : '';
+      if (requested.sharedWithHousehold && walletId == null) {
+        _showMessage('O cartão permanece privado: nenhuma carteira Nós foi selecionada.');
+      } else if (!await _controller.setHouseholdSharing(
+        cardId: requested.id,
+        householdWalletId: walletId ?? '',
+        enabled: requested.sharedWithHousehold,
+      )) {
+        _showMessage(_controller.errorMessage ?? 'Não foi possível atualizar o compartilhamento.');
+      }
+    }
+    return updated;
   }
 
   Future<void> _payInvoice(
@@ -547,12 +603,9 @@ class _CreditCardDetailPageState extends State<_CreditCardDetailPage> {
     }
   }
 
-  void _openPurchase(TransactionModel purchase) => Navigator.push(
-    context,
-    MaterialPageRoute(
-      builder: (_) => TransactionDetailPage(transaction: purchase),
-    ),
-  );
+  void _openPurchase(TransactionModel purchase) {
+    openTransactionDetail(context, transaction: purchase);
+  }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -1826,7 +1879,7 @@ class _PurchaseTile extends StatelessWidget {
         fontSize: 13,
         fontWeight: FontWeight.w600,
         color: transaction.type == 'income'
-            ? OrbitHomeTokens.green
+            ? OrbitHomeTokens.income
             : OrbitHomeTokens.red,
       ),
     );
@@ -1915,6 +1968,7 @@ class _EditCardDialogState extends State<_EditCardDialog> {
   late final TextEditingController _closing;
   late final TextEditingController _due;
   late String? _walletId;
+  late bool _sharedWithHousehold;
 
   @override
   void initState() {
@@ -1928,6 +1982,7 @@ class _EditCardDialogState extends State<_EditCardDialog> {
     _closing = TextEditingController(text: card.closingDay?.toString() ?? '');
     _due = TextEditingController(text: card.dueDay?.toString() ?? '');
     _walletId = card.walletId;
+    _sharedWithHousehold = card.sharedWithHousehold;
   }
 
   @override
@@ -1959,6 +2014,7 @@ class _EditCardDialogState extends State<_EditCardDialog> {
         dueDay: widget.card.isCredit ? due : null,
         balanceAmount: widget.card.isBalance ? limit : null,
         walletId: _walletId,
+        sharedWithHousehold: _sharedWithHousehold,
       ),
     );
   }
@@ -2003,6 +2059,18 @@ class _EditCardDialogState extends State<_EditCardDialog> {
             onChanged: (value) => setState(
               () => _walletId = value == null || value.isEmpty ? null : value,
             ),
+          ),
+          const SizedBox(height: 12),
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Disponibilidade'),
+            subtitle: Text(
+              _sharedWithHousehold
+                  ? 'Nós · titularidade permanece sua'
+                  : 'Só eu · cartão privado',
+            ),
+            value: _sharedWithHousehold,
+            onChanged: (value) => setState(() => _sharedWithHousehold = value),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -2104,6 +2172,7 @@ class _NewCardDialogState extends State<_NewCardDialog> {
   late final TextEditingController _dueController;
   String? _selectedWalletId;
   CardModality _modality = CardModality.credit;
+  bool _sharedWithHousehold = false;
 
   @override
   void initState() {
@@ -2136,6 +2205,7 @@ class _NewCardDialogState extends State<_NewCardDialog> {
         dueDay: _dueController.text,
         walletId: _selectedWalletId,
         modality: _modality,
+        sharedWithHousehold: _sharedWithHousehold,
       ),
     );
   }
@@ -2173,6 +2243,19 @@ class _NewCardDialogState extends State<_NewCardDialog> {
               onChanged: (value) {
                 if (value != null) setState(() => _modality = value);
               },
+            ),
+            const SizedBox(height: 12),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Disponibilidade'),
+              subtitle: Text(
+                _sharedWithHousehold
+                    ? 'Nós · titularidade permanece sua'
+                    : 'Só eu · cartão privado',
+              ),
+              value: _sharedWithHousehold,
+              onChanged: (value) =>
+                  setState(() => _sharedWithHousehold = value),
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
@@ -2266,6 +2349,7 @@ class _NewCardDraft {
   final String dueDay;
   final String? walletId;
   final CardModality modality;
+  final bool sharedWithHousehold;
 
   const _NewCardDraft({
     required this.name,
@@ -2275,5 +2359,6 @@ class _NewCardDraft {
     required this.dueDay,
     required this.walletId,
     required this.modality,
+    required this.sharedWithHousehold,
   });
 }

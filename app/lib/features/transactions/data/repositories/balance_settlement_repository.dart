@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/balance_settlement_model.dart';
@@ -204,92 +205,21 @@ class BalanceSettlementRepository {
       );
     }
 
-    final settlementReference = _settlementsCollection(
-      settlement.walletId,
-    ).doc(settlement.id);
     final confirmationDate = confirmedAt ?? DateTime.now();
-
-    return _firestore.runTransaction((transaction) async {
-      final settlementDocument = await transaction.get(
-        settlementReference,
-      );
-
-      if (!settlementDocument.exists ||
-          settlementDocument.data() == null) {
-        throw StateError('Acerto financeiro não encontrado.');
-      }
-
-      final currentSettlement =
-          BalanceSettlementModel.fromMap(
-            settlementDocument.data()!,
-          );
-
-      if (currentSettlement.isSettled) {
-        return currentSettlement;
-      }
-
-      final payerWalletId =
-          currentSettlement.payerWalletId?.trim() ?? '';
-
-      if (payerWalletId.isEmpty) {
-        throw StateError(
-          'O pagamento não possui uma carteira de origem informada.',
-        );
-      }
-
-      final payerWalletReference = _firestore
-          .collection(_walletsCollection)
-          .doc(payerWalletId);
-      final receiverWalletReference = _firestore
-          .collection(_walletsCollection)
-          .doc(normalizedReceiverWalletId);
-      final payerWalletDocument = await transaction.get(
-        payerWalletReference,
-      );
-      final receiverWalletDocument = await transaction.get(
-        receiverWalletReference,
-      );
-
-      _validateIndividualWalletOwnership(
-        document: payerWalletDocument,
-        expectedOwnerId: currentSettlement.fromMemberId,
-        role: 'origem',
-      );
-      _validateIndividualWalletOwnership(
-        document: receiverWalletDocument,
-        expectedOwnerId: currentSettlement.toMemberId,
-        role: 'destino',
-      );
-
-      final updatedSettlement = currentSettlement.confirmReceipt(
-        confirmedByMemberId: userId,
-        confirmedAt: confirmationDate,
-        transactionId: normalizedTransactionId,
-        receiverWalletId: normalizedReceiverWalletId,
-        notes: notes,
-      );
-      final updatedAt = confirmationDate.toIso8601String();
-
-      transaction.update(payerWalletReference, {
-        'balance': FieldValue.increment(
-          -updatedSettlement.amount,
-        ),
-        'updatedAt': updatedAt,
-      });
-      transaction.update(receiverWalletReference, {
-        'balance': FieldValue.increment(
-          updatedSettlement.amount,
-        ),
-        'updatedAt': updatedAt,
-      });
-      transaction.set(
-        settlementReference,
-        updatedSettlement.toMap(),
-        SetOptions(merge: true),
-      );
-
-      return updatedSettlement;
-    });
+    final result = await FirebaseFunctions.instance
+        .httpsCallable('confirmSettlementReceipt')
+        .call({
+          'settlementWalletId': settlement.walletId.trim(),
+          'settlementId': settlement.id.trim(),
+          'transactionId': normalizedTransactionId,
+          'receiverWalletId': normalizedReceiverWalletId,
+          'confirmedAt': confirmationDate.toIso8601String(),
+          'notes': notes,
+        });
+    final data = Map<String, dynamic>.from(result.data as Map);
+    return BalanceSettlementModel.fromMap(
+      Map<String, dynamic>.from(data['settlement'] as Map),
+    );
   }
 
   /// Mantido temporariamente para compatibilidade

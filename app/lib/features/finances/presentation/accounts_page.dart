@@ -91,6 +91,7 @@ class _AccountsPageState extends State<AccountsPage> {
         firestore: widget.repository.firestore,
         auth: widget.repository.auth,
       ),
+      accountsRepository: widget.repository,
       onAdd: widget.onCreateForWallet == null || account.isArchived
           ? null
           : () => widget.onCreateForWallet!(account),

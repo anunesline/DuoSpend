@@ -1,5 +1,7 @@
 import '../models/purchase_model.dart';
 import '../models/item_consumption.dart';
+import '../models/purchase_item_metadata_update.dart';
+import '../../../data/models/transaction_model.dart';
 
 abstract class PurchaseRepository {
   Future<void> savePurchase(PurchaseModel purchase);
@@ -28,6 +30,17 @@ abstract class PurchaseRepository {
     required PurchaseModel original,
     required String scopeId,
     required Map<String, List<ItemConsumption>> assignments,
+  });
+
+  /// Updates only catalog metadata in both persisted item projections.
+  ///
+  /// This never changes quantity, prices, totals, consumption assignments or
+  /// any financial field. Implementations must reject stale item snapshots.
+  Future<PurchaseModel> updateItemMetadata({
+    required PurchaseModel original,
+    required TransactionModel transaction,
+    required String scopeId,
+    required List<PurchaseItemMetadataUpdate> updates,
   });
 
   Future<List<PurchaseModel>> getPurchasesByWallet(String walletId);

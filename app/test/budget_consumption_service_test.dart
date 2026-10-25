@@ -7,7 +7,7 @@ import 'package:app/features/transactions/data/models/transaction_model.dart';
 void main() {
   const service = BudgetConsumptionService();
   final budget = Budget(id: 'budget', walletId: 'wallet', category: 'Mercado', month: DateTime(2026, 8), limitAmount: 100, createdByUserId: 'user', createdAt: DateTime(2026, 8, 1), updatedAt: DateTime(2026, 8, 1));
-  TransactionModel expense({double value = 50, String category = 'Mercado', DateTime? date, bool settlement = false}) => TransactionModel(id: '${value}_${category}_${date}', description: 'Compra', value: value, type: 'expense', date: date ?? DateTime(2026, 8, 10), walletId: 'wallet', category: category, subcategory: 'Geral', isSettlement: settlement);
+  TransactionModel expense({double value = 50, String category = 'Mercado', DateTime? date, bool settlement = false, String? paymentMethod, DateTime? financialSettledAt}) => TransactionModel(id: '${value}_${category}_${date}_$paymentMethod', description: 'Compra', value: value, type: 'expense', date: date ?? DateTime(2026, 8, 10), walletId: 'wallet', category: category, subcategory: 'Geral', isSettlement: settlement, paymentMethod: paymentMethod, financialSettledAt: financialSettledAt);
 
   test('calcula gasto abaixo do limite e categoria sem gasto', () {
     final result = service.calculate(budget: budget, transactions: [expense(value: 50)]);
@@ -103,6 +103,60 @@ void main() {
           )
           .spentAmount,
       40,
+    );
+  });
+
+  test('orçamento compartilhado considera compra Nós sem divisão formal', () {
+    final foodBudget = budget.copyWith(category: 'Alimentação');
+    final purchase = expense(
+      value: 253.26,
+      category: 'Alimentação',
+      paymentMethod: 'creditCard',
+      financialSettledAt: DateTime(2026, 9, 6),
+    );
+    expect(
+      service.calculate(
+        budget: foodBudget,
+        transactions: [purchase],
+        walletIsShared: true,
+      ).spentAmount,
+      253.26,
+    );
+  });
+
+  test('modalidade de pagamento e data de liquidação não mudam a competência', () {
+    final foodBudget = budget.copyWith(category: 'Alimentação');
+    for (final method in ['pix', 'debitCard', 'creditCard']) {
+      expect(
+        service.calculate(
+          budget: foodBudget,
+          transactions: [
+            expense(
+              value: 20,
+              category: 'Alimentação',
+              paymentMethod: method,
+              financialSettledAt: DateTime(2026, 9, 1),
+            ),
+          ],
+          walletIsShared: true,
+        ).spentAmount,
+        20,
+      );
+    }
+    expect(
+      service.calculate(
+        budget: foodBudget,
+        transactions: [
+          expense(
+            value: 30,
+            category: 'Alimentação',
+            date: DateTime(2026, 8, 31),
+            financialSettledAt: DateTime(2026, 9, 6),
+          ),
+        ],
+        walletIsShared: true,
+      ).spentAmount,
+      0,
     );
   });
 }

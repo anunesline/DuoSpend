@@ -1,13 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../../../home/presentation/widgets/orbit_home_primitives.dart';
 import '../../../consumption/application/purchase_consumption_loader.dart';
+import '../../../auth/data/repositories/user_repository.dart';
+import '../../../home/data/repositories/wallet_repository.dart';
 import '../../../consumption/presentation/pages/purchase_consumption_page.dart';
 import '../../data/models/transaction_model.dart';
 import '../../domain/models/payment_method.dart';
 import '../../domain/purchase/models/purchase_model.dart';
 import '../../domain/purchase/repositories/purchase_repository.dart';
+import '../../domain/purchase/models/purchase_item_metadata_update.dart';
 import 'transaction_detail_actions.dart';
+import 'transaction_detail_page.dart';
+import 'purchase_items_editor_page.dart';
+import '../widgets/transaction_payment_sheet.dart';
+import '../../domain/services/transaction_maintenance_service.dart';
 
 enum _TotalPeriod { month, threeMonths, sixMonths, year, all }
 
@@ -17,10 +25,20 @@ class PurchaseDetailPage extends StatefulWidget {
     required this.transaction,
     required this.data,
     required this.repository,
+    this.recurrenceOccurrenceDate,
+    this.saveEdits,
+    this.maintenanceService,
+    this.paymentResourcesLoader,
+    this.paymentSubmit,
   });
   final TransactionModel transaction;
   final PurchaseConsumptionData data;
   final PurchaseRepository repository;
+  final DateTime? recurrenceOccurrenceDate;
+  final TransactionDetailSave? saveEdits;
+  final TransactionMaintenanceService? maintenanceService;
+  final TransactionPaymentResourcesLoader? paymentResourcesLoader;
+  final TransactionPaymentSubmit? paymentSubmit;
   @override
   State<PurchaseDetailPage> createState() => _PurchaseDetailPageState();
 }
@@ -29,8 +47,113 @@ class _PurchaseDetailPageState extends State<PurchaseDetailPage>
     with TransactionDetailActions<PurchaseDetailPage> {
   int tab = 0;
   int consumptionRevision = 0;
+  final TransactionDetailEditController _summaryEditController =
+      TransactionDetailEditController();
   @override
   late TransactionModel actionTransaction = widget.transaction;
+  late PurchaseConsumptionData currentData = widget.data;
+
+  TransactionDetailContext get _currentDetailContext =>
+      TransactionDetailContext(
+        wallet: currentData.wallet,
+        wallets: currentData.availableWallets,
+        memberNames: {
+          for (final member in currentData.members) member.userId: member,
+        },
+      );
+
+  Future<TransactionDetailContext> _contextForTransaction(
+    TransactionModel transaction,
+  ) async {
+    // The initial projection is already loaded by the caller. After a wallet
+    // migration, however, it belongs to the old collection and must not be
+    // reused to render or edit the newly persisted transaction.
+    if (currentData.wallet?.id == transaction.walletId) {
+      return _currentDetailContext;
+    }
+    return _loadCurrentContext(transaction);
+  }
+
+  Future<TransactionDetailContext> _loadCurrentContext(
+    TransactionModel transaction,
+  ) async {
+    final userId = FirebaseAuth.instance.currentUser?.uid;
+    if (userId == null || userId.trim().isEmpty) {
+      throw StateError(
+        'É necessário estar autenticado para abrir esta compra.',
+      );
+    }
+    final loader = PurchaseConsumptionLoader(
+      purchases: widget.repository,
+      wallets: WalletRepository(),
+      users: UserRepository(),
+    );
+    final refreshed = await loader.loadForDetail(
+      transaction: transaction,
+      currentUserId: userId,
+    );
+    if (mounted) setState(() => currentData = refreshed);
+    return TransactionDetailContext(
+      wallet: refreshed.wallet,
+      wallets: refreshed.availableWallets,
+      memberNames: {
+        for (final member in refreshed.members) member.userId: member,
+      },
+    );
+  }
+
+  Future<void> _refreshCurrentData(TransactionModel transaction) async {
+    try {
+      await _loadCurrentContext(transaction);
+    } catch (_) {
+      // The transaction itself was already persisted. Keep the last known
+      // purchase projection if its optional consumption context cannot refresh.
+    }
+  }
+
+  Future<void> _editPurchaseItems() async {
+    final result = await Navigator.of(context).push<PurchaseItemsEditorResult>(
+      MaterialPageRoute(
+        builder: (_) => PurchaseItemsEditorPage(
+          purchase: currentData.purchase,
+          onSave: (updates) => _persistItemMetadata(updates),
+          members: currentData.members,
+          currentUserId: FirebaseAuth.instance.currentUser?.uid,
+          scopeId: currentData.scopeId ??
+              (currentData.wallet?.isShared == true
+                  ? 'wallet:${currentData.wallet!.id}'
+                  : 'user:${FirebaseAuth.instance.currentUser?.uid ?? ''}'),
+        ),
+      ),
+    );
+    if (result == PurchaseItemsEditorResult.openConsumption && mounted) {
+      setState(() => tab = 1);
+    }
+  }
+
+  Future<void> _persistItemMetadata(
+    List<PurchaseItemMetadataUpdate> updates,
+  ) async {
+    final saved = await widget.repository.updateItemMetadata(
+      original: currentData.purchase,
+      transaction: actionTransaction,
+      scopeId: currentData.scopeId,
+      updates: updates,
+    );
+    if (!mounted) return;
+    setState(() {
+      currentData = PurchaseConsumptionData(
+        purchase: saved,
+        scopeId: currentData.scopeId,
+        walletName: currentData.walletName,
+        wallet: currentData.wallet,
+        availableWallets: currentData.availableWallets,
+        members: currentData.members,
+      );
+      consumptionRevision++;
+    });
+  }
+
   @override
   Widget build(BuildContext context) => Theme(
     data: Theme.of(context).copyWith(
@@ -61,20 +184,9 @@ class _PurchaseDetailPageState extends State<PurchaseDetailPage>
             enabled: !processingTransaction,
             position: PopupMenuPosition.under,
             onSelected: (action) {
-              if (action == 'edit') {
-                editTransaction();
-              } else {
-                deleteTransaction();
-              }
+              deleteTransaction();
             },
             itemBuilder: (_) => const [
-              PopupMenuItem(
-                value: 'edit',
-                child: ListTile(
-                  leading: Icon(Icons.edit_outlined),
-                  title: Text('Editar transação'),
-                ),
-              ),
               PopupMenuItem(
                 value: 'delete',
                 child: ListTile(
@@ -91,21 +203,56 @@ class _PurchaseDetailPageState extends State<PurchaseDetailPage>
         child: IndexedStack(
           index: tab,
           children: [
-            _Summary(
+            TransactionDetailPage(
               transaction: actionTransaction,
-              purchase: widget.data.purchase,
+              contextLoader: _contextForTransaction,
               leading: _leading(),
+              trailing: [
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  key: const ValueKey('edit-purchase-items'),
+                  onPressed: _editPurchaseItems,
+                  icon: const Icon(Icons.edit_note_outlined),
+                  label: const Text('Editar itens da compra'),
+                ),
+                const SizedBox(height: 12),
+                _PurchaseItems(purchase: currentData.purchase),
+              ],
+              embedded: true,
+              showIdentityHeader: false,
+              showEditActions: false,
+              contentKey: const ValueKey('purchase-summary-scroll'),
+              editController: _summaryEditController,
+              recurrenceOccurrenceDate: widget.recurrenceOccurrenceDate,
+              saveEdits: widget.saveEdits,
+              maintenanceService: widget.maintenanceService,
+              paymentResourcesLoader: widget.paymentResourcesLoader,
+              paymentSubmit: widget.paymentSubmit,
+              onTransactionChanged: (updated) {
+                setState(() => actionTransaction = updated);
+                _refreshCurrentData(updated);
+              },
             ),
             PurchaseConsumptionPage(
-              data: widget.data,
+              data: currentData,
               repository: widget.repository,
               embedded: true,
               leading: _leading(),
-              onSaved: () => setState(() => consumptionRevision++),
+              onSaved: (saved) => setState(() {
+                currentData = PurchaseConsumptionData(
+                  purchase: saved,
+                  scopeId: currentData.scopeId,
+                  walletName: currentData.walletName,
+                  wallet: currentData.wallet,
+                  availableWallets: currentData.availableWallets,
+                  members: currentData.members,
+                );
+                consumptionRevision++;
+              }),
             ),
             _TotalView(
               repository: widget.repository,
-              data: widget.data,
+              data: currentData,
               leading: _leading(dashboard: true),
               revision: consumptionRevision,
             ),
@@ -117,7 +264,11 @@ class _PurchaseDetailPageState extends State<PurchaseDetailPage>
 
   List<Widget> _leading({bool dashboard = false}) => [
     if (!dashboard) ...[
-      _Header(transaction: actionTransaction, data: widget.data),
+      _Header(
+        transaction: actionTransaction,
+        data: currentData,
+        onDescriptionTap: _summaryEditController.editDescription,
+      ),
       const SizedBox(height: 12),
     ],
     _tabs(),
@@ -180,17 +331,26 @@ class _PurchaseDetailPageState extends State<PurchaseDetailPage>
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.transaction, required this.data});
+  const _Header({
+    required this.transaction,
+    required this.data,
+    this.onDescriptionTap,
+  });
   final TransactionModel transaction;
   final PurchaseConsumptionData data;
+  final VoidCallback? onDescriptionTap;
   @override
   Widget build(BuildContext context) {
     final purchase = data.purchase;
-    final walletName = data.walletName?.trim();
+    final plannedOrActualPayer = transaction.isFinanciallySettled
+        ? transaction.paidByMemberId
+        : transaction.plannedPayerMemberId;
     final payer = data.members
-        .where((m) => m.userId == transaction.paidByMemberId)
+        .where((member) => member.userId == plannedOrActualPayer)
         .firstOrNull;
-    final payment = PaymentMethod.fromValue(transaction.paymentMethod);
+    final author = data.members
+        .where((member) => member.userId == transaction.createdByUserId)
+        .firstOrNull;
     return OrbitHomeSurface(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -208,16 +368,35 @@ class _Header extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      transaction.description,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
+                    InkWell(
+                      onTap: onDescriptionTap,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                transaction.description,
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            if (onDescriptionTap != null)
+                              const Icon(
+                                Icons.edit_outlined,
+                                size: 17,
+                                color: OrbitHomeTokens.muted,
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${DateFormat('dd/MM/yyyy').format(purchase.purchaseDate)} • ${orbitMoney(purchase.total)}',
+                      orbitMoney(purchase.total),
                       style: const TextStyle(
                         color: OrbitHomeTokens.muted,
                         fontSize: 13,
@@ -241,28 +420,40 @@ class _Header extends StatelessWidget {
             spacing: 14,
             runSpacing: 10,
             children: [
-              if (walletName != null && walletName.isNotEmpty)
-                _headerFact(
-                  Icons.account_balance_wallet_outlined,
-                  'Carteira',
-                  walletName,
-                ),
               _headerFact(
-                Icons.people_outline,
-                'Contexto',
-                data.scopeId.startsWith('household:') ? 'Nós' : 'Solo',
+                transaction.isFinanciallySettled
+                    ? Icons.check_circle_outline_rounded
+                    : Icons.schedule_rounded,
+                'Situação',
+                transaction.financialStatusLabel,
               ),
-              if (payer != null)
+              _headerFact(
+                Icons.person_outline_rounded,
+                transaction.isFinanciallySettled
+                    ? 'Quem pagou'
+                    : 'Responsável previsto',
+                payer?.displayName ??
+                    (transaction.isFinanciallySettled
+                        ? 'Não informado'
+                        : 'Não definido'),
+              ),
+              _headerFact(
+                Icons.calendar_today_outlined,
+                'Competência',
+                DateFormat('dd/MM/yy').format(transaction.date),
+              ),
+              _headerFact(
+                Icons.access_time_rounded,
+                'Incluída em',
+                DateFormat(
+                  'dd/MM/yy HH:mm',
+                ).format(transaction.createdAt.toLocal()),
+              ),
+              if (author != null)
                 _headerFact(
-                  Icons.person_outline,
-                  'Pago por',
-                  payer.displayName,
-                ),
-              if (payment != null)
-                _headerFact(
-                  Icons.payments_outlined,
-                  'Pagamento',
-                  payment.label,
+                  Icons.edit_note_rounded,
+                  'Cadastrada por',
+                  author.displayName,
                 ),
             ],
           ),
@@ -293,39 +484,70 @@ class _Header extends StatelessWidget {
     );
   }
 
-  Widget _headerFact(IconData icon, String label, String value) => SizedBox(
+  Widget _headerFact(
+    IconData icon,
+    String label,
+    String value, {
+    Key? key,
+    VoidCallback? onTap,
+  }) => SizedBox(
     width: 132,
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 18, color: OrbitHomeTokens.purple),
-        const SizedBox(width: 7),
-        Expanded(
-          child: Column(
+    child: Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: key,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                label,
-                style: const TextStyle(
-                  color: OrbitHomeTokens.muted,
-                  fontSize: 11,
-                ),
-              ),
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
+              Icon(icon, size: 18, color: OrbitHomeTokens.purple),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        color: OrbitHomeTokens.muted,
+                        fontSize: 11,
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            value,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        if (onTap != null)
+                          const Icon(
+                            Icons.edit_outlined,
+                            size: 14,
+                            color: OrbitHomeTokens.muted,
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
         ),
-      ],
+      ),
     ),
   );
 }
 
+// Kept as the compact summary primitive used by older golden fixtures.
+// ignore: unused_element
 class _Summary extends StatelessWidget {
   const _Summary({
     required this.transaction,
@@ -502,6 +724,65 @@ class _Section extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         child,
+      ],
+    ),
+  );
+}
+
+class _PurchaseItems extends StatelessWidget {
+  const _PurchaseItems({required this.purchase});
+
+  final PurchaseModel purchase;
+
+  @override
+  Widget build(BuildContext context) => _Section(
+    title: 'Itens da compra (${purchase.items.length})',
+    child: Column(
+      children: [
+        if (purchase.items.isEmpty)
+          const Text(
+            'Nenhum item detalhado nesta transação.',
+            style: TextStyle(color: OrbitHomeTokens.muted),
+          ),
+        for (final entry in purchase.items.indexed) ...[
+          if (entry.$1 > 0) const Divider(height: 20),
+          Row(
+            children: [
+              const OrbitHomeIcon(
+                icon: Icons.shopping_bag_outlined,
+                color: OrbitHomeTokens.purple,
+                size: 38,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      entry.$2.name.isEmpty
+                          ? 'Item sem nome registrado'
+                          : entry.$2.name,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${NumberFormat('0.######', 'pt_BR').format(entry.$2.quantity)} ${entry.$2.unit}',
+                      style: const TextStyle(
+                        color: OrbitHomeTokens.muted,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(orbitMoney(entry.$2.totalPrice)),
+            ],
+          ),
+        ],
       ],
     ),
   );
@@ -822,10 +1103,15 @@ class _TotalViewState extends State<_TotalView> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(
-                  Icons.info_outline,
-                  color: OrbitHomeTokens.muted,
-                  size: 18,
+                Tooltip(
+                  message: widget.data.members.length > 1
+                      ? 'Consumo não altera quem pagou nem a divisão financeira.'
+                      : 'Consumo atribuído aos itens é independente do pagamento.',
+                  child: const Icon(
+                    Icons.info_outline,
+                    color: OrbitHomeTokens.muted,
+                    size: 18,
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(

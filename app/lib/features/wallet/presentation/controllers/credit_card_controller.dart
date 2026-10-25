@@ -2,14 +2,19 @@ import 'package:flutter/foundation.dart';
 
 import '../../../home/data/models/credit_card_invoice_model.dart';
 import '../../../home/data/models/credit_card_model.dart';
+import '../../../home/data/models/wallet_model.dart';
 import '../../../home/data/repositories/credit_card_repository.dart';
+import '../../../home/data/repositories/wallet_repository.dart';
 import '../../../transactions/data/models/transaction_model.dart';
 
 class CreditCardController extends ChangeNotifier {
   final CreditCardRepository _repository;
+  final Future<List<WalletModel>> Function()? _loadWallets;
 
-  CreditCardController({CreditCardRepository? repository})
-    : _repository = repository ?? CreditCardRepository();
+  CreditCardController({CreditCardRepository? repository,
+    Future<List<WalletModel>> Function()? loadWallets})
+    : _repository = repository ?? CreditCardRepository(),
+      _loadWallets = loadWallets;
 
   List<CreditCardModel> _cards = const [];
   final Map<String, List<CreditCardInvoiceModel>> _invoicesByCardId = {};
@@ -86,6 +91,29 @@ class CreditCardController extends ChangeNotifier {
     }
   }
 
+  Future<bool> setHouseholdSharing({
+    required String cardId,
+    required String householdWalletId,
+    required bool enabled,
+  }) async {
+    if (isProcessing('sharing:$cardId')) return false;
+    _setProcessing('sharing:$cardId', true);
+    try {
+      await _repository.setHouseholdSharing(
+        cardId: cardId,
+        householdWalletId: householdWalletId,
+        enabled: enabled,
+      );
+      await loadCards();
+      return true;
+    } catch (error) {
+      _errorMessage = _formatError(error);
+      return false;
+    } finally {
+      _setProcessing('sharing:$cardId', false);
+    }
+  }
+
   Future<bool> setCardActive(CreditCardModel card, bool isActive) async {
     if (isProcessing('active:${card.id}')) return false;
     _setProcessing('active:${card.id}', true);
@@ -125,7 +153,27 @@ class CreditCardController extends ChangeNotifier {
     _setLoading(true);
 
     try {
-      _cards = await _repository.getCards();
+      final ownCards = await _repository.getCards();
+      final wallets = await (_loadWallets?.call() ?? WalletRepository().getAllUserWallets());
+      final sharedCards = <CreditCardModel>[];
+      final userId = _repository.currentUserId;
+      if (userId != null) {
+        for (final wallet in wallets.where((item) => item.isShared)) {
+          sharedCards.addAll(
+            await _repository.getEligibleCards(
+              wallet: wallet,
+              currentUserId: userId,
+            ),
+          );
+        }
+      }
+      _cards = {
+        for (final card in [...ownCards, ...sharedCards]) card.id: card,
+      }.values.toList(growable: false)
+        ..sort(
+          (first, second) =>
+              first.name.toLowerCase().compareTo(second.name.toLowerCase()),
+        );
       _errorMessage = null;
     } catch (error) {
       _errorMessage = 'Não foi possível carregar os cartões.';
@@ -144,6 +192,7 @@ class CreditCardController extends ChangeNotifier {
     int? dueDay,
     double? balanceAmount,
     String? lastFourDigits,
+    bool sharedWithHousehold = false,
   }) async {
     if (_isLoading) {
       return null;
@@ -161,6 +210,7 @@ class CreditCardController extends ChangeNotifier {
         dueDay: dueDay,
         balanceAmount: balanceAmount,
         lastFourDigits: lastFourDigits,
+        sharedWithHousehold: false,
       );
 
       _cards = [..._cards, card]

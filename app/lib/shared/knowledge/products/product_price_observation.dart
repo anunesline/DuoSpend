@@ -10,6 +10,9 @@ class ProductPriceObservation {
     this.merchantName,
     this.productCategoryId,
     this.productCategoryName,
+    this.canonicalProductId,
+    this.variantId,
+    this.brand,
     this.totalPrice,
   });
 
@@ -25,6 +28,9 @@ class ProductPriceObservation {
   final String? merchantName;
   final String? productCategoryId;
   final String? productCategoryName;
+  final String? canonicalProductId;
+  final String? variantId;
+  final String? brand;
 
   /// Total efetivamente observado para o item nesta compra.
   ///
@@ -32,7 +38,11 @@ class ProductPriceObservation {
   /// reconstruído sem inferência usando preço unitário × quantidade.
   final double? totalPrice;
 
-  String get id => '${productId}_$purchaseId';
+  /// Keeps the legacy product/purchase key while allowing distinct published
+  /// variants of the same private product in one purchase.
+  String get id => variantId == null || variantId!.trim().isEmpty
+      ? '${productId}_$purchaseId'
+      : '${productId}_${purchaseId}_${variantId!}';
 
   double get observedTotal {
     final storedTotal = totalPrice;
@@ -56,6 +66,9 @@ class ProductPriceObservation {
       'merchantName': merchantName,
       'productCategoryId': productCategoryId,
       'productCategoryName': productCategoryName,
+      'canonicalProductId': canonicalProductId,
+      'variantId': variantId,
+      'brand': brand,
       'totalPrice': totalPrice,
     };
   }
@@ -76,6 +89,9 @@ class ProductPriceObservation {
       merchantName: _nullableText(map['merchantName']),
       productCategoryId: _nullableText(map['productCategoryId']),
       productCategoryName: _nullableText(map['productCategoryName']),
+      canonicalProductId: _nullableText(map['canonicalProductId']),
+      variantId: _nullableText(map['variantId']),
+      brand: _nullableText(map['brand']),
       totalPrice: _nullableDouble(map['totalPrice']),
     );
   }
@@ -110,4 +126,22 @@ class ProductPriceObservation {
     return DateTime.tryParse(value?.toString() ?? '') ??
         DateTime.fromMillisecondsSinceEpoch(0);
   }
+}
+
+/// Filters private observations already recorded for one universal product.
+/// Presentation is intentionally absent: the current purchase contract does
+/// not persist nominal package data, so treating a purchased quantity as a
+/// package presentation would be incorrect.
+class UniversalPriceHistoryFilter {
+  const UniversalPriceHistoryFilter({
+    this.variantId,
+    this.brand,
+    this.merchantId,
+    this.scopeId,
+  });
+
+  final String? variantId;
+  final String? brand;
+  final String? merchantId;
+  final String? scopeId;
 }

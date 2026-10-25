@@ -8,6 +8,7 @@ import 'package:app/features/home/data/repositories/credit_card_repository.dart'
 import 'package:app/features/home/data/repositories/wallet_repository.dart';
 import 'package:app/features/transactions/data/repositories/balance_settlement_repository.dart';
 import 'package:app/features/transactions/data/repositories/transaction_repository.dart';
+import 'package:app/features/transactions/data/models/transaction_model.dart';
 import 'package:app/features/transactions/domain/financial_split/financial_split_service.dart';
 import 'package:app/features/transactions/domain/models/payment_method.dart';
 import 'package:app/features/transactions/domain/purchase/services/balance_settlement_synchronizer.dart';
@@ -87,6 +88,7 @@ void main() {
     paymentMethod: PaymentMethod.creditCard,
     paymentSourceId: cardId,
     transactionDate: DateTime(2026, 10, 1),
+    createdByUserId: userId,
   );
 
   test(
@@ -113,10 +115,18 @@ void main() {
           .get();
 
       expect(result.financialWallet, isNull);
+      expect(result.transaction.createdByUserId, userId);
       expect(result.transaction.isSettledByInvoice, isTrue);
       expect(reloadedCard?.usedLimit, 25);
       expect(invoices.single.total, 25);
       expect(persistedWallet.data()?['balance'], 500);
+      final persistedTransaction = await value.firestore
+          .collection('users')
+          .doc(userId)
+          .collection('transactions')
+          .doc(result.transaction.id)
+          .get();
+      expect(persistedTransaction.data()?['createdByUserId'], userId);
 
       await _maintenance(value).deleteTransaction(result.transaction);
 
@@ -173,6 +183,61 @@ void main() {
       expect(walletAfterDeletion.data()?['balance'], 500);
     },
   );
+
+  test('pendência existente entra na fatura uma única vez', () async {
+    final value = await harness();
+    final card = await value.cardRepository.createCard(
+      name: 'Crédito conversão',
+      creditLimit: 100,
+      closingDay: 20,
+      dueDay: 10,
+    );
+    final pending = TransactionModel(
+      id: 'pending-to-invoice',
+      description: 'Mercado pendente',
+      value: 25,
+      type: 'expense',
+      date: DateTime(2026, 10, 2),
+      walletId: value.wallet.id,
+      createdByUserId: userId,
+      plannedPayerMemberId: userId,
+      financialStatus: 'pending',
+      category: 'Alimentação',
+      subcategory: 'Mercado',
+    );
+    final reference = value.firestore
+        .collection('users')
+        .doc(userId)
+        .collection('transactions')
+        .doc(pending.id);
+    await reference.set(pending.toMap());
+    final invoiced = pending.copyWith(
+      paidByMemberId: userId,
+      paymentMethod: 'creditCard',
+      paymentSourceId: card.id,
+      financialStatus: 'invoice',
+      clearFinancialSettledAt: true,
+    );
+
+    await value.cardRepository.registerPurchase(
+      cardId: card.id,
+      transactionModel: invoiced,
+      transactionWallet: value.wallet,
+    );
+    await value.cardRepository.registerPurchase(
+      cardId: card.id,
+      transactionModel: invoiced,
+      transactionWallet: value.wallet,
+    );
+
+    final persisted = TransactionModel.fromMap((await reference.get()).data()!);
+    final reloadedCard = await value.cardRepository.getCardById(card.id);
+    final invoices = await value.cardRepository.getInvoices(cardId: card.id);
+    expect(persisted.isSettledByInvoice, isTrue);
+    expect(persisted.paymentSourceId, card.id);
+    expect(reloadedCard?.usedLimit, 25);
+    expect(invoices.single.total, 25);
+  });
 
   test('PIX continua exigindo uma carteira financeira resolvível', () async {
     final firestore = FakeFirebaseFirestore();

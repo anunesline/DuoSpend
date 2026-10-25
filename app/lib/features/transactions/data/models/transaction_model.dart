@@ -10,9 +10,14 @@ class TransactionModel {
   /// Data de competência ou vencimento escolhida para a transação.
   final DateTime date;
 
+  /// Optional contractual due date. It is distinct from competence [date]
+  /// and from the real cash movement [financialSettledAt].
+  final DateTime? dueDate;
+
   /// Momento real em que a transação foi incluída.
   final DateTime createdAt;
   final String walletId;
+  final String? createdByUserId;
 
   /// Consumidor relacionado à compra.
   ///
@@ -27,6 +32,7 @@ class TransactionModel {
   ///
   /// Pode ser nulo em transações antigas.
   final String? paidByMemberId;
+  final String? plannedPayerMemberId;
 
   /// Indica para quem a compra foi realizada.
   ///
@@ -179,6 +185,10 @@ class TransactionModel {
   /// Momento em que a obrigação movimentou o saldo real.
   final DateTime? financialSettledAt;
 
+  /// Moment when a previously settled wallet impact was reversed. The original
+  /// transaction remains immutable evidence of the movement.
+  final DateTime? financialReversedAt;
+
   final String category;
   final String subcategory;
 
@@ -193,10 +203,13 @@ class TransactionModel {
     required this.value,
     required this.type,
     required this.date,
+    this.dueDate,
     DateTime? createdAt,
     required this.walletId,
+    this.createdByUserId,
     this.consumerId,
     this.paidByMemberId,
+    this.plannedPayerMemberId,
     this.purchaseFor = 'self',
     this.splitType = 'none',
     this.memberShares = const {},
@@ -220,6 +233,7 @@ class TransactionModel {
     this.paymentSourceId,
     this.financialStatus = 'settled',
     this.financialSettledAt,
+    this.financialReversedAt,
     required this.category,
     required this.subcategory,
     this.notes,
@@ -232,10 +246,14 @@ class TransactionModel {
 
   bool get isSettledByInvoice => financialStatus == 'invoice';
 
+  bool get isFinanciallyReversed => financialStatus == 'reversed';
+
   String get financialStatusLabel => isFinanciallySettled
       ? 'Efetivada'
       : isFinanciallyPending
       ? 'Prevista'
+      : isFinanciallyReversed
+      ? 'Estornada'
       : 'Em fatura';
 
   /// Retorna verdadeiro quando a transação possui
@@ -333,10 +351,13 @@ class TransactionModel {
       'value': value,
       'type': type,
       'date': date.toIso8601String(),
+      if (dueDate != null) 'dueDate': dueDate!.toIso8601String(),
       'createdAt': createdAt.toIso8601String(),
       'walletId': walletId,
+      'createdByUserId': createdByUserId,
       'consumerId': consumerId,
       'paidByMemberId': paidByMemberId,
+      'plannedPayerMemberId': plannedPayerMemberId,
       'purchaseFor': purchaseFor,
       'splitType': splitType,
       'memberShares': memberShares,
@@ -360,6 +381,7 @@ class TransactionModel {
       'paymentSourceId': paymentSourceId,
       'financialStatus': financialStatus,
       'financialSettledAt': financialSettledAt?.toIso8601String(),
+      'financialReversedAt': financialReversedAt?.toIso8601String(),
       'category': category,
       'subcategory': subcategory,
       'notes': notes,
@@ -377,13 +399,16 @@ class TransactionModel {
       value: _parseDouble(map['value']),
       type: map['type']?.toString() ?? 'expense',
       date: _parseDateTime(map['date']) ?? DateTime.now(),
+      dueDate: _parseDateTime(map['dueDate']),
       createdAt:
           _parseDateTime(map['createdAt']) ??
           _parseDateTime(map['date']) ??
           DateTime.now(),
       walletId: map['walletId']?.toString() ?? 'principal',
+      createdByUserId: _parseNullableString(map['createdByUserId']),
       consumerId: map['consumerId']?.toString(),
       paidByMemberId: map['paidByMemberId']?.toString(),
+      plannedPayerMemberId: _parseNullableString(map['plannedPayerMemberId']),
       purchaseFor: map['purchaseFor']?.toString() ?? 'self',
       splitType: map['splitType']?.toString() ?? 'none',
       memberShares: _parseMemberShares(rawMemberShares),
@@ -412,6 +437,7 @@ class TransactionModel {
       paymentSourceId: _parseNullableString(map['paymentSourceId']),
       financialStatus: _parseFinancialStatus(map),
       financialSettledAt: _parseDateTime(map['financialSettledAt']),
+      financialReversedAt: _parseDateTime(map['financialReversedAt']),
       category: map['category']?.toString() ?? 'Sem categoria',
       subcategory: map['subcategory']?.toString() ?? 'Sem subcategoria',
       notes: _parseNullableString(map['notes']),
@@ -430,10 +456,13 @@ class TransactionModel {
     double? value,
     String? type,
     DateTime? date,
+    DateTime? dueDate,
     DateTime? createdAt,
     String? walletId,
+    String? createdByUserId,
     String? consumerId,
     String? paidByMemberId,
+    String? plannedPayerMemberId,
     String? purchaseFor,
     String? splitType,
     Map<String, double>? memberShares,
@@ -464,6 +493,8 @@ class TransactionModel {
     String? financialStatus,
     DateTime? financialSettledAt,
     bool clearFinancialSettledAt = false,
+    DateTime? financialReversedAt,
+    bool clearFinancialReversedAt = false,
     String? category,
     String? subcategory,
     String? notes,
@@ -476,10 +507,13 @@ class TransactionModel {
       value: value ?? this.value,
       type: type ?? this.type,
       date: date ?? this.date,
+      dueDate: dueDate ?? this.dueDate,
       createdAt: createdAt ?? this.createdAt,
       walletId: walletId ?? this.walletId,
+      createdByUserId: createdByUserId ?? this.createdByUserId,
       consumerId: consumerId ?? this.consumerId,
       paidByMemberId: paidByMemberId ?? this.paidByMemberId,
+      plannedPayerMemberId: plannedPayerMemberId ?? this.plannedPayerMemberId,
       purchaseFor: purchaseFor ?? this.purchaseFor,
       splitType: splitType ?? this.splitType,
       memberShares: memberShares ?? this.memberShares,
@@ -521,6 +555,9 @@ class TransactionModel {
       financialSettledAt: clearFinancialSettledAt
           ? null
           : financialSettledAt ?? this.financialSettledAt,
+      financialReversedAt: clearFinancialReversedAt
+          ? null
+          : financialReversedAt ?? this.financialReversedAt,
       category: category ?? this.category,
       subcategory: subcategory ?? this.subcategory,
       notes: clearNotes ? null : notes ?? this.notes,
@@ -531,7 +568,8 @@ class TransactionModel {
   static String _parseFinancialStatus(Map<String, dynamic> map) {
     final status = map['financialStatus']?.toString().trim();
 
-    if (status == 'pending' || status == 'settled' || status == 'invoice') {
+    if (status == 'pending' || status == 'settled' || status == 'invoice' ||
+        status == 'reversed') {
       return status!;
     }
 

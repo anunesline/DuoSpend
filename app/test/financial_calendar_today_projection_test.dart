@@ -18,6 +18,7 @@ void main() {
     String type = 'expense',
     String status = 'pending',
     DateTime? date,
+    DateTime? dueDate,
     DateTime? settledAt,
     bool recurring = false,
     String? paymentMethod,
@@ -27,6 +28,7 @@ void main() {
     value: value,
     type: type,
     date: date ?? today,
+    dueDate: dueDate,
     walletId: 'solo',
     category: 'Casa',
     subcategory: 'Outros',
@@ -97,26 +99,85 @@ void main() {
     expect(after.entries.single.isProjected, isFalse);
   });
 
-  test('calendário mantém agrupamento por vencimento após efetivação', () {
+  test('efetivada usa a data real de pagamento no calendário', () {
     final dueDate = DateTime(2026, 9, 30);
-    final settledAt = DateTime.utc(2026, 9, 30, 22, 47);
-    final result = projection(
-      now: afterMidnight,
+    final settledAt = DateTime(2026, 10, 6, 22, 47);
+    final transaction = movement(
+      'efetivada-em-outro-mes',
+      1500,
+      status: 'settled',
+      date: DateTime(2026, 9, 1),
+      dueDate: dueDate,
+      settledAt: settledAt,
+    );
+    final september = service.buildProjection(
+      currentBalance: 1000,
+      transactions: [transaction],
+      invoices: const [],
+      rangeStart: DateTime(2026, 9, 1),
+      rangeEnd: DateTime(2026, 9, 30),
+      now: DateTime(2026, 10, 6),
+    );
+    final october = service.buildProjection(
+      currentBalance: 1000,
+      transactions: [transaction],
+      invoices: const [],
+      rangeStart: DateTime(2026, 10, 1),
+      rangeEnd: DateTime(2026, 10, 31),
+      now: DateTime(2026, 10, 6),
+    );
+
+    expect(september.entries, isEmpty);
+    final entry = october.entries.single;
+    expect(entry.date, settledAt);
+    expect(entry.transaction?.financialSettledAt, settledAt);
+    expect(entry.isProjected, isFalse);
+  });
+
+  test('pendente usa vencimento e preserva status de atraso', () {
+    final result = service.buildProjection(
+      currentBalance: 1000,
       transactions: [
         movement(
-          'efetivada-em-outro-instante',
-          1500,
-          status: 'settled',
-          date: dueDate,
-          settledAt: settledAt,
+          'pendente-vencida',
+          203.35,
+          date: DateTime(2026, 9, 1),
+          dueDate: DateTime(2026, 9, 20),
         ),
       ],
+      invoices: const [],
+      rangeStart: DateTime(2026, 10, 1),
+      rangeEnd: DateTime(2026, 10, 31),
+      now: DateTime(2026, 10, 6),
     );
 
     final entry = result.entries.single;
-    expect(entry.date, dueDate);
-    expect(entry.transaction?.financialSettledAt, settledAt);
-    expect(entry.isProjected, isFalse);
+    expect(entry.date, DateTime(2026, 9, 20));
+    expect(entry.financialStatusLabel, 'Atrasada');
+    expect(entry.isProjected, isTrue);
+  });
+
+  test('efetivada no mesmo mês aparece uma única vez na liquidação', () {
+    final result = service.buildProjection(
+      currentBalance: 1000,
+      transactions: [
+        movement(
+          'mesmo-mes',
+          80,
+          status: 'settled',
+          date: DateTime(2026, 9, 3),
+          dueDate: DateTime(2026, 9, 20),
+          settledAt: DateTime(2026, 9, 25, 14, 30),
+        ),
+      ],
+      invoices: const [],
+      rangeStart: DateTime(2026, 9, 1),
+      rangeEnd: DateTime(2026, 9, 30),
+      now: DateTime(2026, 9, 25),
+    );
+
+    expect(result.entries, hasLength(1));
+    expect(result.entries.single.date, DateTime(2026, 9, 25, 14, 30));
   });
 
   test('ocorrência original recorrente efetivada não é somada outra vez', () {
@@ -173,54 +234,54 @@ void main() {
     );
   });
 
-  test('parcelas no cartão compõem somente as faturas de suas competências', () {
-    final invoices = [
-      for (final month in [9, 10, 11])
-        CreditCardInvoiceModel(
-          id: '2026-$month',
-          cardId: 'cartao',
-          ownerMemberId: 'one',
-          referenceYear: 2026,
-          referenceMonth: month,
-          closingDate: DateTime(2026, month, 30),
-          dueDate: DateTime(2026, month, 30),
-          total: 10,
-          createdAt: today,
-          updatedAt: today,
-        ),
-    ];
-    final installments = [
-      for (final month in [9, 10, 11])
-        movement(
-          'parcela-$month',
-          10,
-          status: 'invoice',
-          date: DateTime(2026, month, 30),
-          paymentMethod: 'creditCard',
-        ),
-    ];
-    final result = service.buildProjection(
-      currentBalance: 1000,
-      transactions: installments,
-      invoices: invoices,
-      rangeStart: DateTime(2026, 9, 1),
-      rangeEnd: DateTime(2026, 12, 31),
-      now: afterMidnight,
-    );
+  test(
+    'parcelas no cartão compõem somente as faturas de suas competências',
+    () {
+      final invoices = [
+        for (final month in [9, 10, 11])
+          CreditCardInvoiceModel(
+            id: '2026-$month',
+            cardId: 'cartao',
+            ownerMemberId: 'one',
+            referenceYear: 2026,
+            referenceMonth: month,
+            closingDate: DateTime(2026, month, 30),
+            dueDate: DateTime(2026, month, 30),
+            total: 10,
+            createdAt: today,
+            updatedAt: today,
+          ),
+      ];
+      final installments = [
+        for (final month in [9, 10, 11])
+          movement(
+            'parcela-$month',
+            10,
+            status: 'invoice',
+            date: DateTime(2026, month, 30),
+            paymentMethod: 'creditCard',
+          ),
+      ];
+      final result = service.buildProjection(
+        currentBalance: 1000,
+        transactions: installments,
+        invoices: invoices,
+        rangeStart: DateTime(2026, 9, 1),
+        rangeEnd: DateTime(2026, 12, 31),
+        now: afterMidnight,
+      );
 
-    expect(result.projectedExpense, 30);
-    expect(result.entries, hasLength(3));
-    expect(
-      result.entries.map((entry) => entry.date.month),
-      [9, 10, 11],
-    );
-    expect(
-      result.entries.every(
-        (entry) => entry.kind == FinancialCalendarEntryKind.creditCardInvoice,
-      ),
-      isTrue,
-    );
-  });
+      expect(result.projectedExpense, 30);
+      expect(result.entries, hasLength(3));
+      expect(result.entries.map((entry) => entry.date.month), [9, 10, 11]);
+      expect(
+        result.entries.every(
+          (entry) => entry.kind == FinancialCalendarEntryKind.creditCardInvoice,
+        ),
+        isTrue,
+      );
+    },
+  );
 
   test('fatura sem valor não vira compromisso na competência seguinte', () {
     final emptyInvoice = CreditCardInvoiceModel(

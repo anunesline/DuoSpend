@@ -21,10 +21,8 @@ class RoutinesContextMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final width = math.max(
-      0.0,
-      math.min(280.0, media.size.width - media.padding.horizontal - 32),
-    );
+    final availableWidth = media.size.width - media.padding.horizontal - 24;
+    final width = math.max(0.0, math.min(300.0, availableWidth));
     return PopupMenuButton<String>(
       tooltip: tooltip,
       color: DuoColors.orbitSurface,
@@ -38,6 +36,7 @@ class RoutinesContextMenu extends StatelessWidget {
         maxWidth: width,
       ),
       position: PopupMenuPosition.under,
+      offset: const Offset(0, 6),
       icon: const Icon(
         Icons.more_vert_rounded,
         color: DuoColors.orbitTextSecondary,

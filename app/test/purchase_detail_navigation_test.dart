@@ -149,11 +149,13 @@ void main() {
       await history(tester);
       expect(find.byType(PurchaseDetailPage), findsOneWidget);
       expect(
-        find.byType(TransactionDetailPage, skipOffstage: false),
-        findsNothing,
+        tester
+            .widget<TransactionDetailPage>(find.byType(TransactionDetailPage))
+            .embedded,
+        isTrue,
       );
       expect(find.text('Detalhes da compra'), findsOneWidget);
-      expect(find.text('Conta real'), findsOneWidget);
+      expect(find.text('Conta real'), findsWidgets);
       expect(find.textContaining('shared-wallet'), findsNothing);
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -171,7 +173,12 @@ void main() {
       );
 
       expect(find.byType(PurchaseDetailPage), findsOneWidget);
-      expect(find.byType(TransactionDetailPage), findsNothing);
+      expect(
+        tester
+            .widget<TransactionDetailPage>(find.byType(TransactionDetailPage))
+            .embedded,
+        isTrue,
+      );
     },
   );
 
@@ -182,7 +189,9 @@ void main() {
     'no-items',
     'ambiguous-installment',
   ]) {
-    testWidgets('Histórico mantém detalhe comum: $kind', (tester) async {
+    testWidgets('Histórico mantém detalhe rico unificado: $kind', (
+      tester,
+    ) async {
       var purchase = consumptionPurchase();
       var transaction = consumptionTransaction();
       if (kind == 'income') transaction = transaction.copyWith(type: 'income');
@@ -199,44 +208,51 @@ void main() {
             .set(purchase.toMap());
       }
       await history(tester, transaction: transaction);
-      expect(find.byType(TransactionDetailPage), findsOneWidget);
-      expect(find.byType(PurchaseDetailPage), findsNothing);
-      expect(find.text('Detalhes'), findsOneWidget);
+      expect(find.byType(PurchaseDetailPage), findsOneWidget);
+      expect(
+        tester
+            .widget<TransactionDetailPage>(find.byType(TransactionDetailPage))
+            .embedded,
+        isTrue,
+      );
+      expect(find.text('Detalhes da compra'), findsOneWidget);
     });
   }
 
-  testWidgets(
-    'menu rico preserva os diálogos Editar e Excluir e permite cancelar',
-    (tester) async {
-      await repository.savePurchase(consumptionPurchase());
-      await history(tester);
-      await tester.tap(find.byTooltip('Ações da transação'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Editar transação'));
-      await tester.pumpAndSettle();
-      expect(
-        find.widgetWithText(TextField, 'Compra da semana'),
-        findsOneWidget,
-      );
-      expect(find.text('Salvar'), findsOneWidget);
-      await tester.tap(find.text('Cancelar'));
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(milliseconds: 350));
-      await tester.tap(find.byTooltip('Ações da transação'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Excluir transação'));
-      await tester.pumpAndSettle();
-      expect(find.text('Excluir transação?'), findsOneWidget);
-      expect(
-        find.textContaining('será estornado automaticamente'),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('Cancelar'));
-      await tester.pumpAndSettle();
-      expect(find.byType(PurchaseDetailPage), findsOneWidget);
-      expect((await repository.getPurchaseById('purchase'))!.id, 'purchase');
-    },
-  );
+  testWidgets('Resumo edita inline e menu preserva exclusão', (tester) async {
+    await repository.savePurchase(consumptionPurchase());
+    await history(tester);
+    final descriptionField = find.text('Compra da semana').first;
+    await tester.scrollUntilVisible(
+      descriptionField,
+      240,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('purchase-summary-scroll')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(descriptionField);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Salvar'), findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.byTooltip('Ações da transação'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Excluir transação'));
+    await tester.pumpAndSettle();
+    expect(find.text('Excluir transação?'), findsOneWidget);
+    expect(
+      find.textContaining('será estornado automaticamente'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PurchaseDetailPage), findsOneWidget);
+    expect((await repository.getPurchaseById('purchase'))!.id, 'purchase');
+  });
 
   testWidgets(
     'compra legada atual é revalidada e incluída sem duplicar histórico',

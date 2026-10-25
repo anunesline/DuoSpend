@@ -1,9 +1,13 @@
+import 'package:app/features/finances/data/financial_accounts_repository.dart';
+import 'package:app/features/finances/presentation/account_form_page.dart';
 import 'package:app/features/home/data/models/credit_card_invoice_model.dart';
 import 'package:app/features/home/data/models/credit_card_model.dart';
 import 'package:app/features/home/data/models/wallet_model.dart';
 import 'package:app/features/transactions/data/models/transaction_model.dart';
 import 'package:app/features/wallet/presentation/controllers/wallet_details_controller.dart';
 import 'package:app/features/wallet/presentation/pages/wallet_details_page.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -21,16 +25,20 @@ TransactionModel _transaction(
   String type = 'expense',
   String status = 'pending',
   String? method,
+  DateTime? settledAt,
+  DateTime? dueDate,
 }) => TransactionModel(
   id: id,
   description: id,
   value: value,
   type: type,
   date: date,
+  dueDate: dueDate,
   walletId: _wallet.id,
   category: 'Casa',
   subcategory: 'Outros',
   financialStatus: status,
+  financialSettledAt: settledAt,
   paymentMethod: method,
 );
 CreditCardInvoiceModel _invoice(
@@ -134,6 +142,41 @@ void main() {
   );
 
   test(
+    'cash-flow period uses effective payment month, not competence',
+    () async {
+      final controller = _controller(
+        WalletDetailsData(
+          wallet: _wallet,
+          transactions: [
+            _transaction(
+              'Novarejão',
+              DateTime(2026, 9, 30),
+              203.35,
+              status: 'settled',
+              settledAt: DateTime(2026, 10, 6),
+              dueDate: DateTime(2026, 9, 30),
+            ),
+          ],
+        ),
+      );
+      addTearDown(controller.dispose);
+      await controller.load();
+      controller.selectPeriod(DateTime(2026, 10, 1), DateTime(2026, 10, 31));
+
+      expect(controller.periodTransactions.map((t) => t.id), ['Novarejão']);
+      expect(controller.periodTransactions.single.date, DateTime(2026, 9, 30));
+      expect(
+        controller.periodTransactions.single.financialSettledAt,
+        DateTime(2026, 10, 6),
+      );
+      expect(
+        controller.periodTransactions.single.dueDate,
+        DateTime(2026, 9, 30),
+      );
+    },
+  );
+
+  test(
     'refresh reports failure and can recover with a fresh balance',
     () async {
       var attempts = 0;
@@ -193,6 +236,89 @@ void main() {
       expect(addCalls, 3);
     },
   );
+
+  testWidgets(
+    'lápis edita a conta Solo selecionada sem criar outra e cancelar a preserva',
+    (tester) async {
+      final repository = FinancialAccountsRepository(
+        firestore: FakeFirebaseFirestore(),
+        auth: MockFirebaseAuth(
+          mockUser: MockUser(uid: 'user', displayName: 'Aline'),
+          signedIn: true,
+        ),
+      );
+      final account = await repository.save(
+        name: 'Carteira original',
+        kind: AccountKind.digital,
+        bank: '',
+        holder: 'Aline',
+        pix: 'chave-original',
+        initialBalance: 45,
+        primary: true,
+      );
+      final controller = WalletDetailsController(
+        wallet: account,
+        loader: (_) async => WalletDetailsData(
+          wallet: (await repository.wallets.getWalletById(account.id))!,
+        ),
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WalletDetailsPage(
+            wallet: account,
+            controller: controller,
+            accountsRepository: repository,
+            currentUserId: 'user',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Editar conta'), findsOneWidget);
+      expect(find.byTooltip('Informações da carteira'), findsNothing);
+      await tester.tap(find.byTooltip('Editar conta'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AccountFormPage), findsOneWidget);
+      expect(find.text('Editar conta'), findsOneWidget);
+      expect(find.text('Carteira original'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      var stored = await repository.wallets.getWalletById(account.id);
+      expect(stored!.name, 'Carteira original');
+      expect(stored.id, account.id);
+      expect(stored.balance, 45);
+
+      await tester.tap(find.byTooltip('Editar conta'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'Carteira editada',
+      );
+      await tester.tap(find.text('Salvar conta'));
+      await tester.pumpAndSettle();
+
+      stored = await repository.wallets.getWalletById(account.id);
+      expect(stored!.id, account.id);
+      expect(stored.name, 'Carteira editada');
+      expect(stored.balance, 45);
+      expect(stored.pix, 'chave-original');
+      expect((await repository.loadAccounts()).map((item) => item.id), [
+        account.id,
+      ]);
+      expect(find.text('Carteira editada'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Adicionar conta mantém os quatro tipos disponíveis', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: AccountKindPage()));
+    for (final kind in AccountKind.values) {
+      expect(find.text(kind.label), findsOneWidget);
+    }
+  });
 
   for (final (width, scale) in [(360.0, 1.0), (426.5, 1.0), (360.0, 1.5)]) {
     testWidgets(

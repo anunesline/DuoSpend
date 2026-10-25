@@ -93,6 +93,9 @@ class CreateTransactionUseCase {
     String? financialWalletId,
     DateTime? transactionDate,
     DateTime? createdAt,
+    String? createdByUserId,
+    String? plannedPayerMemberId,
+    bool paymentPending = false,
   }) async {
     final normalizedTransactionId = transactionId.trim();
     final normalizedDescription = description.trim();
@@ -100,6 +103,8 @@ class CreateTransactionUseCase {
     final normalizedCategory = DuoTaxonomy.canonicalCategory(category);
     final normalizedSubcategory = subcategory.trim();
     final normalizedPaidByMemberId = paidByMemberId.trim();
+    final normalizedPlannedPayerId =
+        (plannedPayerMemberId ?? normalizedPaidByMemberId).trim();
     final normalizedConsumerId = consumerId?.trim();
     final normalizedNotes = notes?.trim();
     final normalizedPaymentSourceId = paymentSourceId?.trim();
@@ -114,19 +119,27 @@ class CreateTransactionUseCase {
       walletId: normalizedWalletId,
       category: normalizedCategory,
       subcategory: normalizedSubcategory,
-      paidByMemberId: normalizedPaidByMemberId,
+      paidByMemberId: normalizedPlannedPayerId,
     );
 
-    _validatePaymentConfiguration(
-      paymentMethod: paymentMethod,
-      paymentSourceId: normalizedPaymentSourceId,
+    if (!paymentPending) {
+      _validatePaymentConfiguration(
+        paymentMethod: paymentMethod,
+        paymentSourceId: normalizedPaymentSourceId,
+      );
+    }
+
+    final transactionWallet = await _resolveTransactionWallet(
+      walletId: normalizedWalletId,
+      wallet: wallet,
     );
 
     var usesBalanceCard = false;
     var creditCardHasCycle = false;
     if (paymentMethod?.isCreditCard ?? false) {
-      final card = await _creditCardRepository.getCardById(
-        normalizedPaymentSourceId!,
+      final card = await _creditCardRepository.getAuthorizedCardById(
+        cardId: normalizedPaymentSourceId!,
+        transactionWallet: transactionWallet,
       );
       if (card == null || !card.isActive) {
         throw Exception('Cartão indisponível.');
@@ -150,15 +163,10 @@ class CreateTransactionUseCase {
       );
     }
 
-    final transactionWallet = await _resolveTransactionWallet(
-      walletId: normalizedWalletId,
-      wallet: wallet,
-    );
-
     // Compras em cartão não movimentam uma carteira externa no momento do
     // lançamento. Crédito cria uma fatura e cartão de saldo movimenta o saldo
     // do próprio instrumento; portanto, ambos podem existir sem walletId.
-    final financialWallet = paymentMethod?.isCreditCard ?? false
+    final financialWallet = paymentPending || (paymentMethod?.isCreditCard ?? false)
         ? null
         : await _resolveFinancialWallet(
             paidByMemberId: normalizedPaidByMemberId,
@@ -202,7 +210,9 @@ class CreateTransactionUseCase {
           : normalizedConsumerId,
       category: normalizedCategory,
       subcategory: normalizedSubcategory,
-      paidByMemberId: normalizedPaidByMemberId,
+      paidByMemberId: paymentPending ? null : normalizedPaidByMemberId,
+      plannedPayerMemberId: paymentPending ? normalizedPlannedPayerId : null,
+      createdByUserId: createdByUserId?.trim(),
       purchaseFor: financialSplit.purchaseFor,
       splitType: financialSplit.splitType,
       memberShares: financialSplit.memberShares,
@@ -249,14 +259,28 @@ class CreateTransactionUseCase {
             totalShares: financialSplit.memberShares,
           )
         : generatedTransactions;
-    final transactions = _applyFinancialStatuses(
+    var transactions = _applyFinancialStatuses(
       transactions: transactionsWithShares,
       paymentMethod: paymentMethod,
       forceSettled: usesBalanceCard,
     );
+    if (paymentPending) {
+      transactions = transactions
+          .map(
+            (item) => item.copyWith(
+              paidByMemberId: null,
+              plannedPayerMemberId: normalizedPlannedPayerId,
+              clearPaymentMethod: true,
+              clearPaymentSourceId: true,
+              financialStatus: 'pending',
+              clearFinancialSettledAt: true,
+            ),
+          )
+          .toList(growable: false);
+    }
     final transaction = transactions.first;
 
-    if (paymentMethod?.isCreditCard ?? false) {
+    if (!paymentPending && (paymentMethod?.isCreditCard ?? false)) {
       // Cada parcela é idempotente pelo próprio transactionId.
       // O limite total fica comprometido e cada parcela entra
       // na fatura correspondente à sua data.
@@ -276,24 +300,31 @@ class CreateTransactionUseCase {
         }
       }
     } else {
-      await _transactionRepository.addTransactions(
-        transactions,
-        wallet: transactionWallet,
-      );
-    }
-
-    if (transaction.isFinanciallySettled && financialWallet != null) {
-      await _applyImmediateFinancialImpact(
-        paymentMethod: paymentMethod,
-        financialWallet: financialWallet,
-        transactionType: type,
-        transactionValue: transaction.value,
-      );
+      final appliesImmediately =
+          !paymentPending &&
+          transaction.isFinanciallySettled &&
+          financialWallet != null &&
+          (paymentMethod == null || paymentMethod.affectsBalanceImmediately);
+      if (appliesImmediately) {
+        await _transactionRepository.createTransactionsWithFinancialImpact(
+          transactions,
+          transactionWallet: transactionWallet,
+          financialWallet: financialWallet,
+        );
+      } else {
+        await _transactionRepository.addTransactions(
+          transactions,
+          wallet: transactionWallet,
+        );
+      }
     }
 
     if (transactionWallet.isShared &&
         confirmationDecision.shouldSynchronizeSettlement) {
-      await _settlementSynchronizer.synchronize(walletId: transactionWallet.id);
+      await _settlementSynchronizer.synchronize(
+        walletId: transactionWallet.id,
+        wallet: transactionWallet,
+      );
     }
 
     return CreateTransactionResult(
@@ -494,50 +525,6 @@ class CreateTransactionUseCase {
     return null;
   }
 
-  Future<void> _applyImmediateFinancialImpact({
-    required PaymentMethod? paymentMethod,
-    required WalletModel financialWallet,
-    required String transactionType,
-    required double transactionValue,
-  }) async {
-    // Compatibilidade com os fluxos anteriores à introdução
-    // de formas de pagamento: sem paymentMethod informado,
-    // mantém o comportamento financeiro já existente.
-    if (paymentMethod == null) {
-      await _updateFinancialWalletBalance(
-        wallet: financialWallet,
-        transactionType: transactionType,
-        transactionValue: transactionValue,
-      );
-
-      return;
-    }
-
-    // Dinheiro, Pix e débito representam liquidação imediata:
-    // o valor efetivamente sai/entra na carteira financeira agora.
-    if (paymentMethod.affectsBalanceImmediately) {
-      await _updateFinancialWalletBalance(
-        wallet: financialWallet,
-        transactionType: transactionType,
-        transactionValue: transactionValue,
-      );
-
-      return;
-    }
-
-    // Crédito, boleto e carnê NÃO movimentam a conta bancária
-    // no momento do registro.
-    //
-    // Crédito fica vinculado ao paymentSourceId do cartão e deverá
-    // movimentar a carteira/fatura do cartão quando o domínio de
-    // cartões estiver conectado.
-    //
-    // Boleto e carnê permanecem como obrigação pendente.
-    //
-    // Em ambos os casos, a conta bancária somente será movimentada
-    // quando houver confirmação/liquidação do pagamento.
-  }
-
   void _validatePaymentConfiguration({
     required PaymentMethod? paymentMethod,
     required String? paymentSourceId,
@@ -552,32 +539,6 @@ class CreateTransactionUseCase {
         'Selecione a origem financeira para ${paymentMethod.label}.',
       );
     }
-  }
-
-  Future<void> _updateFinancialWalletBalance({
-    required WalletModel wallet,
-    required String transactionType,
-    required double transactionValue,
-  }) async {
-    if (transactionType == 'income') {
-      await _walletRepository.incrementBalance(
-        transactionValue,
-        walletId: wallet.id,
-      );
-
-      return;
-    }
-
-    if (transactionType == 'expense') {
-      await _walletRepository.decrementBalance(
-        transactionValue,
-        walletId: wallet.id,
-      );
-
-      return;
-    }
-
-    throw Exception('Tipo de transação inválido: $transactionType.');
   }
 
   void _validateInput({

@@ -182,6 +182,81 @@ void main() {
     expect(consumption.percentage, 1);
   });
 
+  testWidgets(
+    'atribuição legada de membro ausente não quebra e é substituída somente ao salvar',
+    (tester) async {
+      final purchase = _purchase(
+        consumptions: const [
+          ItemConsumption(consumerId: 'removed-member', percentage: 1),
+        ],
+      );
+      final f = await fixture(purchase);
+      await show(tester, purchase, f.repository);
+
+      expect(find.text('Definir consumo'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await select(tester, 'choose-b');
+      expect(
+        (await f.repository.getPurchaseById(
+          purchase.id,
+        ))!.items.single.consumptions.single.consumerId,
+        'removed-member',
+      );
+
+      await tester.tap(find.byKey(const ValueKey('save-purchase-consumption')));
+      await tester.pumpAndSettle();
+      final saved = (await f.repository.getPurchaseById(purchase.id))!;
+      expect(saved.items.single.consumptions.single.consumerId, 'b');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('troca de contexto recompõe membros sem reiniciar o aplicativo', (
+    tester,
+  ) async {
+    final shared = _purchase(
+      consumptions: const [ItemConsumption(consumerId: 'b', percentage: 1)],
+    );
+    final f = await fixture(shared);
+    final data = ValueNotifier(
+      PurchaseConsumptionData(
+        purchase: shared,
+        scopeId: 'household:a|b',
+        members: _members,
+      ),
+    );
+    addTearDown(data.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<PurchaseConsumptionData>(
+          valueListenable: data,
+          builder: (_, value, _) => PurchaseConsumptionPage(
+            key: const ValueKey('consumption-page'),
+            data: value,
+            repository: f.repository,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Pessoa B'), findsWidgets);
+
+    data.value = PurchaseConsumptionData(
+      purchase: shared.copyWith(walletId: 'wallet-solo', scopeId: 'user:a'),
+      scopeId: 'user:a',
+      members: [_members.first],
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Membro indisponível'), findsNothing);
+    expect(find.text('Definir consumo'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('consumption-item-0')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('choose-a')), findsOneWidget);
+    expect(find.byKey(const ValueKey('choose-b')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('26 legacy items remain reachable at S20 width with large text', (
     tester,
   ) async {

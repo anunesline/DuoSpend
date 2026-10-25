@@ -423,7 +423,7 @@ class _MonthlyReportPageState extends State<MonthlyReportPage> {
                     label: 'Receitas',
                     value: _formatMoney(report.totalIncome),
                     icon: Icons.south_west_rounded,
-                    color: OrbitHomeTokens.green,
+                    color: OrbitHomeTokens.income,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -980,10 +980,13 @@ class _SharedResponsibilityCard extends StatelessWidget {
             child: const Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  Icons.info_outline_rounded,
-                  color: DuoColors.textHint,
-                  size: 16,
+                Tooltip(
+                  message: 'O consumo por item não altera a divisão financeira.',
+                  child: Icon(
+                    Icons.info_outline_rounded,
+                    color: DuoColors.textHint,
+                    size: 16,
+                  ),
                 ),
                 SizedBox(width: 8),
                 Expanded(
@@ -1182,7 +1185,7 @@ class _FinancialEvolutionCard extends StatelessWidget {
           const SizedBox(height: 14),
           const Row(
             children: [
-              _LegendDot(label: 'Receitas', color: OrbitHomeTokens.green),
+              _LegendDot(label: 'Receitas', color: OrbitHomeTokens.income),
               SizedBox(width: 16),
               _LegendDot(label: 'Despesas', color: OrbitHomeTokens.red),
             ],
@@ -1279,7 +1282,7 @@ class _EvolutionMonthColumn extends StatelessWidget {
               children: [
                 _EvolutionBar(
                   height: _heightFor(point.income),
-                  color: OrbitHomeTokens.green,
+                  color: OrbitHomeTokens.income,
                 ),
                 const SizedBox(width: 3),
                 _EvolutionBar(
@@ -1427,7 +1430,7 @@ class _ComparisonMetricRow extends StatelessWidget {
     final color = metric.unchanged
         ? DuoColors.textSecondary
         : isPositive
-        ? OrbitHomeTokens.green
+        ? OrbitHomeTokens.income
         : OrbitHomeTokens.red;
     final icon = metric.unchanged
         ? Icons.remove_rounded
@@ -1635,7 +1638,7 @@ class _TransactionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isIncome = transaction.type == 'income';
-    final color = isIncome ? OrbitHomeTokens.green : OrbitHomeTokens.red;
+    final color = isIncome ? OrbitHomeTokens.income : OrbitHomeTokens.red;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),

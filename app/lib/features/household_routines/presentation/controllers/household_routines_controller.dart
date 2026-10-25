@@ -803,10 +803,21 @@ class HouseholdRoutinesController extends ChangeNotifier {
   }) async {
     try {
       _clearMessages();
+      final fallbackPartner = HouseholdScopeId.members(task.scopeId).firstWhere(
+        (member) => member != currentUserId.trim(),
+        orElse: () => '',
+      );
+      final assigned = task.assigneeId?.trim();
+      final recipient =
+          assigned != null &&
+              assigned.isNotEmpty &&
+              assigned != currentUserId.trim()
+          ? assigned
+          : fallbackPartner;
       final isPartnerReminder =
           task.scope == HouseholdTaskScope.shared &&
-          task.assigneeId != null &&
-          task.assigneeId != currentUserId;
+          recipient.isNotEmpty &&
+          recipient != currentUserId.trim();
       final result = await reminderService.remindAssignee(
         task: task,
         senderUserId: currentUserId,

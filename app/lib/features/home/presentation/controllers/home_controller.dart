@@ -158,7 +158,9 @@ class HomeController extends ChangeNotifier {
 
     return List<TransactionModel>.unmodifiable(
       transactions.where((transaction) {
-        final payerId = transaction.paidByMemberId?.trim();
+        final payerId = (transaction.paidByMemberId ??
+                transaction.plannedPayerMemberId)
+            ?.trim();
 
         if (!transaction.isAwaitingConfirmation ||
             payerId == null ||
@@ -567,31 +569,9 @@ class HomeController extends ChangeNotifier {
   }
 
   Future<void> updateSelectedWalletBalance(double balance) async {
-    final selectedWallet = wallet;
-
-    if (selectedWallet == null) {
-      return;
-    }
-
-    try {
-      await _walletRepository.updateBalance(
-        balance,
-        walletId: selectedWallet.id,
-      );
-
-      final updatedWallet = selectedWallet.copyWith(
-        balance: balance,
-        updatedAt: DateTime.now(),
-      );
-
-      _walletContext.updateSelectedWallet(updatedWallet);
-    } catch (error, stackTrace) {
-      debugPrint('Erro ao atualizar saldo da carteira: $error');
-      debugPrintStack(stackTrace: stackTrace);
-
-      errorMessage = 'Não foi possível atualizar o saldo da carteira.';
-      notifyListeners();
-    }
+    errorMessage =
+        'Ajuste manual de saldo exige uma operação financeira auditável.';
+    notifyListeners();
   }
 
   Future<void> _loadTransactionsForWallet(

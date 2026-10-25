@@ -28,6 +28,7 @@ class _FakeCardRepository extends CreditCardRepository {
   @override
   Future<List<TransactionModel>> getCardPurchases({
     required String cardId,
+    WalletModel? transactionWallet,
   }) async => const [];
 
   @override
@@ -50,10 +51,8 @@ class _FailingCardRepository extends _FakeCardRepository {
   }
 }
 
-MockFirebaseAuth _authFor(String uid) => MockFirebaseAuth(
-  signedIn: true,
-  mockUser: MockUser(uid: uid),
-);
+MockFirebaseAuth _authFor(String uid) =>
+    MockFirebaseAuth(signedIn: true, mockUser: MockUser(uid: uid));
 
 Future<CreditCardRepository> _repositoryWithWallet(
   Map<String, dynamic> walletData, {
@@ -61,20 +60,17 @@ Future<CreditCardRepository> _repositoryWithWallet(
 }) async {
   final firestore = FakeFirebaseFirestore();
 
-if (walletId == 'principal') {
-  await firestore
-      .collection('users')
-      .doc('user-1')
-      .collection('wallets')
-      .doc(walletId)
-      .set(walletData);
-} else {
-  await firestore.collection('wallets').doc(walletId).set(walletData);
-}
-  return CreditCardRepository(
-    firestore: firestore,
-    auth: _authFor('user-1'),
-  );
+  if (walletId == 'principal') {
+    await firestore
+        .collection('users')
+        .doc('user-1')
+        .collection('wallets')
+        .doc(walletId)
+        .set(walletData);
+  } else {
+    await firestore.collection('wallets').doc(walletId).set(walletData);
+  }
+  return CreditCardRepository(firestore: firestore, auth: _authFor('user-1'));
 }
 
 void main() {
@@ -89,6 +85,7 @@ void main() {
     );
     final controller = CreditCardController(
       repository: _FakeCardRepository([card]),
+      loadWallets: () async => const [],
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -136,6 +133,7 @@ void main() {
     );
     final controller = CreditCardController(
       repository: _FakeCardRepository([card]),
+      loadWallets: () async => const [],
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -167,6 +165,7 @@ void main() {
     );
     final controller = CreditCardController(
       repository: _FakeCardRepository([card]),
+      loadWallets: () async => const [],
     );
     await controller.loadCards();
     final updated = card.copyWith(
@@ -183,27 +182,31 @@ void main() {
     expect(controller.cards.single, updated);
   });
 
-  test('mantém o cartão anterior e expõe o erro quando a edição falha', () async {
-    final card = const CreditCardModel(
-      id: 'card-4',
-      ownerMemberId: 'user-1',
-      name: 'Cartão original',
-      creditLimit: 1000,
-      closingDay: 10,
-      dueDay: 17,
-    );
-    final controller = CreditCardController(
-      repository: _FailingCardRepository([card]),
-    );
-    await controller.loadCards();
-    final updated = card.copyWith(creditLimit: 2000);
+  test(
+    'mantém o cartão anterior e expõe o erro quando a edição falha',
+    () async {
+      final card = const CreditCardModel(
+        id: 'card-4',
+        ownerMemberId: 'user-1',
+        name: 'Cartão original',
+        creditLimit: 1000,
+        closingDay: 10,
+        dueDay: 17,
+      );
+      final controller = CreditCardController(
+        repository: _FailingCardRepository([card]),
+        loadWallets: () async => const [],
+      );
+      await controller.loadCards();
+      final updated = card.copyWith(creditLimit: 2000);
 
-    final result = await controller.updateCard(updated);
+      final result = await controller.updateCard(updated);
 
-    expect(result, isNull);
-    expect(controller.cards.single, card);
-    expect(controller.errorMessage, 'Falha ao salvar cartão.');
-  });
+      expect(result, isNull);
+      expect(controller.cards.single, card);
+      expect(controller.errorMessage, 'Falha ao salvar cartão.');
+    },
+  );
 
   test('permite vincular a carteira principal legada sem metadados', () async {
     final repository = await _repositoryWithWallet({
@@ -227,16 +230,13 @@ void main() {
   });
 
   test('permite carteira individual moderna e rejeita compartilhada', () async {
-    final individual = await _repositoryWithWallet(
-      {
-        'name': 'Individual',
-        'balance': 0,
-        'ownerId': 'user-1',
-        'type': 'individual',
-        'memberIds': ['user-1'],
-      },
-      walletId: 'wallet-individual',
-    );
+    final individual = await _repositoryWithWallet({
+      'name': 'Individual',
+      'balance': 0,
+      'ownerId': 'user-1',
+      'type': 'individual',
+      'memberIds': ['user-1'],
+    }, walletId: 'wallet-individual');
     const card = CreditCardModel(
       id: 'card-modern',
       ownerMemberId: 'user-1',
@@ -251,16 +251,13 @@ void main() {
       completes,
     );
 
-    final shared = await _repositoryWithWallet(
-      {
-        'name': 'Compartilhada',
-        'balance': 0,
-        'ownerId': 'user-1',
-        'type': 'shared',
-        'memberIds': ['user-1', 'user-2'],
-      },
-      walletId: 'wallet-shared',
-    );
+    final shared = await _repositoryWithWallet({
+      'name': 'Compartilhada',
+      'balance': 0,
+      'ownerId': 'user-1',
+      'type': 'shared',
+      'memberIds': ['user-1', 'user-2'],
+    }, walletId: 'wallet-shared');
 
     await expectLater(
       shared.updateCard(card: card.copyWith(walletId: 'wallet-shared')),
@@ -285,6 +282,7 @@ void main() {
     );
     final controller = CreditCardController(
       repository: _FakeCardRepository([card]),
+      loadWallets: () async => const [],
     );
     await tester.pumpWidget(
       MaterialApp(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/design_system/duo_colors.dart';
 import '../../domain/models/household_task.dart';
+import '../../domain/services/household_scope_id.dart';
 import '../controllers/household_routines_controller.dart';
 import '../widgets/routines_context_menu.dart';
 
@@ -24,6 +25,19 @@ class HouseholdTaskDetailPage extends StatelessWidget {
   });
 
   bool get _isShared => task.scope == HouseholdTaskScope.shared;
+
+  String? get _partnerId {
+    if (!_isShared) return null;
+    final sender = currentUserId.trim();
+    final assigned = task.assigneeId?.trim();
+    if (assigned != null && assigned.isNotEmpty && assigned != sender) {
+      return assigned;
+    }
+    for (final member in HouseholdScopeId.members(task.scopeId)) {
+      if (member != sender) return member;
+    }
+    return null;
+  }
 
   bool get _canDelete =>
       controller.canDeleteTask(task: task, currentUserId: currentUserId);
@@ -88,12 +102,7 @@ class HouseholdTaskDetailPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final canRemindPartner =
-        _isShared &&
-        task.isPending &&
-        task.assigneeId != null &&
-        task.assigneeId!.trim().isNotEmpty &&
-        task.assigneeId!.trim() != currentUserId.trim() &&
-        onRemind != null;
+        _isShared && task.isPending && _partnerId != null && onRemind != null;
 
     return Scaffold(
       backgroundColor: DuoColors.orbitBackground,
@@ -440,8 +449,8 @@ class _DetailsCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
       color: DuoColors.orbitCardSurface,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: DuoColors.orbitBorder.withValues(alpha: .42)),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: DuoColors.orbitBorder.withValues(alpha: .52)),
     ),
     child: Column(
       children: [
@@ -568,11 +577,11 @@ class _FollowUpCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
       color: DuoColors.orbitCardSurface,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: DuoColors.orbitBorder.withValues(alpha: .42)),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: DuoColors.orbitBorder.withValues(alpha: .52)),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -581,7 +590,7 @@ class _FollowUpCard extends StatelessWidget {
           'Acompanhamento',
           style: TextStyle(
             color: DuoColors.orbitTextPrimary,
-            fontSize: 14,
+            fontSize: 15,
             fontWeight: FontWeight.w800,
           ),
         ),
@@ -657,10 +666,10 @@ class _FollowUpCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(9),
                 onTap: () async => onRemind!(),
                 child: Container(
-                  height: 48,
+                  height: 50,
                   decoration: BoxDecoration(
-                    color: DuoColors.orbitAccent.withValues(alpha: .19),
-                    borderRadius: BorderRadius.circular(9),
+                    color: DuoColors.orbitAccent.withValues(alpha: .22),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: DuoColors.orbitAccent.withValues(alpha: .56),
                     ),
@@ -697,10 +706,13 @@ class _FollowUpCard extends StatelessWidget {
               alignment: WrapAlignment.center,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                const Icon(
-                  Icons.info_outline_rounded,
-                  size: 13,
-                  color: DuoColors.orbitTextSecondary,
+                const Tooltip(
+                  message: 'Horário do último lembrete enviado.',
+                  child: Icon(
+                    Icons.info_outline_rounded,
+                    size: 13,
+                    color: DuoColors.orbitTextSecondary,
+                  ),
                 ),
                 const SizedBox(width: 5),
                 Text(

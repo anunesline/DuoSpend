@@ -1,10 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 
 import '../../../home/data/models/wallet_model.dart';
 import '../models/transaction_model.dart';
 
 class TransactionRepository {
+  static const _financialOperationsCollection = 'financialOperations';
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
 
@@ -73,6 +75,30 @@ class TransactionRepository {
     await batch.commit();
   }
 
+  Future<List<TransactionModel>> createTransactionsWithFinancialImpact(
+    List<TransactionModel> transactions, {
+    required WalletModel transactionWallet,
+    required WalletModel financialWallet,
+  }) async {
+    if (transactions.isEmpty) return const <TransactionModel>[];
+    _requireAuthenticatedUser();
+    final result = await FirebaseFunctions.instance
+        .httpsCallable('createFinancialTransactions')
+        .call({
+          'transactionWalletId': transactionWallet.id,
+          'financialWalletId': financialWallet.id,
+          'transactions': transactions.map((item) => item.toMap()).toList(),
+        });
+    final data = Map<String, dynamic>.from(result.data as Map);
+    return (data['transactions'] as List)
+        .map(
+          (item) => TransactionModel.fromMap(
+            Map<String, dynamic>.from(item as Map),
+          ),
+        )
+        .toList(growable: false);
+  }
+
   Future<TransactionModel> settleFinancialObligation({
     required TransactionModel obligation,
     required WalletModel transactionWallet,
@@ -80,119 +106,35 @@ class TransactionRepository {
     DateTime? settledAt,
   }) async {
     final user = _requireAuthenticatedUser();
-
-    if (!financialWallet.isIndividual || !financialWallet.isOwner(user.uid)) {
-      throw StateError(
-        'A movimentação precisa usar uma carteira individual do usuário.',
-      );
-    }
-
-    final transactionReference = transactionWallet.isShared
-        ? _sharedTransactionsReference(transactionWallet.id).doc(obligation.id)
-        : _individualTransactionsReference(user.uid).doc(obligation.id);
-    final financialWalletReference = _financialWalletReference(
-      userId: user.uid,
-      walletId: financialWallet.id,
+    final result = await FirebaseFunctions.instance
+        .httpsCallable('settleFinancialObligation')
+        .call({
+          'transactionId': obligation.id,
+          'transactionWalletId': transactionWallet.id,
+          'financialWalletId': financialWallet.id,
+          'settledAt': settledAt?.toIso8601String(),
+        });
+    final data = Map<String, dynamic>.from(result.data as Map);
+    return TransactionModel.fromMap(
+      Map<String, dynamic>.from(data['transaction'] as Map),
     );
-    final settlementDate = settledAt ?? DateTime.now();
+  }
 
-    return _firestore.runTransaction((firestoreTransaction) async {
-      final obligationDocument = await firestoreTransaction.get(
-        transactionReference,
-      );
-      final walletDocument = await firestoreTransaction.get(
-        financialWalletReference,
-      );
-
-      if (!obligationDocument.exists || obligationDocument.data() == null) {
-        throw StateError('Obrigação financeira não encontrada.');
-      }
-
-      if (!walletDocument.exists || walletDocument.data() == null) {
-        throw StateError('Carteira financeira não encontrada.');
-      }
-
-      final persistedObligation = TransactionModel.fromMap(
-        obligationDocument.data()!,
-      );
-
-      _validateTransactionWalletForSettlement(
-        wallet: transactionWallet,
-        userId: user.uid,
-        obligation: persistedObligation,
-      );
-
-      if (persistedObligation.paidByMemberId?.trim() != user.uid) {
-        throw StateError(
-          'Somente o responsável financeiro pode liquidar esta obrigação.',
-        );
-      }
-
-      if (persistedObligation.isSettledByInvoice ||
-          persistedObligation.paymentMethod == 'creditCard') {
-        throw StateError(
-          'Compras no crédito são liquidadas pelo pagamento da fatura.',
-        );
-      }
-
-      final persistedSourceId = persistedObligation.paymentSourceId?.trim();
-
-      if (persistedSourceId != null &&
-          persistedSourceId.isNotEmpty &&
-          persistedSourceId != financialWallet.id.trim()) {
-        throw StateError(
-          'A carteira escolhida não corresponde à origem da obrigação.',
-        );
-      }
-
-      if (persistedObligation.isFinanciallySettled) {
-        return persistedObligation;
-      }
-
-      if (!persistedObligation.isFinanciallyPending) {
-        throw StateError(
-          'Esta movimentação não pode ser liquidada diretamente.',
-        );
-      }
-
-      if (persistedObligation.type != 'income' &&
-          persistedObligation.type != 'expense') {
-        throw StateError('Tipo de obrigação financeira inválido.');
-      }
-
-      final walletData = walletDocument.data()!;
-      final ownerId = walletData['ownerId']?.toString().trim();
-      final walletType = walletData['type']?.toString().trim();
-      final isLegacyWallet =
-          financialWalletReference.path ==
-          'users/${user.uid}/wallets/principal';
-
-      if ((ownerId ?? (isLegacyWallet ? user.uid : '')) != user.uid ||
-          (walletType ?? (isLegacyWallet ? 'individual' : '')) !=
-              'individual') {
-        throw StateError('Usuário sem acesso à carteira financeira.');
-      }
-
-      final settledObligation = persistedObligation.copyWith(
-        financialStatus: 'settled',
-        financialSettledAt: settlementDate,
-      );
-      final balanceDelta = persistedObligation.type == 'income'
-          ? persistedObligation.value
-          : -persistedObligation.value;
-
-      firestoreTransaction.update(financialWalletReference, {
-        'balance': FieldValue.increment(balanceDelta),
-        'updatedAt': settlementDate.toIso8601String(),
-      });
-      firestoreTransaction.set(
-        transactionReference,
-        settledObligation.toMap(),
-        SetOptions(merge: true),
-      );
-
-      return settledObligation;
-    });
+  Future<TransactionModel> reverseSettledTransaction({
+    required TransactionModel transaction,
+    required WalletModel transactionWallet,
+  }) async {
+    _requireAuthenticatedUser();
+    final result = await FirebaseFunctions.instance
+        .httpsCallable('reverseSettledTransaction')
+        .call({
+          'transactionId': transaction.id,
+          'transactionWalletId': transactionWallet.id,
+        });
+    final data = Map<String, dynamic>.from(result.data as Map);
+    return TransactionModel.fromMap(
+      Map<String, dynamic>.from(data['transaction'] as Map),
+    );
   }
 
   /// Materializa e liquida uma única ocorrência futura de uma recorrência.
@@ -205,121 +147,21 @@ class TransactionRepository {
     required WalletModel financialWallet,
     DateTime? settledAt,
   }) async {
-    final user = _requireAuthenticatedUser();
-    final normalizedOccurrenceId = occurrenceId.trim();
-
-    if (!recurringTemplate.isRecurring || normalizedOccurrenceId.isEmpty) {
-      throw ArgumentError('Ocorrência recorrente inválida.');
-    }
-    if (!financialWallet.isIndividual || !financialWallet.isOwner(user.uid)) {
-      throw StateError(
-        'A movimentação precisa usar uma carteira individual do usuário.',
-      );
-    }
-    _validateTransactionWalletForSettlement(
-      wallet: transactionWallet,
-      userId: user.uid,
-      obligation: recurringTemplate,
+    _requireAuthenticatedUser();
+    final result = await FirebaseFunctions.instance
+        .httpsCallable('settleRecurringOccurrence')
+        .call({
+          'occurrenceId': occurrenceId.trim(),
+          'occurrenceDate': occurrenceDate.toIso8601String(),
+          'recurringTemplateId': recurringTemplate.id,
+          'transactionWalletId': transactionWallet.id,
+          'financialWalletId': financialWallet.id,
+          'settledAt': settledAt?.toIso8601String(),
+        });
+    final data = Map<String, dynamic>.from(result.data as Map);
+    return TransactionModel.fromMap(
+      Map<String, dynamic>.from(data['transaction'] as Map),
     );
-    if (recurringTemplate.paidByMemberId?.trim() != user.uid) {
-      throw StateError(
-        'Somente o responsável financeiro pode liquidar esta obrigação.',
-      );
-    }
-    if (recurringTemplate.isSettledByInvoice ||
-        recurringTemplate.paymentMethod == 'creditCard') {
-      throw StateError(
-        'Compras no crédito são liquidadas pelo pagamento da fatura.',
-      );
-    }
-    final sourceWalletId = recurringTemplate.paymentSourceId?.trim();
-    if (sourceWalletId != null &&
-        sourceWalletId.isNotEmpty &&
-        sourceWalletId != financialWallet.id.trim()) {
-      throw StateError(
-        'A carteira escolhida não corresponde à origem da obrigação.',
-      );
-    }
-
-    final transactionReference = transactionWallet.isShared
-        ? _sharedTransactionsReference(
-            transactionWallet.id,
-          ).doc(normalizedOccurrenceId)
-        : _individualTransactionsReference(
-            user.uid,
-          ).doc(normalizedOccurrenceId);
-    final templateReference = transactionWallet.isShared
-        ? _sharedTransactionsReference(
-            transactionWallet.id,
-          ).doc(recurringTemplate.id)
-        : _individualTransactionsReference(user.uid).doc(recurringTemplate.id);
-    final financialWalletReference = _financialWalletReference(
-      userId: user.uid,
-      walletId: financialWallet.id,
-    );
-    final settlementDate = settledAt ?? DateTime.now();
-
-    return _firestore.runTransaction((firestoreTransaction) async {
-      final occurrenceDocument = await firestoreTransaction.get(
-        transactionReference,
-      );
-      final templateDocument = await firestoreTransaction.get(
-        templateReference,
-      );
-      final walletDocument = await firestoreTransaction.get(
-        financialWalletReference,
-      );
-      if (!templateDocument.exists || templateDocument.data() == null) {
-        throw StateError('Recorrência financeira não encontrada.');
-      }
-      final persistedTemplate = TransactionModel.fromMap(
-        templateDocument.data()!,
-      );
-      if (!persistedTemplate.isRecurring ||
-          persistedTemplate.recurringId?.trim() !=
-              recurringTemplate.recurringId?.trim()) {
-        throw StateError('Recorrência financeira inválida.');
-      }
-      if (!walletDocument.exists || walletDocument.data() == null) {
-        throw StateError('Carteira financeira não encontrada.');
-      }
-      if (occurrenceDocument.exists && occurrenceDocument.data() != null) {
-        final persisted = TransactionModel.fromMap(occurrenceDocument.data()!);
-        if (persisted.isFinanciallySettled) {
-          return persisted;
-        }
-        throw StateError('Esta ocorrência já possui um estado financeiro.');
-      }
-
-      final walletData = walletDocument.data()!;
-      final ownerId = walletData['ownerId']?.toString().trim();
-      final walletType = walletData['type']?.toString().trim();
-      final isLegacyWallet =
-          financialWalletReference.path ==
-          'users/${user.uid}/wallets/principal';
-      if ((ownerId ?? (isLegacyWallet ? user.uid : '')) != user.uid ||
-          (walletType ?? (isLegacyWallet ? 'individual' : '')) !=
-              'individual') {
-        throw StateError('Usuário sem acesso à carteira financeira.');
-      }
-
-      final materialized = persistedTemplate.copyWith(
-        id: normalizedOccurrenceId,
-        date: occurrenceDate,
-        isRecurring: false,
-        financialStatus: 'settled',
-        financialSettledAt: settlementDate,
-      );
-      final balanceDelta = materialized.type == 'income'
-          ? materialized.value
-          : -materialized.value;
-      firestoreTransaction.update(financialWalletReference, {
-        'balance': FieldValue.increment(balanceDelta),
-        'updatedAt': settlementDate.toIso8601String(),
-      });
-      firestoreTransaction.set(transactionReference, materialized.toMap());
-      return materialized;
-    });
   }
 
   Future<void> updateTransaction(
@@ -621,6 +463,29 @@ class TransactionRepository {
     }
 
     return _firestore.collection('wallets').doc(walletId);
+  }
+
+  DocumentReference<Map<String, dynamic>> _financialOperationReference(
+    String operationId,
+  ) => _firestore.collection(_financialOperationsCollection).doc(operationId);
+
+  void _validateExistingFinancialOperation({
+    required Map<String, dynamic> data,
+    required TransactionModel transaction,
+    required String sourceId,
+  }) {
+    final amount = data['amount'];
+    final persistedAmount = amount is num ? amount.toDouble() : double.nan;
+    final direction = transaction.type == 'income' ? 'credit' : 'debit';
+    if (data['transactionId']?.toString() != transaction.id ||
+        data['sourceType']?.toString() != 'wallet' ||
+        data['sourceId']?.toString() != sourceId ||
+        data['direction']?.toString() != direction ||
+        (persistedAmount * 100).round() != (transaction.value * 100).round()) {
+      throw StateError(
+        'Identificador financeiro já utilizado com outros dados.',
+      );
+    }
   }
 
   void _validateTransactionWalletForSettlement({

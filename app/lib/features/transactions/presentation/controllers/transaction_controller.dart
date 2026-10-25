@@ -146,6 +146,9 @@ class TransactionController extends ChangeNotifier {
     String? splitType,
     Map<String, double>? memberShares,
     String? householdListScopeId,
+    String? createdByUserId,
+    String? plannedPayerMemberId,
+    bool paymentPending = false,
   }) async {
     if (_isSaving) {
       throw StateError('Uma transação já está sendo salva.');
@@ -187,6 +190,9 @@ class TransactionController extends ChangeNotifier {
         transactionDate: transactionDate,
         splitType: splitType,
         customMemberShares: memberShares,
+        createdByUserId: createdByUserId,
+        plannedPayerMemberId: plannedPayerMemberId,
+        paymentPending: paymentPending,
       );
 
       final persistedItems = result.transaction.items;

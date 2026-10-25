@@ -4,6 +4,11 @@ class PurchaseItemModel {
   final String id;
   final String purchaseId;
   final String? productId;
+  /// Optional identity from the published universal catalog.
+  ///
+  /// It complements, and never replaces, the user's private [productId].
+  final String? canonicalProductId;
+  final String? variantId;
   final String? merchantId;
 
   final String name;
@@ -32,6 +37,8 @@ class PurchaseItemModel {
     required this.id,
     required this.purchaseId,
     this.productId,
+    this.canonicalProductId,
+    this.variantId,
     this.merchantId,
     required this.name,
     required this.brand,
@@ -65,6 +72,8 @@ class PurchaseItemModel {
     String? id,
     String? purchaseId,
     String? productId,
+    String? canonicalProductId,
+    String? variantId,
     String? merchantId,
     String? name,
     String? brand,
@@ -73,6 +82,7 @@ class PurchaseItemModel {
     double? unitPrice,
     double? totalPrice,
     String? barcode,
+    bool clearBarcode = false,
     String? printedCode,
     double? discount,
     String? taxonomyId,
@@ -87,6 +97,8 @@ class PurchaseItemModel {
       id: id ?? this.id,
       purchaseId: purchaseId ?? this.purchaseId,
       productId: productId ?? this.productId,
+      canonicalProductId: canonicalProductId ?? this.canonicalProductId,
+      variantId: variantId ?? this.variantId,
       merchantId: merchantId ?? this.merchantId,
       name: name ?? this.name,
       brand: brand ?? this.brand,
@@ -94,7 +106,7 @@ class PurchaseItemModel {
       unit: unit ?? this.unit,
       unitPrice: unitPrice ?? this.unitPrice,
       totalPrice: totalPrice ?? this.totalPrice,
-      barcode: barcode ?? this.barcode,
+      barcode: clearBarcode ? null : barcode ?? this.barcode,
       printedCode: printedCode ?? this.printedCode,
       discount: discount ?? this.discount,
       taxonomyId: taxonomyId ?? this.taxonomyId,
@@ -112,6 +124,8 @@ class PurchaseItemModel {
       'id': id,
       'purchaseId': purchaseId,
       'productId': productId,
+      'canonicalProductId': canonicalProductId,
+      'variantId': variantId,
       'merchantId': merchantId,
       'name': name,
       'brand': brand,
@@ -139,6 +153,8 @@ class PurchaseItemModel {
       id: map['id'] ?? '',
       purchaseId: map['purchaseId'] ?? '',
       productId: map['productId'],
+      canonicalProductId: map['canonicalProductId']?.toString(),
+      variantId: map['variantId']?.toString(),
       merchantId: map['merchantId'],
       name: map['name'] ?? '',
       brand: map['brand'] ?? '',

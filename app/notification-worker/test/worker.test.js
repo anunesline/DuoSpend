@@ -7,7 +7,7 @@ import worker from '../src/index.js';
 const id = '12345678-1234-4234-8234-123456789abc';
 const secondId = '22345678-1234-4234-8234-123456789abc';
 const field = (stringValue) => ({stringValue});
-let db, env, task, members, uid, calls, provider, authStatus, taskStatus, claims, failUpdate;
+let db, env, task, paymentWallet, paymentTransaction, members, uid, calls, provider, authStatus, taskStatus, claims, failUpdate;
 const originalFetch = globalThis.fetch;
 beforeEach(() => {
   db = new DatabaseSync(':memory:');
@@ -23,6 +23,8 @@ beforeEach(() => {
     };}};}}};
   task = {status: field('pending'), scope: field('shared'),
     scopeId: field('household:alice|bob'), assigneeId: field('bob'), title: field('Private title')};
+  paymentWallet = {type: field('shared'), memberIds: {arrayValue: {values: ['alice', 'bob'].map(field)}}};
+  paymentTransaction = {financialStatus: field('pending'), plannedPayerMemberId: field('bob')};
   members = ['alice', 'bob']; uid = 'alice'; calls = []; authStatus = 200; taskStatus = 200;
   claims = {aud: 'project', iss: 'https://securetoken.google.com/project', sub: uid, exp: Date.now()/1000+3600};
   failUpdate = false;
@@ -31,6 +33,8 @@ beforeEach(() => {
     calls.push({url, options});
     if (url.includes('identitytoolkit')) return Response.json({users: [{localId: uid}]}, {status: authStatus});
     if (url.includes('/documents/household_tasks/')) return Response.json({fields: task}, {status: taskStatus});
+    if (url.includes('/documents/wallets/wallet/transactions/transaction')) return Response.json({fields: paymentTransaction});
+    if (url.includes('/documents/wallets/wallet')) return Response.json({fields: paymentWallet});
     if (url.endsWith(':runQuery')) return Response.json([{document: {fields: {
       type: field('shared'), memberIds: {arrayValue: {values: members.map(field)}},
     }}}]);
@@ -43,6 +47,12 @@ function request(body = {reminderId: id, taskId: 'task'}, token = true) {
   const jwt = `header.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`;
   return worker.fetch(new Request('https://worker/household/reminders', {
     method: 'POST', headers: token ? {Authorization: `Bearer ${jwt}`} : {}, body: JSON.stringify(body),
+  }), env);
+}
+function paymentRequest(body = {requestId: id, transactionId: 'transaction', walletId: 'wallet', recipientUserId: 'bob'}) {
+  const jwt = `header.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`;
+  return worker.fetch(new Request('https://worker/transactions/payment-requests', {
+    method: 'POST', headers: {Authorization: `Bearer ${jwt}`}, body: JSON.stringify(body),
   }), env);
 }
 const pushes = () => calls.filter(c => c.url.includes('onesignal.com'));
@@ -80,6 +90,18 @@ test('derives only partner from Firestore and uses Firebase token for reads', as
 test('same reminder returns success without another push', async () => {
   await request(); const retry = await request();
   assert.equal(retry.status, 200); assert.equal((await retry.json()).idempotent, true); assert.equal(pushes().length, 1);
+});
+test('payment request derives the planned payer and is idempotent', async () => {
+  const first = await paymentRequest();
+  assert.equal(first.status, 200);
+  const payload = JSON.parse(pushes()[0].options.body);
+  assert.equal(payload.data.type, 'transaction_payment_request');
+  assert.equal(payload.data.transactionId, 'transaction');
+  assert.deepEqual(payload.include_aliases, {external_id: ['bob']});
+  const retry = await paymentRequest();
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json()).idempotent, true);
+  assert.equal(pushes().length, 1);
 });
 test('identifier cannot be reused for another task or sender', async () => {
   await request();

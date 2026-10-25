@@ -228,21 +228,30 @@ class ProductRepository {
     }
 
     final itemsByProduct = <String, List<PurchaseItemModel>>{};
+    final resolvedProductIds = <String, String>{};
     for (final item in purchase.items) {
-      final productId = item.productId?.trim();
+      final productId = await _resolvePrivateProductIdForLearning(
+        userId: userId,
+        item: item,
+      );
       if (productId == null ||
           productId.isEmpty ||
           item.unitPrice <= 0 ||
           item.quantity <= 0) {
         continue;
       }
-
-      itemsByProduct.putIfAbsent(productId, () => []).add(item);
+      final key = [
+        productId,
+        item.canonicalProductId?.trim() ?? '',
+        item.variantId?.trim() ?? '',
+      ].join('\u001f');
+      resolvedProductIds[item.id] = productId;
+      itemsByProduct.putIfAbsent(key, () => []).add(item);
     }
 
     for (final entry in itemsByProduct.entries) {
-      final productId = entry.key;
       final items = entry.value;
+      final productId = resolvedProductIds[items.first.id]!;
       final quantity = items.fold<double>(
         0,
         (sum, item) => sum + item.quantity,
@@ -274,6 +283,11 @@ class ProductRepository {
         productCategoryName: _singleNonEmptyValue(
           items.map((item) => item.productCategoryName),
         ),
+        canonicalProductId: _singleNonEmptyValue(
+          items.map((item) => item.canonicalProductId),
+        ),
+        variantId: _singleNonEmptyValue(items.map((item) => item.variantId)),
+        brand: _singleNonEmptyValue(items.map((item) => item.brand)),
         totalPrice: totalPrice,
       );
       final observations = List<ProductPriceObservation>.of(
@@ -365,6 +379,43 @@ class ProductRepository {
     );
   }
 
+  /// Aggregates only the current user's existing private observations tagged
+  /// with a universal identity. It never backfills or infers legacy links.
+  Future<List<ProductPriceObservation>> getUniversalPriceHistory({
+    required String userId,
+    required String canonicalProductId,
+    UniversalPriceHistoryFilter filter = const UniversalPriceHistoryFilter(),
+  }) async {
+    final historyRepository = _priceHistoryRepository;
+    final persistenceRepository = _persistenceRepository;
+    final canonical = canonicalProductId.trim();
+    if (historyRepository == null || persistenceRepository == null ||
+        canonical.isEmpty) {
+      return const [];
+    }
+    final products = await persistenceRepository.getAll(userId: userId);
+    final observations = <String, ProductPriceObservation>{};
+    for (final product in products) {
+      final history = await historyRepository.getByProductId(
+        userId: userId,
+        productId: product.id,
+      );
+      for (final observation in history) {
+        if (observation.canonicalProductId != canonical ||
+            !_matchesUniversalFilter(observation, filter)) {
+          continue;
+        }
+        observations[observation.id] = observation;
+      }
+    }
+    final result = observations.values.toList()
+      ..sort((left, right) {
+        final byDate = left.purchasedAt.compareTo(right.purchasedAt);
+        return byDate != 0 ? byDate : left.id.compareTo(right.id);
+      });
+    return List.unmodifiable(result);
+  }
+
   /// Sem filtro, preserva o histórico cadastral existente. Consultas de consumo
   /// usam escopo explícito e excluem observações legadas de origem desconhecida,
   /// sem atribuí-las silenciosamente a Solo ou a qualquer household.
@@ -382,6 +433,63 @@ class ProductRepository {
     return observations.where(
       (observation) => observation.scopeId == normalizedScopeId,
     );
+  }
+
+  bool _matchesUniversalFilter(
+    ProductPriceObservation observation,
+    UniversalPriceHistoryFilter filter,
+  ) {
+    final variant = filter.variantId?.trim();
+    if (variant != null && variant.isNotEmpty && observation.variantId != variant) {
+      return false;
+    }
+    final brand = filter.brand?.trim();
+    if (brand != null && brand.isNotEmpty &&
+        normalize(observation.brand ?? '') != normalize(brand)) {
+      return false;
+    }
+    final merchant = filter.merchantId?.trim();
+    if (merchant != null && merchant.isNotEmpty && observation.merchantId != merchant) {
+      return false;
+    }
+    final scope = filter.scopeId?.trim();
+    return scope == null || scope.isEmpty || observation.scopeId == scope;
+  }
+
+  Future<String?> _resolvePrivateProductIdForLearning({
+    required String userId,
+    required PurchaseItemModel item,
+  }) async {
+    final existing = item.productId?.trim();
+    if (existing != null && existing.isNotEmpty) return existing;
+    final canonical = item.canonicalProductId?.trim();
+    if (canonical == null || canonical.isEmpty || item.name.trim().isEmpty ||
+        item.unit.trim().isEmpty) {
+      return null;
+    }
+    final variant = item.variantId?.trim() ?? '';
+    final now = DateTime.now();
+    final product = await resolveLearnedProduct(
+      userId: userId,
+      candidate: ProductModel(
+        id: 'catalog:${Uri.encodeComponent(canonical)}:${Uri.encodeComponent(variant)}',
+        name: item.name.trim(),
+        normalizedName: normalize(item.name),
+        brand: item.brand,
+        barcode: item.barcode ?? '',
+        defaultUnit: item.unit,
+        productCategoryId: item.productCategoryId,
+        productCategoryName: item.productCategoryName,
+        taxonomyId: item.taxonomyId,
+        averagePrice: 0,
+        lastPrice: 0,
+        lastMerchantId: '',
+        favorite: false,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    return product.id;
   }
 
   ProductModel? _findByIdentityIn(

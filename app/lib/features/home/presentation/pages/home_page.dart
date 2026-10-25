@@ -1,5 +1,8 @@
 import 'dart:ui';
+import '../../../finances/data/financial_accounts_repository.dart';
+import '../../../finances/presentation/account_form_page.dart';
 import '../../../finances/presentation/finances_page.dart';
+import '../../../finances/presentation/pages/custom_categories_page.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -31,6 +34,7 @@ import '../../../transactions/presentation/pages/financial_calendar_page.dart';
 import '../../../transactions/presentation/pages/history_page.dart';
 import '../../../transactions/presentation/pages/new_transaction_page.dart';
 import '../../../wallet/presentation/pages/credit_cards_page.dart';
+import '../../data/repositories/wallet_repository.dart';
 import '../../../wallet/presentation/wallet_details_navigation.dart';
 import '../../../settings/presentation/pages/orbit_settings_page.dart';
 import '../../../auth/data/repositories/user_repository.dart';
@@ -405,15 +409,16 @@ class _HomePageState extends State<HomePage> {
       );
       if (confirmed != true) return;
 
-      await FirebaseFirestore.instance
-          .collection('wallets')
-          .doc(sharedWallet.id)
-          .update({
-            'memberIds': FieldValue.arrayRemove([
-              sharedWallet.isOwner(currentUserId) ? partnerId : currentUserId,
-            ]),
-            'updatedAt': DateTime.now().toIso8601String(),
-          });
+      final walletRepository = WalletRepository();
+      if (sharedWallet.isOwner(currentUserId)) {
+        if (partnerId.isEmpty) return;
+        await walletRepository.removeMember(
+          walletId: sharedWallet.id,
+          memberId: partnerId,
+        );
+      } else {
+        await walletRepository.leaveSharedWallet(walletId: sharedWallet.id);
+      }
       if (!mounted) return;
       await _loadHome();
       _showMessage('Orbit a Dois desconectado.');
@@ -497,15 +502,38 @@ class _HomePageState extends State<HomePage> {
     } else {
       final created = shared
           ? await controller.createSharedWallet()
-          : await controller.createIndividualWallet(
-              name: 'Carteira individual',
-            );
+          : await _createIndividualAccount();
       if (created == null) {
-        _showMessage(
-          controller.errorMessage ?? 'Não foi possível criar a carteira.',
-        );
+        if (shared) {
+          _showMessage(
+            controller.errorMessage ?? 'Não foi possível criar a carteira.',
+          );
+        }
       }
     }
+    if (mounted) await _loadHome();
+  }
+
+  /// First Solo access must use the same account form as Finanças. This keeps
+  /// the required wallet flow while allowing the user to choose its real type.
+  Future<WalletModel?> _createIndividualAccount() async {
+    final kind = await Navigator.of(context).push<AccountKind>(
+      MaterialPageRoute(builder: (_) => const AccountKindPage()),
+    );
+    if (!mounted || kind == null) return null;
+    final created = await Navigator.of(context).push<WalletModel>(
+      MaterialPageRoute(
+        builder: (_) => AccountFormPage(
+          repository: FinancialAccountsRepository(),
+          kind: kind,
+        ),
+      ),
+    );
+    return created;
+  }
+
+  Future<void> _createFirstIndividualAccount() async {
+    await _createIndividualAccount();
     if (mounted) await _loadHome();
   }
 
@@ -1079,6 +1107,7 @@ class _HomePageState extends State<HomePage> {
             onTransactions: _openHistoryPage,
             onReports: _openMonthlyReportPage,
             onGoals: _openSavingsGoalsPage,
+            onCategories: _openCustomCategoriesPage,
             onAccountsChanged: _loadHome,
           ),
         ),
@@ -1092,6 +1121,18 @@ class _HomePageState extends State<HomePage> {
   Future<void> _openBillsPage() => _openFinancialCalendarPage(
     entryContext: FinancialCalendarEntryContext.bills,
   );
+
+  Future<void> _openCustomCategoriesPage() async {
+    final wallet = controller.wallet;
+    final userId = FirebaseAuth.instance.currentUser?.uid;
+    if (userId == null || userId.isEmpty) return;
+    final scopeId = wallet?.isShared == true
+        ? 'wallet:${wallet!.id}'
+        : 'user:$userId';
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => CustomCategoriesPage(scopeId: scopeId)),
+    );
+  }
 
   Future<void> _showQuickCreateMenu() async {
     final overlay =
@@ -1370,7 +1411,7 @@ class _HomePageState extends State<HomePage> {
                             OrbitHomeMessage(
                               message:
                                   'Crie sua primeira carteira para começar.',
-                              onTap: () => _switchScope(false),
+                              onTap: _createFirstIndividualAccount,
                               icon: Icons.account_balance_wallet_outlined,
                             )
                           else if (data != null) ...[

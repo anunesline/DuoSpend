@@ -369,6 +369,85 @@ async function handlePartnerReminder(request, env) {
   }
 }
 
+async function loadPaymentRequest({walletId, transactionId, idToken, env}) {
+  const wallet = await firestoreFetch(
+    `${firestoreBase(env)}/documents/wallets/${encodeURIComponent(walletId)}`,
+    idToken,
+  );
+  const transaction = await firestoreFetch(
+    `${firestoreBase(env)}/documents/wallets/${encodeURIComponent(walletId)}/transactions/${encodeURIComponent(transactionId)}`,
+    idToken,
+  );
+  if (!wallet || !transaction) throw new HttpError(404, "Payment request transaction not found.");
+  return {wallet: wallet.fields || {}, transaction: transaction.fields || {}};
+}
+
+async function handlePaymentRequest(request, env) {
+  const idToken = bearerToken(request);
+  const senderUserId = await firebaseUserId(idToken, env);
+  const body = await request.json().catch(() => ({}));
+  const requestId = requireString(body?.requestId, "requestId").toLowerCase();
+  const transactionId = requireString(body?.transactionId, "transactionId");
+  const walletId = requireString(body?.walletId, "walletId");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+    throw new HttpError(400, "requestId must be a UUID v4.");
+  }
+  const loaded = await loadPaymentRequest({walletId, transactionId, idToken, env});
+  const members = stringArrayField(loaded.wallet, "memberIds");
+  const recipientUserId = stringField(loaded.transaction, "plannedPayerMemberId");
+  if (stringField(loaded.wallet, "type") !== "shared" ||
+      stringField(loaded.transaction, "financialStatus") !== "pending" ||
+      !members.includes(senderUserId) || !recipientUserId ||
+      recipientUserId === senderUserId || !members.includes(recipientUserId)) {
+    throw new HttpError(409, "Payment request is not eligible for partner delivery.");
+  }
+  if (body?.recipientUserId && String(body.recipientUserId).trim() !== recipientUserId) {
+    throw new HttpError(409, "The planned payer changed before delivery.");
+  }
+  const nowMs = Date.now();
+  await env.DB.prepare(`
+    INSERT INTO payment_request_notifications
+      (request_id, transaction_id, wallet_id, sender_user_id, recipient_user_id, created_at_ms)
+    VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(request_id) DO NOTHING
+  `).bind(requestId, transactionId, walletId, senderUserId, recipientUserId, nowMs).run();
+  const existing = await env.DB.prepare(
+    "SELECT * FROM payment_request_notifications WHERE request_id = ?",
+  ).bind(requestId).first();
+  if (!existing || existing.transaction_id !== transactionId || existing.wallet_id !== walletId ||
+      existing.sender_user_id !== senderUserId || existing.recipient_user_id !== recipientUserId) {
+    throw new HttpError(409, "Payment request identifier already belongs to another request.");
+  }
+  if (existing.onesignal_message_id) return json(200, {ok: true, idempotent: true, messageId: existing.onesignal_message_id});
+  const cooldownKey = `payment:${transactionId}|${senderUserId}|${recipientUserId}`;
+  await acquireCooldown(env, cooldownKey, transactionId, senderUserId, recipientUserId, nowMs);
+  try {
+    const response = await upstreamFetch("https://api.onesignal.com/notifications", {
+      method: "POST",
+      headers: {authorization: `Key ${env.ONESIGNAL_REST_API_KEY}`, "content-type": "application/json; charset=utf-8"},
+      body: JSON.stringify({
+        app_id: env.ONESIGNAL_APP_ID,
+        idempotency_key: requestId,
+        include_aliases: {external_id: [recipientUserId]},
+        target_channel: "push",
+        headings: {pt: "Pagamento pendente"},
+        contents: {pt: "Seu parceiro solicitou que você escolha como pagar uma despesa."},
+        data: {type: "transaction_payment_request", transactionId, walletId},
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data || typeof data.id !== "string" || !data.id || data.errors) {
+      throw new HttpError(502, "Não foi possível entregar a solicitação de pagamento.");
+    }
+    await env.DB.prepare(
+      "UPDATE payment_request_notifications SET onesignal_message_id = ? WHERE request_id = ?",
+    ).bind(data.id, requestId).run();
+    return json(200, {ok: true, messageId: data.id});
+  } catch (error) {
+    await releaseCooldown(env, cooldownKey, nowMs);
+    throw error;
+  }
+}
+
 function validateEnvironment(env) {
   const required = [
     "FIREBASE_PROJECT_ID",
@@ -395,6 +474,9 @@ export default {
       }
       if (request.method === "POST" && url.pathname === "/household/reminders") {
         return await handlePartnerReminder(request, env);
+      }
+      if (request.method === "POST" && url.pathname === "/transactions/payment-requests") {
+        return await handlePaymentRequest(request, env);
       }
       return json(404, {error: "Not found."});
     } catch (error) {

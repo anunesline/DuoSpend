@@ -1,9 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../home/data/models/wallet_model.dart';
 import '../../home/data/repositories/wallet_repository.dart';
-import '../../transactions/data/models/transaction_model.dart';
 
 class AccountTransfer {
   final String id;
@@ -196,42 +196,13 @@ class FinancialAccountsRepository {
     required String operationId,
   }) async {
     _validateAmount(amount);
-    final account = _account(id);
-    final entry = _profile
-        .collection('transactions')
-        .doc('deposit_$operationId');
-    await firestore.runTransaction((tx) async {
-      final previous = await tx.get(entry);
-      final wallet = _owned(await tx.get(account));
-      if (previous.exists) {
-        if (previous.data()?['walletId'] != id ||
-            previous.data()?['value'] != amount) {
-          throw StateError('Operação já utilizada com outros dados.');
-        }
-        return;
-      }
-      final now = DateTime.now();
-      tx.update(account, {
-        'balance': wallet.balance + amount,
-        'updatedAt': now.toIso8601String(),
-      });
-      tx.set(
-        entry,
-        TransactionModel(
-          id: entry.id,
-          description: 'Depósito em ${wallet.name}',
-          value: amount,
-          type: 'income',
-          date: now,
-          walletId: id,
-          paidByMemberId: userId,
-          category: 'Outras receitas',
-          subcategory: 'Depósito',
-          paymentMethod: 'other',
-          financialSettledAt: now,
-        ).toMap(),
-      );
-    });
+    await FirebaseFunctions.instance
+        .httpsCallable('depositIntoWallet')
+        .call({
+          'walletId': id.trim(),
+          'amount': amount,
+          'operationId': operationId.trim(),
+        });
   }
 
   Future<void> transfer({
@@ -242,39 +213,14 @@ class FinancialAccountsRepository {
   }) async {
     _validateAmount(amount);
     if (fromId == toId) throw ArgumentError('Escolha outra conta de destino.');
-    final from = _account(fromId);
-    final to = _account(toId);
-    final entry = _profile.collection('accountTransfers').doc(operationId);
-    await firestore.runTransaction((tx) async {
-      final previous = await tx.get(entry);
-      final source = _owned(await tx.get(from));
-      final destination = _owned(await tx.get(to));
-      if (previous.exists) {
-        final data = previous.data()!;
-        if (data['fromId'] != fromId ||
-            data['toId'] != toId ||
-            data['amount'] != amount) {
-          throw StateError('Operação já utilizada com outros dados.');
-        }
-        return;
-      }
-      if ((source.balance * 100).round() < (amount * 100).round())
-        throw StateError('Saldo insuficiente.');
-      final now = DateTime.now().toIso8601String();
-      tx.update(from, {'balance': source.balance - amount, 'updatedAt': now});
-      tx.update(to, {
-        'balance': destination.balance + amount,
-        'updatedAt': now,
-      });
-      tx.set(entry, {
-        'fromId': fromId,
-        'toId': toId,
-        'fromName': source.name,
-        'toName': destination.name,
-        'amount': amount,
-        'date': now,
-      });
-    });
+    await FirebaseFunctions.instance
+        .httpsCallable('transferBetweenWallets')
+        .call({
+          'fromId': fromId,
+          'toId': toId,
+          'amount': amount,
+          'operationId': operationId,
+        });
   }
 
   Future<List<AccountTransfer>> loadTransfers(String id) async {

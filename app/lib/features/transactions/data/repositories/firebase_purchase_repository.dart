@@ -7,6 +7,8 @@ import '../../../home/data/models/wallet_model.dart';
 import '../../domain/purchase/models/purchase_model.dart';
 import '../../domain/purchase/models/purchase_item_model.dart';
 import '../../domain/purchase/models/item_consumption.dart';
+import '../../domain/purchase/models/purchase_item_metadata_update.dart';
+import '../models/transaction_model.dart';
 import '../../domain/purchase/repositories/purchase_repository.dart';
 import '../../../household_routines/domain/services/household_scope_id.dart';
 
@@ -357,6 +359,252 @@ class FirebasePurchaseRepository implements PurchaseRepository {
       }
       return PurchaseModel.fromMap({...data, 'items': rawItems});
     });
+  }
+
+  @override
+  Future<PurchaseModel> updateItemMetadata({
+    required PurchaseModel original,
+    required TransactionModel transaction,
+    required String scopeId,
+    required List<PurchaseItemMetadataUpdate> updates,
+  }) async {
+    final userId = _getCurrentUserIdOrThrow();
+    final members = HouseholdScopeId.members(scopeId).toSet();
+    if (!members.contains(userId) ||
+        (original.scopeId != null && original.scopeId != scopeId)) {
+      throw StateError('Esta compra não está disponível para este usuário.');
+    }
+    if (transaction.id.trim().isEmpty ||
+        transaction.walletId != original.walletId) {
+      throw StateError('A transação não corresponde à compra aberta.');
+    }
+    final normalized = <String, PurchaseItemMetadataUpdate>{};
+    for (final update in updates) {
+      final id = update.itemId.trim();
+      final name = update.name.trim();
+      if (id.isEmpty || name.isEmpty || normalized.containsKey(id)) {
+        throw ArgumentError('Confira os itens que serão atualizados.');
+      }
+      normalized[id] = PurchaseItemMetadataUpdate(
+        itemId: id,
+        name: name,
+        brand: update.brand.trim(),
+        barcode: _optionalText(update.barcode),
+        financialCategory: _optionalText(update.financialCategory),
+        financialSubcategory: _optionalText(update.financialSubcategory),
+        productCategoryId: _optionalText(update.productCategoryId),
+        productCategoryName: _optionalText(update.productCategoryName),
+        taxonomyId: _optionalText(update.taxonomyId),
+        consumptions: update.consumptions == null
+            ? null
+            : List.unmodifiable(update.consumptions!),
+      );
+    }
+    if (normalized.isEmpty) return original;
+
+    final wallet = original.scopeId?.startsWith('household:') == true
+        ? await _readAuthorizedSharedWallet(original.walletId, userId)
+        : null;
+    if (original.scopeId?.startsWith('household:') == true && wallet == null) {
+      throw StateError('Esta carteira compartilhada não está disponível.');
+    }
+    final purchaseReference = wallet != null
+        ? _walletPurchasesCollection(original.walletId).doc(original.id)
+        : _purchasesCollection(userId).doc(original.id);
+    final transactionReference = wallet != null
+        ? _firestore
+              .collection('wallets')
+              .doc(wallet.id)
+              .collection('transactions')
+              .doc(transaction.id)
+        : _firestore
+              .collection('users')
+              .doc(userId)
+              .collection('transactions')
+              .doc(transaction.id);
+
+    return _firestore.runTransaction((firestoreTransaction) async {
+      final purchaseSnapshot = await firestoreTransaction.get(
+        purchaseReference,
+      );
+      final transactionSnapshot = await firestoreTransaction.get(
+        transactionReference,
+      );
+      final purchaseData = purchaseSnapshot.data();
+      final transactionData = transactionSnapshot.data();
+      if (!purchaseSnapshot.exists || purchaseData == null) {
+        throw StateError('A compra detalhada não está mais disponível.');
+      }
+      if (!transactionSnapshot.exists || transactionData == null) {
+        throw StateError('A transação não está mais disponível.');
+      }
+      final currentPurchase = PurchaseModel.fromMap(purchaseData);
+      final currentTransaction = TransactionModel.fromMap(transactionData);
+      if (currentPurchase.walletId != original.walletId ||
+          (currentPurchase.scopeId != null &&
+              currentPurchase.scopeId != scopeId) ||
+          currentTransaction.id != transaction.id ||
+          currentTransaction.walletId != original.walletId) {
+        throw StateError(
+          'O contexto da compra mudou. Abra a compra novamente.',
+        );
+      }
+
+      final rawPurchaseItems = _rawItems(purchaseData['items']);
+      final rawTransactionItems = _rawItems(transactionData['items']);
+      for (final entry in normalized.entries) {
+        final itemId = entry.key;
+        final update = entry.value;
+        if (update.consumptions != null) {
+          _validateItemConsumptions(update.consumptions!, members);
+        }
+        final originalItems = original.items.where((item) => item.id == itemId);
+        final persistedPurchaseIndexes = _itemIndexes(rawPurchaseItems, itemId);
+        final persistedTransactionIndexes = _itemIndexes(
+          rawTransactionItems,
+          itemId,
+        );
+        if (originalItems.length != 1 ||
+            persistedPurchaseIndexes.length != 1 ||
+            persistedTransactionIndexes.length != 1) {
+          throw StateError(
+            'Os itens da compra mudaram. Abra a compra novamente.',
+          );
+        }
+        final previous = originalItems.single;
+        final purchaseIndex = persistedPurchaseIndexes.single;
+        final transactionIndex = persistedTransactionIndexes.single;
+        final latestPurchase = PurchaseItemModel.fromMap(
+          rawPurchaseItems[purchaseIndex],
+        );
+        if (jsonEncode(latestPurchase.toMap()) !=
+            jsonEncode(previous.toMap())) {
+          throw StateError(
+            'Este item foi atualizado. Abra a compra novamente.',
+          );
+        }
+        final latestTransaction = rawTransactionItems[transactionIndex];
+        if (latestTransaction['name']?.toString() != previous.name ||
+            latestTransaction['brand']?.toString() != previous.brand ||
+            _optionalText(latestTransaction['barcode']?.toString()) !=
+                previous.barcode) {
+          throw StateError(
+            'Os dados do item não estão sincronizados. Abra a compra novamente.',
+          );
+        }
+        _writeCatalogMetadata(rawPurchaseItems[purchaseIndex], update);
+        _writeTransactionItemMetadata(
+          rawTransactionItems[transactionIndex],
+          update,
+        );
+      }
+      final now = DateTime.now().toIso8601String();
+      firestoreTransaction.update(purchaseReference, {
+        'items': rawPurchaseItems,
+        'updatedAt': now,
+      });
+      firestoreTransaction.update(transactionReference, {
+        'items': rawTransactionItems,
+      });
+      return PurchaseModel.fromMap({
+        ...purchaseData,
+        'items': rawPurchaseItems,
+        'updatedAt': now,
+      });
+    });
+  }
+
+  List<Map<String, dynamic>> _rawItems(dynamic rawItems) =>
+      (rawItems as List<dynamic>? ?? const [])
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .toList();
+
+  List<int> _itemIndexes(List<Map<String, dynamic>> items, String itemId) => [
+    for (var index = 0; index < items.length; index++)
+      if (items[index]['id']?.toString() == itemId) index,
+  ];
+
+  void _writeCatalogMetadata(
+    Map<String, dynamic> item,
+    PurchaseItemMetadataUpdate update,
+  ) {
+    item['name'] = update.name;
+    item['brand'] = update.brand;
+    item['barcode'] = update.barcode;
+    if (update.financialCategory != null) {
+      item['financialCategory'] = update.financialCategory;
+    }
+    if (update.financialSubcategory != null) {
+      item['financialSubcategory'] = update.financialSubcategory;
+    }
+    if (update.productCategoryId != null) {
+      item['productCategoryId'] = update.productCategoryId;
+    }
+    if (update.productCategoryName != null) {
+      item['productCategoryName'] = update.productCategoryName;
+    }
+    if (update.taxonomyId != null) item['taxonomyId'] = update.taxonomyId;
+    if (update.consumptions != null) {
+      item['consumptions'] = update.consumptions!
+          .map((consumption) => consumption.toMap())
+          .toList();
+    }
+  }
+
+  void _writeTransactionItemMetadata(
+    Map<String, dynamic> item,
+    PurchaseItemMetadataUpdate update,
+  ) {
+    item['name'] = update.name;
+    item['brand'] = update.brand;
+    item['barcode'] = update.barcode;
+    if (update.financialCategory != null)
+      item['category'] = update.financialCategory;
+    if (update.financialSubcategory != null) {
+      item['subcategory'] = update.financialSubcategory;
+    }
+    if (update.productCategoryId != null) {
+      item['productCategoryId'] = update.productCategoryId;
+    }
+    if (update.productCategoryName != null) {
+      item['productCategoryName'] = update.productCategoryName;
+    }
+    if (update.taxonomyId != null) item['taxonomyId'] = update.taxonomyId;
+    if (update.consumptions != null) {
+      item['consumptions'] = update.consumptions!
+          .map((consumption) => consumption.toMap())
+          .toList();
+    }
+  }
+
+  void _validateItemConsumptions(
+    List<ItemConsumption> consumptions,
+    Set<String> members,
+  ) {
+    final ids = consumptions.map((entry) => entry.consumerId).toSet();
+    final total = consumptions.fold<double>(
+      0,
+      (value, entry) => value + (entry.percentage ?? 0),
+    );
+    if (consumptions.isEmpty ||
+        ids.length != consumptions.length ||
+        !members.containsAll(ids) ||
+        !total.isFinite ||
+        (total - 1).abs() > 0.000001 ||
+        consumptions.any(
+          (entry) =>
+              entry.percentage == null ||
+              !entry.percentage!.isFinite ||
+              entry.percentage! < 0 ||
+              entry.percentage! > 1,
+        )) {
+      throw ArgumentError('Confira os membros e percentuais de consumo.');
+    }
+  }
+
+  String? _optionalText(String? value) {
+    final normalized = value?.trim();
+    return normalized == null || normalized.isEmpty ? null : normalized;
   }
 
   @override

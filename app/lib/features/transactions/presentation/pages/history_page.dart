@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../../../core/theme/app_spacing.dart';
 import '../../../home/data/models/wallet_model.dart';
@@ -7,13 +8,8 @@ import '../../data/models/transaction_model.dart';
 import '../../domain/models/shared_transaction_confirmation_status.dart';
 import '../transaction_timestamp_presentation.dart';
 import '../controllers/transaction_controller.dart';
-import 'transaction_detail_page.dart';
-import 'purchase_detail_page.dart';
 import '../../../consumption/application/purchase_consumption_loader.dart';
-import '../../../auth/data/repositories/user_repository.dart';
-import '../../../home/data/repositories/wallet_repository.dart';
-import '../../data/repositories/firebase_purchase_repository.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import '../navigation/open_transaction_detail.dart';
 
 class HistoryPage extends StatefulWidget {
   final WalletModel wallet;
@@ -106,49 +102,15 @@ class _HistoryPageState extends State<HistoryPage> {
 
   Future<void> _openTransactionDetail(TransactionModel transaction) async {
     if (_processingTransactionId != null) return;
-    PurchaseConsumptionData? purchaseData;
-    PurchaseConsumptionLoader? loader;
     setState(() => _processingTransactionId = transaction.id);
-    try {
-      // Let the persisted Purchase decide whether this is a rich purchase.
-      // Some valid purchase transactions arrive with a legacy/non-canonical
-      // type value; restricting this lookup to exactly `expense` sends them
-      // through the old detail screen even when their Purchase has items.
-      if (transaction.type != 'income') {
-        final userId =
-            widget.currentUserId ?? FirebaseAuth.instance.currentUser?.uid;
-        if (userId != null) {
-          loader =
-              widget.purchaseLoader ??
-              PurchaseConsumptionLoader(
-                purchases: FirebasePurchaseRepository(),
-                wallets: WalletRepository(),
-                users: UserRepository(),
-              );
-          final resolved = await loader.load(
-            transaction: transaction,
-            currentUserId: userId,
-          );
-          if (resolved.purchase.items.isNotEmpty) purchaseData = resolved;
-        }
-      }
-    } catch (_) {
-      // Missing, unavailable or unproven purchases keep the common detail.
-    }
+    final result = await openTransactionDetail(
+      context,
+      transaction: transaction,
+      currentUserId: widget.currentUserId,
+      loader: widget.purchaseLoader,
+    );
     if (!mounted) return;
     setState(() => _processingTransactionId = null);
-    final result = await Navigator.push<TransactionDetailResult>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => purchaseData == null
-            ? TransactionDetailPage(transaction: transaction)
-            : PurchaseDetailPage(
-                transaction: transaction,
-                data: purchaseData,
-                repository: loader!.purchases,
-              ),
-      ),
-    );
     if (result == null || !mounted) return;
 
     final index = _transactions.indexWhere((item) => item.id == transaction.id);
@@ -385,7 +347,7 @@ class _TransactionHistoryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isIncome = transaction.type == 'income';
     final transactionColor = isIncome
-        ? OrbitHomeTokens.green
+        ? OrbitHomeTokens.income
         : OrbitHomeTokens.red;
     return Card(
       child: InkWell(
@@ -422,7 +384,13 @@ class _TransactionHistoryCard extends StatelessWidget {
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         Text(
-                          '${transaction.financialSettledAt == null ? 'Incluída em' : 'Efetivada em'} $formattedDate às $formattedTime',
+                          [
+                            if (transaction.dueDate != null)
+                              'Vencimento ${DateFormat('dd/MM/yyyy').format(transaction.dueDate!)}',
+                            if (transaction.financialSettledAt != null)
+                              'Pago em ${DateFormat('dd/MM/yyyy').format(localTransactionTimestamp(transaction.financialSettledAt!))}',
+                            'Status: ${transaction.financialStatusLabel}',
+                          ].join(' · '),
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],

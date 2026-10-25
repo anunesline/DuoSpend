@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../home/data/models/wallet_model.dart';
@@ -482,130 +483,22 @@ class SavingsGoalRepository {
       );
     }
 
-    final goalReference = _goalReference(normalizedGoalId);
-    final walletReference = _financialWalletReference(
-      userId: userId,
-      walletId: financialWallet.id,
-    );
-    final movementReference = goalReference
-        .collection(_movementsCollection)
-        .doc(normalizedOperationId);
     final movementDate = occurredAt ?? DateTime.now();
-
-    return _firestore.runTransaction((transaction) async {
-      final goalDocument = await transaction.get(goalReference);
-      final walletDocument = await transaction.get(walletReference);
-      final movementDocument = await transaction.get(movementReference);
-
-      if (!goalDocument.exists || goalDocument.data() == null) {
-        throw StateError('Meta não encontrada.');
-      }
-
-      if (!walletDocument.exists || walletDocument.data() == null) {
-        throw StateError('Carteira financeira não encontrada.');
-      }
-
-      final goal = SavingsGoalModel.fromMap(
-        goalDocument.data()!,
-        documentId: goalDocument.id,
-      );
-
-      if (!goal.hasMember(userId)) {
-        throw StateError('Usuário sem acesso à meta.');
-      }
-
-      if (movementType == 'withdrawal' && goal.createdByUserId != userId) {
-        throw StateError(
-          'Somente o responsável pela meta pode retirar valores.',
-        );
-      }
-
-      if (movementDocument.exists) {
-        final persistedType = movementDocument.data()?['type']?.toString();
-
-        if (persistedType != movementType) {
-          throw StateError(
-            'A chave idempotente já foi usada em outra operação.',
-          );
-        }
-
-        return goal;
-      }
-
-      _validateFinancialWalletDocument(
-        data: walletDocument.data()!,
-        userId: userId,
-        walletId: financialWallet.id,
-      );
-
-      final currentBalance = _parseDouble(walletDocument.data()!['balance']);
-
-      late SavingsGoal updatedGoal;
-      late double updatedWalletBalance;
-
-      if (movementType == 'contribution') {
-        if (!goal.isActive) {
-          throw StateError('Somente metas ativas recebem aportes.');
-        }
-
-        if (amount > goal.remainingAmount) {
-          throw StateError('O aporte ultrapassa o valor restante da meta.');
-        }
-
-        if (amount > currentBalance) {
-          throw StateError('Saldo insuficiente para realizar o aporte.');
-        }
-
-        final updatedSavedAmount = goal.savedAmount + amount;
-
-        updatedGoal = goal.copyWith(
-          savedAmount: updatedSavedAmount,
-          status: updatedSavedAmount >= goal.targetAmount
-              ? SavingsGoalStatus.completed
-              : SavingsGoalStatus.active,
-          updatedAt: movementDate,
-        );
-        updatedWalletBalance = currentBalance - amount;
-      } else if (movementType == 'withdrawal') {
-        if (goal.isArchived) {
-          throw StateError('Metas arquivadas não permitem retiradas.');
-        }
-
-        if (amount > goal.savedAmount) {
-          throw StateError('A retirada ultrapassa o valor reservado na meta.');
-        }
-
-        updatedGoal = goal.copyWith(
-          savedAmount: goal.savedAmount - amount,
-          status: SavingsGoalStatus.active,
-          updatedAt: movementDate,
-        );
-        updatedWalletBalance = currentBalance + amount;
-      } else {
-        throw StateError('Tipo de movimentação de meta inválido.');
-      }
-
-      transaction.update(walletReference, {
-        'balance': updatedWalletBalance,
-        'updatedAt': movementDate.toIso8601String(),
-      });
-      transaction.set(
-        goalReference,
-        SavingsGoalModel.toMap(updatedGoal),
-        SetOptions(merge: true),
-      );
-      transaction.set(movementReference, {
-        'id': normalizedOperationId,
-        'goalId': normalizedGoalId,
-        'walletId': financialWallet.id,
-        'type': movementType,
-        'amount': amount,
-        'createdByUserId': userId,
-        'occurredAt': movementDate.toIso8601String(),
-      });
-
-      return updatedGoal;
-    });
+    final result = await FirebaseFunctions.instance
+        .httpsCallable('moveSavingsGoalMoney')
+        .call({
+          'goalId': normalizedGoalId,
+          'walletId': financialWallet.id,
+          'amount': amount,
+          'operationId': normalizedOperationId,
+          'movementType': movementType,
+          'occurredAt': movementDate.toIso8601String(),
+        });
+    return SavingsGoalModel.fromMap(
+      Map<String, dynamic>.from(
+        Map<String, dynamic>.from(result.data as Map)['goal'] as Map,
+      ),
+    );
   }
 
   DocumentReference<Map<String, dynamic>> _goalReference(String goalId) {

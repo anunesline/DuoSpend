@@ -169,7 +169,7 @@ class CreditCardModel {
       sharedWithHousehold: sharedWithHousehold ?? this.sharedWithHousehold,
       creditLimit: identical(creditLimit, _unset)
           ? this.creditLimit
-          : creditLimit as double?,
+          : _asNullableDouble(creditLimit),
       usedLimit: usedLimit ?? this.usedLimit,
       closingDay: identical(closingDay, _unset)
           ? this.closingDay
@@ -177,7 +177,7 @@ class CreditCardModel {
       dueDay: identical(dueDay, _unset) ? this.dueDay : dueDay as int?,
       balanceAmount: identical(balanceAmount, _unset)
           ? this.balanceAmount
-          : balanceAmount as double?,
+          : _asNullableDouble(balanceAmount),
       isActive: isActive ?? this.isActive,
     );
   }
@@ -203,6 +203,12 @@ class CreditCardModel {
   static double? _parseNullableDouble(dynamic value) {
     if (value == null || value.toString().trim().isEmpty) return null;
     return _parseDouble(value);
+  }
+
+  static double? _asNullableDouble(Object? value) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    return double.tryParse(value.toString());
   }
 
   static int? _parseNullableInt(dynamic value) {

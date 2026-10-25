@@ -102,57 +102,11 @@ class SettlementPaymentService {
       wallet: wallet,
     );
 
-    final confirmationDate = confirmedAt ?? DateTime.now();
-
-    final existingTransaction =
-        await _transactionRepository.findSettlementTransaction(
-          walletId: settlement.walletId,
-          settlementId: settlement.id,
-          wallet: wallet,
-        );
-
-    if (settlement.isSettled) {
-      if (existingTransaction == null) {
-        throw StateError(
-          'O acerto está concluído, mas sua transação financeira '
-          'não foi encontrada.',
-        );
-      }
-
-      return settlement;
-    }
-
-    if (!settlement.isAwaitingConfirmation) {
-      throw StateError(
-        'O devedor precisa declarar o pagamento antes '
-        'da confirmação do recebimento.',
-      );
-    }
-
-    final transaction =
-        existingTransaction ??
-        _createSettlementTransaction(
-          settlement: settlement,
-          confirmationDate: confirmationDate,
-        );
-
-    if (existingTransaction != null) {
-      _validateExistingTransaction(
-        transaction: existingTransaction,
-        settlement: settlement,
-      );
-    } else {
-      await _transactionRepository.addTransaction(
-        transaction,
-        wallet: wallet,
-      );
-    }
-
     return _settlementRepository.confirmReceipt(
       settlement: settlement,
-      transactionId: transaction.id,
+      transactionId: _createTransactionId(settlementId: settlement.id),
       receiverWalletId: receiverWalletId,
-      confirmedAt: confirmationDate,
+      confirmedAt: confirmedAt,
       notes: _normalizeOptionalText(notes),
     );
   }

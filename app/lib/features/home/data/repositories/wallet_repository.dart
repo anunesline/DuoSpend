@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/wallet_model.dart';
@@ -48,14 +49,25 @@ class WalletRepository {
       return [];
     }
 
-    final walletsSnapshot = await _firestore
+    // Firestore rules are not filters. Keep each query aligned with one
+    // persisted authorization predicate instead of issuing a broad query and
+    // filtering private wallets in Dart.
+    final ownedSnapshot = await _firestore
         .collection(_walletsCollection)
+        .where('type', isEqualTo: WalletType.individual.value)
+        .where('ownerId', isEqualTo: userId)
+        .get();
+    final memberSnapshot = await _firestore
+        .collection(_walletsCollection)
+        .where('type', isEqualTo: WalletType.shared.value)
         .where('memberIds', arrayContains: userId)
         .get();
 
-    final wallets = walletsSnapshot.docs
-        .map(_walletFromDocument)
-        .toList(growable: true);
+    final walletsById = <String, WalletModel>{};
+    for (final document in [...ownedSnapshot.docs, ...memberSnapshot.docs]) {
+      walletsById[document.id] = _walletFromDocument(document);
+    }
+    final wallets = walletsById.values.toList(growable: true);
 
     final legacyMainWallet = await _getLegacyMainWallet(userId);
 
@@ -253,48 +265,10 @@ class WalletRepository {
     double balance, {
     String walletId = _mainWalletId,
   }) async {
-    final userId = _requireAuthenticatedUserId();
-    final normalizedWalletId = _normalizeWalletId(walletId);
-    final walletReference = await _resolveWalletReference(
-      userId: userId,
-      walletId: normalizedWalletId,
+    throw UnsupportedError(
+      'Ajustes diretos de saldo foram desativados. '
+      'Use uma operação financeira auditável.',
     );
-
-    await _firestore.runTransaction((transaction) async {
-      final walletDocument = await transaction.get(walletReference);
-
-      _validateWalletAccess(
-        document: walletDocument,
-        userId: userId,
-        isLegacyMainWallet: _isLegacyMainWalletReference(
-          reference: walletReference,
-          userId: userId,
-        ),
-      );
-
-      transaction.update(walletReference, {
-        'balance': balance,
-        'updatedAt': DateTime.now().toIso8601String(),
-      });
-    });
-  }
-
-  Future<void> incrementBalance(
-    double amount, {
-    String walletId = _mainWalletId,
-  }) async {
-    _validateBalanceAmount(amount);
-
-    await _changeBalanceAtomically(amount: amount, walletId: walletId);
-  }
-
-  Future<void> decrementBalance(
-    double amount, {
-    String walletId = _mainWalletId,
-  }) async {
-    _validateBalanceAmount(amount);
-
-    await _changeBalanceAtomically(amount: -amount, walletId: walletId);
   }
 
   Future<void> addMember({
@@ -371,39 +345,19 @@ class WalletRepository {
       );
     }
 
-    await _firestore.collection(_walletsCollection).doc(wallet.id).update({
-      'memberIds': FieldValue.arrayRemove([normalizedMemberId]),
-      'updatedAt': DateTime.now().toIso8601String(),
+    await FirebaseFunctions.instance.httpsCallable('removeSharedMember').call({
+      'walletId': wallet.id,
+      'memberId': normalizedMemberId,
     });
   }
 
-  Future<void> _changeBalanceAtomically({
-    required double amount,
-    required String walletId,
-  }) async {
-    final userId = _requireAuthenticatedUserId();
-    final normalizedWalletId = _normalizeWalletId(walletId);
-    final walletReference = await _resolveWalletReference(
-      userId: userId,
-      walletId: normalizedWalletId,
-    );
-
-    await _firestore.runTransaction((transaction) async {
-      final walletDocument = await transaction.get(walletReference);
-
-      _validateWalletAccess(
-        document: walletDocument,
-        userId: userId,
-        isLegacyMainWallet: _isLegacyMainWalletReference(
-          reference: walletReference,
-          userId: userId,
-        ),
-      );
-
-      transaction.update(walletReference, {
-        'balance': FieldValue.increment(amount),
-        'updatedAt': DateTime.now().toIso8601String(),
-      });
+  Future<void> leaveSharedWallet({required String walletId}) async {
+    final normalizedWalletId = walletId.trim();
+    if (normalizedWalletId.isEmpty) {
+      throw ArgumentError.value(walletId, 'walletId');
+    }
+    await FirebaseFunctions.instance.httpsCallable('leaveSharedWallet').call({
+      'walletId': normalizedWalletId,
     });
   }
 
@@ -472,16 +426,6 @@ class WalletRepository {
     }
 
     return normalizedWalletId;
-  }
-
-  void _validateBalanceAmount(double amount) {
-    if (!amount.isFinite || amount < 0) {
-      throw ArgumentError.value(
-        amount,
-        'amount',
-        'O valor precisa ser finito e maior ou igual a zero.',
-      );
-    }
   }
 
   Future<WalletModel?> _getModernMainWallet(String userId) async {

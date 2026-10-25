@@ -143,8 +143,14 @@ class WalletDetailsController extends ChangeNotifier {
       date.isBefore(periodEnd.add(const Duration(days: 1)));
 
   List<TransactionModel> get periodTransactions =>
-      data.transactions.where((t) => _inPeriod(t.date)).toList()
-        ..sort((a, b) => b.date.compareTo(a.date));
+      data.transactions
+          .where((t) => _inPeriod(t.financialSettledAt ?? t.date))
+          .toList()
+        ..sort(
+          (a, b) => (b.financialSettledAt ?? b.date).compareTo(
+            a.financialSettledAt ?? a.date,
+          ),
+        );
 
   // Settled cash flow only: credit purchases affect cash at invoice payment.
   Iterable<TransactionModel> get _settledInPeriod => data.transactions.where(
