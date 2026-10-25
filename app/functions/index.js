@@ -337,8 +337,10 @@ try {
             if (!invoiceSnapshot.exists || !invoiceSnapshot.data()) throw new Error('financial_reversal_invoice_missing');
             const invoice = invoiceSnapshot.data();
             if (invoice.status === 'paid') throw new Error('financial_reversal_paid_invoice_requires_refund');
+            const usedLimit = Number(card.usedLimit);
             if (!['open', 'closed'].includes(invoice.status) ||
-                Number(invoice.total) < Number(original.value)) {
+                Number(invoice.total) < Number(original.value) ||
+                !Number.isFinite(usedLimit) || usedLimit < Number(original.value)) {
               throw new Error('financial_reversal_invoice_state_invalid');
             }
             tx.update(invoiceReference, {
