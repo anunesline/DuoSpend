@@ -1735,15 +1735,31 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
             if (!widget.embedded) ...[
               const SizedBox(height: AppSpacing.sm),
               OutlinedButton.icon(
-                onPressed: processingTransaction ? null : deleteTransaction,
+                onPressed: processingTransaction || _transaction.isFinanciallyReversed
+                    ? null
+                    : (_transaction.isFinanciallySettled || _transaction.isSettledByInvoice
+                        ? reverseTransaction
+                        : deleteTransaction),
                 icon: processingTransaction
                     ? const SizedBox(
                         width: 18,
                         height: 18,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.delete_outline_rounded),
-                label: const Text('Excluir transação'),
+                    : Icon(
+                        _transaction.isFinanciallyReversed
+                            ? Icons.check_circle_outline_rounded
+                            : _transaction.isFinanciallySettled || _transaction.isSettledByInvoice
+                                ? Icons.undo_rounded
+                                : Icons.delete_outline_rounded,
+                      ),
+                label: Text(
+                  _transaction.isFinanciallyReversed
+                      ? 'Transação estornada'
+                      : _transaction.isFinanciallySettled || _transaction.isSettledByInvoice
+                          ? 'Estornar transação'
+                          : 'Excluir transação',
+                ),
               ),
             ],
             ...widget.trailing,

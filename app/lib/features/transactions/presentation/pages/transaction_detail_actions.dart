@@ -6,6 +6,7 @@ import '../../../../shared/knowledge/taxonomy/duo_taxonomy.dart';
 import '../../../../shared/knowledge/taxonomy/taxonomy_item.dart';
 import '../../../home/data/models/wallet_model.dart';
 import '../../../home/data/repositories/wallet_repository.dart';
+import '../../data/repositories/transaction_repository.dart';
 import '../../../auth/data/repositories/user_repository.dart';
 
 class TransactionDetailResult {
@@ -557,8 +558,69 @@ mixin TransactionDetailActions<T extends StatefulWidget> on State<T> {
     }
   }
 
+  Future<void> reverseTransaction() async {
+    if (processingTransaction) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Estornar transação?'),
+        content: Text(
+          '“${actionTransaction.description}” continuará no histórico como estornada. '
+          'O Orbit vai registrar a reversão financeira e impedir que ela seja aplicada duas vezes. '
+          'Se a compra estiver em uma fatura já paga, será necessário tratar o reembolso separadamente.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Estornar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => processingTransaction = true);
+    try {
+      final wallets = await WalletRepository().getAllUserWallets();
+      final wallet = wallets.where((item) => item.id == actionTransaction.walletId).firstOrNull;
+      if (wallet == null) {
+        throw StateError('Não foi possível localizar a carteira da transação.');
+      }
+      final reversed = await TransactionRepository().reverseSettledTransaction(
+        transaction: actionTransaction,
+        transactionWallet: wallet,
+      );
+      if (!mounted) return;
+      setState(() {
+        actionTransaction = reversed;
+        processingTransaction = false;
+      });
+      Navigator.pop(context, TransactionDetailResult.updated(reversed));
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => processingTransaction = false);
+      showTransactionMessage(
+        error
+            .toString()
+            .replaceFirst('Bad state: ', '')
+            .replaceFirst('Invalid argument(s): ', '')
+            .replaceFirst('Exception: ', ''),
+      );
+    }
+  }
+
   Future<void> deleteTransaction() async {
     if (processingTransaction) return;
+    if (actionTransaction.isFinanciallySettled ||
+        actionTransaction.isSettledByInvoice ||
+        actionTransaction.isFinanciallyReversed) {
+      showTransactionMessage('Transações com impacto financeiro não podem ser excluídas. Use o estorno quando permitido.');
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
