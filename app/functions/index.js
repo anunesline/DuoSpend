@@ -244,6 +244,185 @@ try {
       idToken,
     }));
   });
+  module.exports.reverseSettledTransaction = onCall(async (data, context) => {
+    return call(context, async (idToken) => {
+      const claims = await adminAuth.verifyIdToken(idToken);
+      const uid = String(claims.uid || '').trim();
+      const transactionId = String(data?.transactionId || '').trim();
+      const transactionWalletId = String(data?.transactionWalletId || '').trim();
+      if (!uid || !transactionId || !transactionWalletId) {
+        throw new Error('financial_reversal_input_invalid');
+      }
+
+      const transactionReference = transactionWalletId === 'principal'
+        ? adminDb.collection('users').doc(uid).collection('transactions').doc(transactionId)
+        : adminDb.collection('wallets').doc(transactionWalletId).collection('transactions').doc(transactionId);
+      const transactionWalletReference = transactionWalletId === 'principal'
+        ? adminDb.collection('users').doc(uid).collection('wallets').doc('principal')
+        : adminDb.collection('wallets').doc(transactionWalletId);
+      const reversalReference = adminDb.collection('financialOperations')
+        .doc(`${transactionId}:financial-reversal:v1`);
+      const sourceReferenceFor = (sourceId) => sourceId === 'principal'
+        ? adminDb.collection('users').doc(uid).collection('wallets').doc('principal')
+        : adminDb.collection('wallets').doc(sourceId);
+
+      return adminDb.runTransaction(async (tx) => {
+        const [transactionSnapshot, transactionWalletSnapshot, reversalSnapshot] = await Promise.all([
+          tx.get(transactionReference),
+          tx.get(transactionWalletReference),
+          tx.get(reversalReference),
+        ]);
+        if (!transactionSnapshot.exists || !transactionSnapshot.data()) throw new Error('financial_transaction_not_found');
+        if (!transactionWalletSnapshot.exists || !transactionWalletSnapshot.data()) throw new Error('transaction_wallet_not_found');
+
+        const original = transactionSnapshot.data();
+        const transactionWallet = transactionWalletSnapshot.data();
+        const members = Array.isArray(transactionWallet.memberIds) ? transactionWallet.memberIds : [];
+        const authorized = transactionWallet.type === 'shared'
+          ? members.includes(uid)
+          : (transactionWallet.ownerId || uid) === uid;
+        if (!authorized || String(original.walletId || '') !== transactionWalletId) {
+          throw new Error('transaction_wallet_access_denied');
+        }
+        if (original.financialStatus === 'reversed') {
+          if (!reversalSnapshot.exists || !reversalSnapshot.data()) throw new Error('financial_reversal_record_missing');
+          return {transaction: original, idempotent: true};
+        }
+        if (reversalSnapshot.exists) throw new Error('financial_reversal_operation_conflict');
+        if (!['income', 'expense'].includes(original.type) ||
+            !Number.isFinite(Number(original.value)) || Number(original.value) <= 0) {
+          throw new Error('financial_reversal_data_invalid');
+        }
+
+        const now = new Date().toISOString();
+        const originalSourceId = String(original.paymentSourceId || '').trim();
+        const isCardPurchase = original.paymentMethod === 'creditCard' && !!originalSourceId;
+        let originalOperationReference;
+        let originalOperationSnapshot;
+        let cardReference = null;
+        let chargeReference = null;
+        let invoiceReference = null;
+        let cardSnapshot = null;
+        let chargeSnapshot = null;
+        let invoiceSnapshot = null;
+        let cardOperationReference = null;
+        let cardOperationSnapshot = null;
+
+        if (isCardPurchase) {
+          cardReference = adminDb.collection('creditCards').doc(originalSourceId);
+          chargeReference = cardReference.collection('charges').doc(transactionId);
+          cardOperationReference = adminDb.collection('financialOperations')
+            .doc(`${originalSourceId}:${transactionId}:${original.financialStatus === 'invoice' ? 'card-purchase' : 'balance-card-purchase'}:v1`);
+          [cardSnapshot, chargeSnapshot, cardOperationSnapshot] = await Promise.all([
+            tx.get(cardReference), tx.get(chargeReference), tx.get(cardOperationReference),
+          ]);
+          if (!cardSnapshot.exists || !cardSnapshot.data()) throw new Error('financial_reversal_card_not_found');
+          if (!chargeSnapshot.exists || !chargeSnapshot.data()) throw new Error('financial_reversal_card_charge_missing');
+          const card = cardSnapshot.data();
+          if (String(card.ownerMemberId || '') !== uid) throw new Error('financial_reversal_card_owner_required');
+          if (Number(chargeSnapshot.data().amount) !== Number(original.value) ||
+              String(chargeSnapshot.data().transactionId || '') !== transactionId) {
+            throw new Error('financial_reversal_card_charge_conflict');
+          }
+          if (!cardOperationSnapshot.exists || !cardOperationSnapshot.data() ||
+              Number(cardOperationSnapshot.data().amount) !== Number(original.value)) {
+            throw new Error('financial_reversal_card_operation_missing');
+          }
+
+          if (original.financialStatus === 'invoice' && card.modality === 'credit') {
+            const invoiceId = String(chargeSnapshot.data().invoiceId || '');
+            if (!invoiceId) throw new Error('financial_reversal_invoice_missing');
+            invoiceReference = cardReference.collection('invoices').doc(invoiceId);
+            invoiceSnapshot = await tx.get(invoiceReference);
+            if (!invoiceSnapshot.exists || !invoiceSnapshot.data()) throw new Error('financial_reversal_invoice_missing');
+            const invoice = invoiceSnapshot.data();
+            if (invoice.status === 'paid') throw new Error('financial_reversal_paid_invoice_requires_refund');
+            if (!['open', 'closed'].includes(invoice.status) ||
+                Number(invoice.total) < Number(original.value)) {
+              throw new Error('financial_reversal_invoice_state_invalid');
+            }
+            tx.update(invoiceReference, {
+              total: Math.round((Number(invoice.total) - Number(original.value)) * 100) / 100,
+              updatedAt: now,
+            });
+            tx.update(cardReference, {
+              usedLimit: admin.firestore.FieldValue.increment(-Number(original.value)),
+              updatedAt: now,
+            });
+          } else if (original.financialStatus === 'settled' && card.modality === 'balance') {
+            const balance = Number(card.balanceAmount);
+            if (!Number.isFinite(balance)) throw new Error('financial_reversal_card_balance_invalid');
+            tx.update(cardReference, {
+              balanceAmount: admin.firestore.FieldValue.increment(Number(original.value)),
+              updatedAt: now,
+            });
+          } else {
+            throw new Error('financial_reversal_card_state_unsupported');
+          }
+
+          tx.update(chargeReference, {state: 'reversed', reversedAt: now, reversedByUserId: uid});
+          tx.update(cardOperationReference, {state: 'reversed', reversedAt: now, reversedByUserId: uid, reversalOperationId: reversalReference.id});
+        } else {
+          if (original.financialStatus !== 'settled') throw new Error('financial_reversal_only_settled_transactions');
+          if (!originalSourceId) throw new Error('financial_reversal_source_missing');
+          originalOperationReference = adminDb.collection('financialOperations')
+            .doc(`${transactionId}:wallet-impact:v1`);
+          originalOperationSnapshot = await tx.get(originalOperationReference);
+          if (!originalOperationSnapshot.exists || !originalOperationSnapshot.data()) {
+            throw new Error('financial_original_operation_missing');
+          }
+          const operation = originalOperationSnapshot.data();
+          const expectedDirection = original.type === 'income' ? 'credit' : 'debit';
+          if (String(operation.transactionId || '') !== transactionId ||
+              String(operation.sourceId || '') !== originalSourceId ||
+              Number(operation.amount) !== Number(original.value) ||
+              String(operation.direction || '') !== expectedDirection ||
+              operation.state !== 'applied') {
+            throw new Error('financial_original_operation_conflict');
+          }
+          const sourceSnapshot = await tx.get(sourceReferenceFor(originalSourceId));
+          if (!sourceSnapshot.exists || !sourceSnapshot.data()) throw new Error('financial_reversal_source_not_found');
+          const source = sourceSnapshot.data();
+          const originalPayerId = String(original.paidByMemberId || '');
+          if ((source.type === 'individual' && source.ownerId && source.ownerId !== originalPayerId) ||
+              (source.type === 'shared' && (!Array.isArray(source.memberIds) || !source.memberIds.includes(originalPayerId)))) {
+            throw new Error('financial_reversal_source_access_denied');
+          }
+          const delta = original.type === 'income' ? -Number(original.value) : Number(original.value);
+          tx.update(sourceReferenceFor(originalSourceId), {
+            balance: admin.firestore.FieldValue.increment(delta),
+            updatedAt: now,
+          });
+          tx.update(originalOperationReference, {
+            state: 'reversed',
+            reversedAt: now,
+            reversedByUserId: uid,
+            reversalOperationId: reversalReference.id,
+          });
+        }
+
+        const reversed = {...original, financialStatus: 'reversed', financialReversedAt: now};
+        tx.set(transactionReference, reversed, {merge: true});
+        tx.create(reversalReference, {
+          operationId: reversalReference.id,
+          transactionId,
+          transactionPath: transactionReference.path,
+          operationType: 'transactionReversal',
+          sourceType: isCardPurchase ? 'creditCard' : 'wallet',
+          sourceId: originalSourceId,
+          amount: Number(original.value),
+          direction: original.type === 'income' ? 'debit' : 'credit',
+          state: 'applied',
+          version: 1,
+          actorUserId: uid,
+          appliedAt: now,
+          createdAt: now,
+        });
+        return {transaction: reversed, idempotent: false};
+      });
+    });
+  });
+
   module.exports.settleFinancialObligation = onCall(async (data, context) => {
     return call(context, async (idToken) => {
       const claims = await adminAuth.verifyIdToken(idToken);
