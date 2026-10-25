@@ -805,7 +805,7 @@ class _HomePageState extends State<HomePage> {
         onAdd: () => _openNewTransactionPage(contextWallet: wallet),
         onRoutines: _openHouseholdRoutinesPage,
         onFinance: _openFinanceHub,
-        );
+      );
       if (mounted) await _loadHome();
     }
   }
