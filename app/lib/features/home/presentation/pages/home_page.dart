@@ -582,7 +582,6 @@ class _HomePageState extends State<HomePage> {
       onAdd: () => _openNewTransactionPage(),
       onRoutines: _openHouseholdRoutinesPage,
       onFinance: _openFinanceHub,
-      onHome: () {},
     );
     if (mounted) await _loadHome();
   }
@@ -806,8 +805,7 @@ class _HomePageState extends State<HomePage> {
         onAdd: () => _openNewTransactionPage(contextWallet: wallet),
         onRoutines: _openHouseholdRoutinesPage,
         onFinance: _openFinanceHub,
-        onHome: () {},
-      );
+        );
       if (mounted) await _loadHome();
     }
   }
