@@ -118,3 +118,34 @@ test('refuses a credit-card reversal after the invoice has been paid', async () 
   assert.equal((await card.get()).data().usedLimit, 60);
   assert.equal((await transaction.get()).data().financialStatus, 'invoice');
 });
+
+test('reverses a balance-card purchase by restoring its stored value and auditing the operation', async () => {
+  const user = await createUser();
+  const transactionId = `reversal-balance-${user.uid}`;
+  const cardId = `balance-card-${user.uid}`;
+  const card = db.doc(`creditCards/${cardId}`);
+  const transaction = db.doc(`users/${user.uid}/transactions/${transactionId}`);
+  const charge = card.collection('charges').doc(transactionId);
+  await db.doc(`users/${user.uid}/wallets/principal`).set({
+    ownerId: user.uid, type: 'individual', balance: 300,
+  });
+  await card.set({
+    ownerMemberId: user.uid, modality: 'balance', balanceAmount: 15, isActive: true,
+  });
+  await charge.set({transactionId, amount: 35});
+  await transaction.set({
+    id: transactionId, description: 'Compra no cartão saldo', value: 35, type: 'expense',
+    walletId: 'principal', paymentMethod: 'creditCard', paymentSourceId: cardId,
+    paidByMemberId: user.uid, financialStatus: 'settled',
+  });
+  await db.doc(`financialOperations/${cardId}:${transactionId}:balance-card-purchase:v1`).set({
+    transactionId, cardId, amount: 35, operationType: 'balanceCardPurchase', state: 'applied',
+  });
+
+  const result = await call({transactionId, transactionWalletId: 'principal'}, user.idToken);
+  assert.equal(result.http, 200, JSON.stringify(result));
+  assert.equal((await card.get()).data().balanceAmount, 50);
+  assert.equal((await charge.get()).data().state, 'reversed');
+  assert.equal((await transaction.get()).data().financialStatus, 'reversed');
+  assert.equal((await db.doc(`financialOperations/${cardId}:${transactionId}:balance-card-purchase:v1`).get()).data().state, 'reversed');
+});

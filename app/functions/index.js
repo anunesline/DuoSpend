@@ -324,9 +324,18 @@ try {
               String(chargeSnapshot.data().transactionId || '') !== transactionId) {
             throw new Error('financial_reversal_card_charge_conflict');
           }
-          if (!cardOperationSnapshot.exists || !cardOperationSnapshot.data() ||
-              Number(cardOperationSnapshot.data().amount) !== Number(original.value)) {
+          const cardOperation = cardOperationSnapshot.data() || {};
+          if (!cardOperationSnapshot.exists || !cardOperationSnapshot.data()) {
             throw new Error('financial_reversal_card_operation_missing');
+          }
+          if (String(cardOperation.transactionId || '') !== transactionId ||
+              String(cardOperation.sourceId || originalSourceId) !== originalSourceId ||
+              Number(cardOperation.amount) !== Number(original.value) ||
+              cardOperation.state !== 'applied') {
+            throw new Error('financial_reversal_card_operation_conflict');
+          }
+          if (chargeSnapshot.data().state === 'reversed' || chargeSnapshot.data().reversedAt) {
+            throw new Error('financial_reversal_card_charge_already_reversed');
           }
 
           if (original.financialStatus === 'invoice' && card.modality === 'credit') {
