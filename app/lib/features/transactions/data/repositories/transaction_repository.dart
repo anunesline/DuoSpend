@@ -19,18 +19,24 @@ class TransactionRepository {
     WalletModel? wallet,
   }) async {
     final user = _requireAuthenticatedUser();
+    final persistedTransaction = transaction.copyWith(
+      createdByUserId:
+          transaction.createdByUserId?.trim().isNotEmpty == true
+          ? transaction.createdByUserId!.trim()
+          : user.uid,
+    );
 
     if (wallet == null || !wallet.isShared) {
       await _individualTransactionsReference(
         user.uid,
-      ).doc(transaction.id).set(transaction.toMap());
+      ).doc(persistedTransaction.id).set(persistedTransaction.toMap());
 
       return;
     }
 
     _validateSharedWalletAccess(wallet: wallet, userId: user.uid);
 
-    if (transaction.walletId.trim() != wallet.id.trim()) {
+    if (persistedTransaction.walletId.trim() != wallet.id.trim()) {
       throw Exception(
         'A transação não pertence à carteira compartilhada informada.',
       );
@@ -38,7 +44,7 @@ class TransactionRepository {
 
     await _sharedTransactionsReference(
       wallet.id,
-    ).doc(transaction.id).set(transaction.toMap());
+    ).doc(persistedTransaction.id).set(persistedTransaction.toMap());
   }
 
   Future<void> addTransactions(
@@ -65,11 +71,17 @@ class TransactionRepository {
         );
       }
 
+      final persistedTransaction = transaction.copyWith(
+        createdByUserId:
+            transaction.createdByUserId?.trim().isNotEmpty == true
+            ? transaction.createdByUserId!.trim()
+            : user.uid,
+      );
       final reference = wallet != null && wallet.isShared
-          ? _sharedTransactionsReference(wallet.id).doc(transaction.id)
-          : _individualTransactionsReference(user.uid).doc(transaction.id);
+          ? _sharedTransactionsReference(wallet.id).doc(persistedTransaction.id)
+          : _individualTransactionsReference(user.uid).doc(persistedTransaction.id);
 
-      batch.set(reference, transaction.toMap());
+      batch.set(reference, persistedTransaction.toMap());
     }
 
     await batch.commit();
@@ -87,7 +99,18 @@ class TransactionRepository {
         .call({
           'transactionWalletId': transactionWallet.id,
           'financialWalletId': financialWallet.id,
-          'transactions': transactions.map((item) => item.toMap()).toList(),
+          'transactions': transactions
+              .map(
+                (item) => item
+                    .copyWith(
+                      createdByUserId:
+                          item.createdByUserId?.trim().isNotEmpty == true
+                          ? item.createdByUserId!.trim()
+                          : _auth.currentUser!.uid,
+                    )
+                    .toMap(),
+              )
+              .toList(),
         });
     final data = Map<String, dynamic>.from(result.data as Map);
     return (data['transactions'] as List)
