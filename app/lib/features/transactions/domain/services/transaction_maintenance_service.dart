@@ -520,34 +520,34 @@ class TransactionMaintenanceService {
       wallet: wallet,
       transactionId: editedOccurrence.id,
     );
-    final transactionCollection = wallet.isShared
-        ? _firestore
-            .collection('wallets')
-            .doc(wallet.id)
-            .collection('transactions')
-        : _firestore
-            .collection('users')
-            .doc(userId)
-            .collection('transactions');
-
     await _firestore.runTransaction((firestoreTransaction) async {
-      // Inspect the whole series before writing. A later occurrence may already
-      // have been settled independently; anchoring a new template on that date
-      // would project a second transaction for the same month.
-      final seriesSnapshot = await firestoreTransaction.get(
-        transactionCollection.where('recurringId', isEqualTo: recurringId),
-      );
-      final seriesTransactions = seriesSnapshot.docs
-          .map((document) => TransactionModel.fromMap(document.data()))
-          .toList(growable: false);
-
+      // Recurrence occurrence IDs are deterministic. Read each candidate date
+      // before writing so an already materialized occurrence is not projected
+      // a second time by the new future template.
       var futureOccurrenceDate = next;
-      while (seriesTransactions.any(
-        (item) =>
-            !item.isRecurring &&
-            item.isFinanciallySettled &&
-            _sameDay(item.date, futureOccurrenceDate),
-      )) {
+      while (true) {
+        final futureOccurrenceId = _recurringOccurrenceId(
+          original.id,
+          futureOccurrenceDate,
+        );
+        final futureOccurrenceReference = _transactionReference(
+          userId: userId,
+          wallet: wallet,
+          transactionId: futureOccurrenceId,
+        );
+        final futureOccurrenceSnapshot = await firestoreTransaction.get(
+          futureOccurrenceReference,
+        );
+        if (!futureOccurrenceSnapshot.exists ||
+            futureOccurrenceSnapshot.data() == null) {
+          break;
+        }
+        final persistedFutureOccurrence = TransactionModel.fromMap(
+          futureOccurrenceSnapshot.data()!,
+        );
+        if (persistedFutureOccurrence.isRecurring) {
+          break;
+        }
         futureOccurrenceDate = recurrence.calculateNextOccurrence(
           currentDate: futureOccurrenceDate,
           frequency: frequency,
