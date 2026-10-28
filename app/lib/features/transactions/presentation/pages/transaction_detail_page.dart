@@ -954,7 +954,12 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
                   decoration: const InputDecoration(labelText: 'Quem pagou'),
                   items: [
                     for (final member in members)
-                      DropdownMenuItem(value: member, child: Text(member)),
+                      DropdownMenuItem(
+                        value: member,
+                        child: Text(
+                          _memberLabel(member, fallback: 'Membro do casal'),
+                        ),
+                      ),
                   ],
                   onChanged: (value) {
                     if (value != null) setDialogState(() => payer = value);
