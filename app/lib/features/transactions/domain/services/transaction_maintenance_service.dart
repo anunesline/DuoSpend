@@ -520,8 +520,44 @@ class TransactionMaintenanceService {
       wallet: wallet,
       transactionId: editedOccurrence.id,
     );
+    final transactionCollection = wallet.isShared
+        ? _firestore
+            .collection('wallets')
+            .doc(wallet.id)
+            .collection('transactions')
+        : _firestore
+            .collection('users')
+            .doc(userId)
+            .collection('transactions');
 
     await _firestore.runTransaction((firestoreTransaction) async {
+      // Inspect the whole series before writing. A later occurrence may already
+      // have been settled independently; anchoring a new template on that date
+      // would project a second transaction for the same month.
+      final seriesSnapshot = await firestoreTransaction.get(
+        transactionCollection.where('recurringId', isEqualTo: recurringId),
+      );
+      final seriesTransactions = seriesSnapshot.docs
+          .map((document) => TransactionModel.fromMap(document.data()))
+          .toList(growable: false);
+
+      var futureOccurrenceDate = next;
+      while (seriesTransactions.any(
+        (item) =>
+            !item.isRecurring &&
+            item.isFinanciallySettled &&
+            _sameDay(item.date, futureOccurrenceDate),
+      )) {
+        futureOccurrenceDate = recurrence.calculateNextOccurrence(
+          currentDate: futureOccurrenceDate,
+          frequency: frequency,
+        );
+      }
+      final shouldKeepFutureSeries =
+          original.recurringNeverEnds ||
+          (original.recurringEndDate != null &&
+              !futureOccurrenceDate.isAfter(original.recurringEndDate!));
+
       final existingOccurrence = await firestoreTransaction.get(
         occurrenceReference,
       );
@@ -544,13 +580,13 @@ class TransactionMaintenanceService {
         );
       }
       firestoreTransaction.set(occurrenceReference, editedOccurrence.toMap());
-      if (hasNext) {
+      if (shouldKeepFutureSeries) {
         final futureTemplate = futureSource.copyWith(
           id: _firestore.collection('transactions').doc().id,
-          date: next,
+          date: futureOccurrenceDate,
           isRecurring: true,
           recurringId: recurringId,
-          recurringStartDate: next,
+          recurringStartDate: futureOccurrenceDate,
           recurringEndDate: original.recurringEndDate,
           clearRecurringEndDate: original.recurringNeverEnds,
           recurringNeverEnds: original.recurringNeverEnds,
