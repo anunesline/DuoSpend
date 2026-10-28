@@ -730,6 +730,31 @@ class _HomePageState extends State<HomePage> {
     await _loadHome();
   }
 
+  Future<void> _editIndividualAccount(WalletModel account) async {
+    if (!account.isIndividual || !mounted) return;
+
+    final repository = FinancialAccountsRepository();
+    var isPrimary = false;
+    try {
+      isPrimary = await repository.loadPrimaryId() == account.id;
+    } catch (_) {
+      // Editing account metadata does not depend on loading the primary flag.
+    }
+    if (!mounted) return;
+
+    await Navigator.of(context).push<WalletModel>(
+      MaterialPageRoute(
+        builder: (_) => AccountFormPage(
+          repository: repository,
+          kind: account.accountKind,
+          account: account,
+          isPrimary: isPrimary,
+        ),
+      ),
+    );
+    if (mounted) await _loadHome();
+  }
+
   Future<void> _openWalletSelector() async {
     if (!controller.hasWallets) {
       _showMessage('Crie uma carteira para começar.');
@@ -770,9 +795,22 @@ class _HomePageState extends State<HomePage> {
                       subtitle: Text(
                         wallet.isShared ? 'Compartilhada' : 'Individual',
                       ),
-                      trailing: wallet.id == controller.selectedWalletId
-                          ? const Icon(Icons.check_circle_rounded)
-                          : null,
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (wallet.id == controller.selectedWalletId)
+                            const Icon(Icons.check_circle_rounded),
+                          if (wallet.isIndividual)
+                            IconButton(
+                              tooltip: 'Editar nome e dados da conta',
+                              icon: const Icon(Icons.edit_outlined),
+                              onPressed: () {
+                                Navigator.pop(sheetContext);
+                                _editIndividualAccount(wallet);
+                              },
+                            ),
+                        ],
+                      ),
                       onTap: () {
                         selectedId = wallet.id;
                         Navigator.pop(sheetContext);
@@ -1407,13 +1445,24 @@ class _HomePageState extends State<HomePage> {
                               message: '$error Toque para tentar novamente.',
                               onTap: _loadHome,
                             )
-                          else if (wallet == null)
-                            OrbitHomeMessage(
+                          else if (wallet == null) ...[
+                            const OrbitHomeMessage(
                               message:
-                                  'Crie sua primeira carteira para começar.',
-                              onTap: _createFirstIndividualAccount,
+                                  'Para começar no Solo, crie sua primeira Conta.',
                               icon: Icons.account_balance_wallet_outlined,
-                            )
+                            ),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                onPressed: _createFirstIndividualAccount,
+                                icon: const Icon(
+                                  Icons.add_card_rounded,
+                                ),
+                                label: const Text('Criar minha primeira Conta Solo'),
+                              ),
+                            ),
+                          ]
                           else if (data != null) ...[
                             if (_orbitAiController?.priorityAction != null) ...[
                               OrbitAiHomeHighlight(
