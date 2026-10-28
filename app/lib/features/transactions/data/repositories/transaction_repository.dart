@@ -93,7 +93,7 @@ class TransactionRepository {
     required WalletModel financialWallet,
   }) async {
     if (transactions.isEmpty) return const <TransactionModel>[];
-    _requireAuthenticatedUser();
+    final user = _requireAuthenticatedUser();
     final result = await FirebaseFunctions.instance
         .httpsCallable('createFinancialTransactions')
         .call({
@@ -106,7 +106,7 @@ class TransactionRepository {
                       createdByUserId:
                           item.createdByUserId?.trim().isNotEmpty == true
                           ? item.createdByUserId!.trim()
-                          : _auth.currentUser!.uid,
+                          : user.uid,
                     )
                     .toMap(),
               )
