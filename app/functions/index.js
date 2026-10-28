@@ -411,7 +411,7 @@ try {
           }
           if (existingTransaction.exists) throw new Error('financial_transaction_conflict');
           const now = new Date().toISOString();
-          const persisted = {...transaction, financialStatus: 'settled', paymentSourceId: financialWalletId, paidByMemberId: transaction.paidByMemberId || uid, financialSettledAt: transaction.financialSettledAt || now};
+          const persisted = {...transaction, createdByUserId: String(transaction.createdByUserId || '').trim() || uid, financialStatus: 'settled', paymentSourceId: financialWalletId, paidByMemberId: transaction.paidByMemberId || uid, financialSettledAt: transaction.financialSettledAt || now};
           writes.push({transactionReference, operationReference, transaction: persisted, transactionId, type, value, now});
           returnedTransactions.push(persisted);
           totalDelta += type === 'income' ? value : -value;
