@@ -486,11 +486,6 @@ class TransactionMaintenanceService {
       currentDate: occurrences[index],
       frequency: frequency,
     );
-    final hasNext =
-        original.recurringNeverEnds ||
-        (original.recurringEndDate != null &&
-            !next.isAfter(original.recurringEndDate!));
-
     final editedOccurrence = original.copyWith(
       id: _recurringOccurrenceId(original.id, occurrences[index]),
       description: normalizedDescription,
@@ -525,6 +520,7 @@ class TransactionMaintenanceService {
       // before writing so an already materialized occurrence is not projected
       // a second time by the new future template.
       var futureOccurrenceDate = next;
+      var skippedMaterializedOccurrences = 0;
       while (true) {
         final futureOccurrenceId = _recurringOccurrenceId(
           original.id,
@@ -547,6 +543,13 @@ class TransactionMaintenanceService {
         );
         if (persistedFutureOccurrence.isRecurring) {
           break;
+        }
+        skippedMaterializedOccurrences++;
+        if (skippedMaterializedOccurrences >= 100) {
+          throw StateError(
+            'Há muitas ocorrências já registradas nesta série. '
+            'Revise a recorrência antes de continuar.',
+          );
         }
         futureOccurrenceDate = recurrence.calculateNextOccurrence(
           currentDate: futureOccurrenceDate,
