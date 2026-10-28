@@ -29,7 +29,9 @@ void main() {
     );
   }
 
-  test('persists the authenticated creator and reloads it from Firestore', () async {
+  test(
+    'persists the authenticated creator and reloads it from Firestore',
+    () async {
     final firestore = FakeFirebaseFirestore();
     final repository = TransactionRepository(firestore: firestore, auth: auth());
 
@@ -42,10 +44,13 @@ void main() {
 
     expect(reloaded, hasLength(1));
     expect(reloaded.single.id, 'tx-single');
-    expect(reloaded.single.createdByUserId, userId);
-  });
+      expect(reloaded.single.createdByUserId, userId);
+    },
+  );
 
-  test('batch creation preserves an explicit creator and fills missing creators', () async {
+  test(
+    'batch creation preserves an explicit creator and fills missing creators',
+    () async {
     final firestore = FakeFirebaseFirestore();
     final repository = TransactionRepository(firestore: firestore, auth: auth());
 
@@ -60,7 +65,8 @@ void main() {
     ).getTransactions();
     final byId = {for (final item in reloaded) item.id: item};
 
-    expect(byId['tx-explicit']?.createdByUserId, 'original-author');
-    expect(byId['tx-missing']?.createdByUserId, userId);
-  });
+      expect(byId['tx-explicit']?.createdByUserId, 'original-author');
+      expect(byId['tx-missing']?.createdByUserId, userId);
+    },
+  );
 }
