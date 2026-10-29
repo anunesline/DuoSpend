@@ -299,7 +299,8 @@ try {
         if (obligation.financialStatus !== 'pending') throw new Error('financial_state_invalid');
         if (operationSnapshot.exists) throw new Error('financial_operation_conflict');
 
-        const now = new Date().toISOString();
+        const now = String(data?.settledAt || '').trim() || new Date().toISOString();
+        if (Number.isNaN(new Date(now).getTime())) throw new Error('settlement_date_invalid');
         const settled = {
           ...obligation,
           paidByMemberId: uid,
@@ -1131,6 +1132,136 @@ try {
           createdAt: updated.updatedAt,
         });
         return {transaction: updated, idempotent: false};
+      });
+    });
+  });
+  module.exports.reverseSettledTransaction = onCall(async (data, context) => {
+    return call(context, async (idToken) => {
+      const claims = await adminAuth.verifyIdToken(idToken);
+      const uid = String(claims.uid || '').trim();
+      const transactionId = String(data?.transactionId || '').trim();
+      const transactionWalletId = String(data?.transactionWalletId || '').trim();
+      if (!uid || !transactionId || !transactionWalletId) {
+        throw new Error('financial_reversal_input_invalid');
+      }
+
+      const transactionReference = transactionWalletId === 'principal'
+        ? adminDb.collection('users').doc(uid).collection('transactions').doc(transactionId)
+        : adminDb.collection('wallets').doc(transactionWalletId).collection('transactions').doc(transactionId);
+      const transactionWalletReference = transactionWalletId === 'principal'
+        ? adminDb.collection('users').doc(uid).collection('wallets').doc('principal')
+        : adminDb.collection('wallets').doc(transactionWalletId);
+      const reversalReference = adminDb.collection('financialOperations')
+        .doc(`${transactionId}:wallet-reversal:v1`);
+
+      return adminDb.runTransaction(async (tx) => {
+        const [transactionSnapshot, transactionWalletSnapshot, reversalSnapshot] = await Promise.all([
+          tx.get(transactionReference),
+          tx.get(transactionWalletReference),
+          tx.get(reversalReference),
+        ]);
+        if (!transactionSnapshot.exists || !transactionSnapshot.data()) {
+          throw new Error('financial_transaction_not_found');
+        }
+        if (!transactionWalletSnapshot.exists || !transactionWalletSnapshot.data()) {
+          throw new Error('transaction_wallet_not_found');
+        }
+
+        const transaction = transactionSnapshot.data();
+        const transactionWallet = transactionWalletSnapshot.data();
+        const members = Array.isArray(transactionWallet.memberIds) ? transactionWallet.memberIds : [];
+        const authorized = transactionWallet.type === 'shared'
+          ? members.includes(uid)
+          : (transactionWallet.ownerId || uid) === uid;
+        if (!authorized || String(transaction.walletId || '') !== transactionWalletId) {
+          throw new Error('financial_reversal_access_denied');
+        }
+        if (transaction.paymentMethod === 'creditCard' ||
+            transaction.financialStatus === 'invoice' ||
+            transaction.isSettledByInvoice === true) {
+          throw new Error('credit_card_reversal_requires_invoice_flow');
+        }
+        if (!['income', 'expense'].includes(transaction.type) ||
+            !Number.isFinite(Number(transaction.value)) || Number(transaction.value) <= 0) {
+          throw new Error('financial_reversal_data_invalid');
+        }
+
+        if (transaction.financialStatus === 'reversed') {
+          if (!reversalSnapshot.exists || !reversalSnapshot.data()) {
+            throw new Error('financial_reversal_record_missing');
+          }
+          return {transaction, idempotent: true};
+        }
+        if (transaction.financialStatus !== 'settled') {
+          throw new Error('financial_reversal_only_settled');
+        }
+        if (reversalSnapshot.exists) {
+          throw new Error('financial_reversal_operation_conflict');
+        }
+
+        const sourceId = String(transaction.paymentSourceId || '').trim();
+        const payerId = String(transaction.paidByMemberId || '').trim();
+        if (!sourceId || !payerId) throw new Error('financial_reversal_source_missing');
+        const sourceReference = sourceId === 'principal'
+          ? adminDb.collection('users').doc(uid).collection('wallets').doc('principal')
+          : adminDb.collection('wallets').doc(sourceId);
+        const sourceSnapshot = await tx.get(sourceReference);
+        if (!sourceSnapshot.exists || !sourceSnapshot.data()) {
+          throw new Error('financial_reversal_source_not_found');
+        }
+        const source = sourceSnapshot.data();
+        if ((source.type === 'individual' && source.ownerId !== payerId) ||
+            (source.type === 'shared' &&
+             (!Array.isArray(source.memberIds) || !source.memberIds.includes(payerId)))) {
+          throw new Error('financial_reversal_source_access_denied');
+        }
+
+        const originalOperationReference = adminDb.collection('financialOperations')
+          .doc(`${transactionId}:wallet-impact:v1`);
+        const originalOperationSnapshot = await tx.get(originalOperationReference);
+        if (!originalOperationSnapshot.exists || !originalOperationSnapshot.data()) {
+          throw new Error('financial_original_operation_missing');
+        }
+        const originalOperation = originalOperationSnapshot.data();
+        const expectedDirection = transaction.type === 'income' ? 'credit' : 'debit';
+        if (String(originalOperation.sourceId || '') !== sourceId ||
+            Number(originalOperation.amount) !== Number(transaction.value) ||
+            String(originalOperation.direction || '') !== expectedDirection ||
+            String(originalOperation.state || '') !== 'applied') {
+          throw new Error('financial_original_operation_conflict');
+        }
+
+        const now = new Date().toISOString();
+        const reversed = {
+          ...transaction,
+          financialStatus: 'reversed',
+          financialReversedAt: now,
+          updatedAt: now,
+        };
+        const originalDelta = transaction.type === 'income'
+          ? Number(transaction.value) : -Number(transaction.value);
+        tx.update(sourceReference, {
+          balance: admin.firestore.FieldValue.increment(-originalDelta),
+          updatedAt: now,
+        });
+        tx.set(transactionReference, reversed, {merge: true});
+        tx.create(reversalReference, {
+          operationId: reversalReference.id,
+          transactionId,
+          transactionPath: transactionReference.path,
+          reversesOperationId: originalOperationReference.id,
+          operationType: 'transactionReversal',
+          sourceType: 'wallet',
+          sourceId,
+          amount: Number(transaction.value),
+          direction: expectedDirection === 'credit' ? 'debit' : 'credit',
+          state: 'applied',
+          version: 1,
+          actorUserId: uid,
+          reversedAt: now,
+          createdAt: now,
+        });
+        return {transaction: reversed, idempotent: false};
       });
     });
   });
