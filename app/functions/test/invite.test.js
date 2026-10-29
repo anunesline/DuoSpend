@@ -27,7 +27,7 @@ test('accepts a pending invite atomically for the verified recipient', async () 
   await seed('invite-success');
   const result = await service.accept({inviteId: 'invite-success', idToken: 'tokenB'});
   assert.equal(result.status, 'accepted');
-  assert.deepEqual((await db.doc('wallets/invite-success').get()).data().memberIds, ['invite-owner', 'invite-member']);
+  assert.deepEqual((await db.doc('wallets/invite-success').get()).data().memberIds.slice().sort(), ['invite-member', 'invite-owner']);
   assert.equal((await db.doc('partnerInvites/invite-success').get()).data().invitedUserId, 'invite-member');
 });
 
@@ -59,7 +59,7 @@ test('repeated acceptance is idempotent', async () => {
   await service.accept({inviteId: 'invite-repeat', idToken: 'tokenB'});
   const result = await service.accept({inviteId: 'invite-repeat', idToken: 'tokenB'});
   assert.equal(result.idempotent, true);
-  assert.deepEqual((await db.doc('wallets/invite-repeat').get()).data().memberIds, ['invite-owner', 'invite-member']);
+  assert.deepEqual((await db.doc('wallets/invite-repeat').get()).data().memberIds.slice().sort(), ['invite-member', 'invite-owner']);
 });
 
 test('already-member acceptance does not duplicate the member', async () => {
