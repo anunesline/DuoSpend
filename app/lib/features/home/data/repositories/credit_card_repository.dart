@@ -413,7 +413,7 @@ class CreditCardRepository {
     required String householdWalletId,
     required bool enabled,
   }) async {
-    await FirebaseFunctions.instance.httpsCallable('setHouseholdSharing').call({
+    await _callFunction('setHouseholdSharing', {
       'cardId': cardId.trim(),
       'householdWalletId': householdWalletId.trim(),
       'enabled': enabled,
@@ -497,7 +497,6 @@ class CreditCardRepository {
     final normalizedTransactionId = transactionModel.id.trim();
     final paidByMemberId = transactionModel.paidByMemberId?.trim() ?? '';
     final amount = transactionModel.value;
-    final purchaseDate = transactionModel.date;
 
     if (normalizedCardId.isEmpty || normalizedTransactionId.isEmpty) {
       throw ArgumentError('O cartão e a transação precisam ser identificados.');
@@ -574,13 +573,11 @@ class CreditCardRepository {
         'A compra deve ser uma despesa efetivada no cartão de saldo.',
       );
     }
-    await FirebaseFunctions.instance
-        .httpsCallable('registerBalanceCardPurchase')
-        .call({
-          'cardId': normalizedCardId,
-          'transactionWalletId': transactionWallet.id,
-          'transaction': transactionModel.toMap(),
-        });
+    await _callFunction('registerBalanceCardPurchase', {
+      'cardId': normalizedCardId,
+      'transactionWalletId': transactionWallet.id,
+      'transaction': transactionModel.toMap(),
+    });
   }
 
   Future<CreditCardInvoiceModel> initializeCurrentInvoice({
@@ -593,16 +590,12 @@ class CreditCardRepository {
       throw ArgumentError.value(amount, 'amount', 'Informe um valor válido.');
     }
     final date = referenceDate ?? DateTime.now();
-    final result = await FirebaseFunctions.instance
-        .httpsCallable('initializeCreditCardInvoice')
-        .call({
-          'cardId': cardId.trim(),
-          'amount': amount,
-          'referenceDate': date.toIso8601String(),
-        });
-    return CreditCardInvoiceModel.fromMap(
-      Map<String, dynamic>.from(result.data as Map),
-    );
+    final result = await _callFunction('initializeCreditCardInvoice', {
+      'cardId': cardId.trim(),
+      'amount': amount,
+      'referenceDate': date.toIso8601String(),
+    });
+    return CreditCardInvoiceModel.fromMap(result);
   }
 
   Future<CreditCardInvoiceModel> payInvoice({
