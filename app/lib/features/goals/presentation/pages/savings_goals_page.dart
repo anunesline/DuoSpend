@@ -260,6 +260,11 @@ class _SavingsGoalsPageState extends State<SavingsGoalsPage> {
       ),
     );
 
+    // A rota do bottom sheet ainda pode estar executando a animação
+    // de saída quando o Future de showModalBottomSheet é concluído.
+    // Mantém os controllers vivos até o fechamento visual do formulário,
+    // evitando que os TextFields usem controllers já descartados.
+    await Future<void>.delayed(const Duration(milliseconds: 300));
     name.dispose();
     target.dispose();
     return result;
