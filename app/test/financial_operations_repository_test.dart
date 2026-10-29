@@ -2,6 +2,7 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:app/features/goals/data/models/savings_goal_model.dart';
 import 'package:app/features/goals/data/repositories/savings_goal_repository.dart';
 import 'package:app/features/goals/domain/models/savings_goal.dart';
 import 'package:app/features/home/data/models/credit_card_invoice_model.dart';
