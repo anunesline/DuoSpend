@@ -23,7 +23,7 @@ class AuthGate extends StatelessWidget {
 
         final user = snapshot.data;
         if (user == null) {
-          return LoginPage(dependencies: dependencies);
+          return const LoginPage();
         }
 
         return _AuthenticatedHome(
