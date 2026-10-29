@@ -87,65 +87,6 @@ void main() {
   }
 
   group('operações financeiras idempotentes', () {
-    test('settlement executado duas vezes movimenta o saldo uma vez', () async {
-      final firestore = FakeFirebaseFirestore();
-      final financialWallet = wallet(id: 'financial-wallet');
-      final transactionWallet = wallet(id: 'transaction-wallet');
-      final obligation = transaction(
-        id: 'obligation-1',
-        walletId: transactionWallet.id,
-      );
-
-      await firestore
-          .collection('wallets')
-          .doc(financialWallet.id)
-          .set(financialWallet.toMap());
-      await firestore
-          .collection('users')
-          .doc(userId)
-          .collection('transactions')
-          .doc(obligation.id)
-          .set(obligation.toMap());
-
-      final repository = TransactionRepository(
-        firestore: firestore,
-        auth: signedInAuth(),
-      );
-
-      await repository.settleFinancialObligation(
-        obligation: obligation,
-        transactionWallet: transactionWallet,
-        financialWallet: financialWallet,
-      );
-      final secondResult = await repository.settleFinancialObligation(
-        obligation: obligation,
-        transactionWallet: transactionWallet,
-        financialWallet: financialWallet,
-      );
-
-      final savedWallet = await firestore
-          .collection('wallets')
-          .doc(financialWallet.id)
-          .get();
-
-      expect(savedWallet.data()!['balance'], 900);
-      expect(secondResult.isFinanciallySettled, isTrue);
-      final visibleTransactions = await repository.getTransactionsByWallet(
-        transactionWallet.id,
-        wallet: transactionWallet,
-      );
-      expect(visibleTransactions, hasLength(1));
-      expect(visibleTransactions.single.isFinanciallySettled, isTrue);
-      final operation = await firestore
-          .collection('financialOperations')
-          .doc('${obligation.id}:wallet-impact:v1')
-          .get();
-      expect(operation.exists, isTrue);
-      expect(operation.data()!['sourceId'], financialWallet.id);
-      expect(operation.data()!['direction'], 'debit');
-      expect(operation.data()!['state'], 'applied');
-    });
-
     test('createFinancialTransactions recebe o contrato esperado e retorna transações', () async {
       final financialWallet = wallet(id: 'financial-wallet');
       final transactionWallet = wallet(id: 'transaction-wallet');
@@ -231,221 +172,103 @@ void main() {
       expect(sentTransaction['createdByUserId'], 'partner-2');
     });
 
-    test('receita recebida aumenta saldo e permanece em Transações', () async {
-      final firestore = FakeFirebaseFirestore();
-      final financialWallet = wallet(id: 'financial-wallet');
-      final transactionWallet = wallet(id: 'transaction-wallet');
+    test('settleFinancialObligation envia IDs e interpreta a transação retornada', () async {
       final obligation = transaction(
-        id: 'income-1',
-        walletId: transactionWallet.id,
-        type: 'income',
+        id: 'obligation-1',
+        walletId: 'transaction-wallet',
       );
-      await firestore
-          .collection('wallets')
-          .doc(financialWallet.id)
-          .set(financialWallet.toMap());
-      await firestore
-          .collection('users')
-          .doc(userId)
-          .collection('transactions')
-          .doc(obligation.id)
-          .set(obligation.toMap());
+      final settled = obligation.copyWith(
+        financialStatus: 'settled',
+        financialSettledAt: DateTime(2026, 8, 10, 12),
+      );
+      String? calledFunction;
+      Map<String, dynamic>? calledPayload;
       final repository = TransactionRepository(
-        firestore: firestore,
         auth: signedInAuth(),
+        financialCallable: (name, payload) async {
+          calledFunction = name;
+          calledPayload = payload;
+          return {'transaction': settled.toMap(), 'idempotent': false};
+        },
       );
-      await repository.settleFinancialObligation(
+
+      final result = await repository.settleFinancialObligation(
         obligation: obligation,
-        transactionWallet: transactionWallet,
-        financialWallet: financialWallet,
+        transactionWallet: wallet(id: 'transaction-wallet'),
+        financialWallet: wallet(id: 'financial-wallet'),
+        settledAt: DateTime(2026, 8, 10, 12),
       );
-      final savedWallet = await firestore
-          .collection('wallets')
-          .doc(financialWallet.id)
-          .get();
-      final visibleTransactions = await repository.getTransactionsByWallet(
-        transactionWallet.id,
-        wallet: transactionWallet,
-      );
-      expect(savedWallet.data()!['balance'], 1100);
-      expect(visibleTransactions.single.isFinanciallySettled, isTrue);
+
+      expect(calledFunction, 'settleFinancialObligation');
+      expect(calledPayload!['transactionId'], obligation.id);
+      expect(calledPayload!['transactionWalletId'], 'transaction-wallet');
+      expect(calledPayload!['financialWalletId'], 'financial-wallet');
+      expect(calledPayload!['settledAt'], '2026-08-10T12:00:00.000');
+      expect(result.id, obligation.id);
+      expect(result.isFinanciallySettled, isTrue);
     });
 
-    test(
-      'ocorrência recorrente de despesa é materializada uma única vez',
-      () async {
-        final firestore = FakeFirebaseFirestore();
-        final financialWallet = wallet(id: 'financial-wallet');
-        final transactionWallet = wallet(id: 'transaction-wallet');
-        final template = recurringTransaction(
-          id: 'tokita',
-          walletId: transactionWallet.id,
-          type: 'expense',
-        );
-        final occurrenceDate = DateTime(2026, 9, 10);
-        final occurrenceId = FinancialCalendarEntry.recurringOccurrenceId(
-          templateId: template.id,
-          occurrenceDate: occurrenceDate,
-        );
-        await firestore
-            .collection('wallets')
-            .doc(financialWallet.id)
-            .set(financialWallet.toMap());
-        await firestore
-            .collection('users')
-            .doc(userId)
-            .collection('transactions')
-            .doc(template.id)
-            .set(template.toMap());
-        final repository = TransactionRepository(
-          firestore: firestore,
-          auth: signedInAuth(),
-        );
+    test('settleRecurringOccurrence envia a chave determinística e a data', () async {
+      final template = recurringTransaction(
+        id: 'series-1',
+        walletId: 'transaction-wallet',
+        type: 'expense',
+      );
+      const occurrenceId = 'series-1_2026-09-10';
+      final occurrenceDate = DateTime(2026, 9, 10);
+      Map<String, dynamic>? calledPayload;
+      final repository = TransactionRepository(
+        auth: signedInAuth(),
+        financialCallable: (name, payload) async {
+          expect(name, 'settleRecurringOccurrence');
+          calledPayload = payload;
+          return {'transaction': template.copyWith(id: occurrenceId).toMap()};
+        },
+      );
 
-        final settled = await repository.settleRecurringOccurrence(
-          recurringTemplate: template,
-          occurrenceId: occurrenceId,
-          occurrenceDate: occurrenceDate,
-          transactionWallet: transactionWallet,
-          financialWallet: financialWallet,
-        );
-        await repository.settleRecurringOccurrence(
-          recurringTemplate: template,
-          occurrenceId: occurrenceId,
-          occurrenceDate: occurrenceDate,
-          transactionWallet: transactionWallet,
-          financialWallet: financialWallet,
-        );
+      final result = await repository.settleRecurringOccurrence(
+        recurringTemplate: template,
+        occurrenceId: ' $occurrenceId ',
+        occurrenceDate: occurrenceDate,
+        transactionWallet: wallet(id: 'transaction-wallet'),
+        financialWallet: wallet(id: 'financial-wallet'),
+      );
 
-        final persisted = await repository.getTransactionsByWallet(
-          transactionWallet.id,
-          wallet: transactionWallet,
-        );
-        final savedWallet = await firestore
-            .collection('wallets')
-            .doc(financialWallet.id)
-            .get();
-        expect(settled.id, occurrenceId);
-        expect(settled.isRecurring, isFalse);
-        expect(settled.isFinanciallySettled, isTrue);
-        expect(savedWallet.data()!['balance'], 900);
-        expect(
-          persisted.where((item) => item.id == occurrenceId),
-          hasLength(1),
-        );
-        const calendar = FinancialCalendarService();
-        final september = calendar.buildProjection(
-          currentBalance: 900,
-          transactions: persisted,
-          invoices: const [],
-          rangeStart: DateTime(2026, 9, 1),
-          rangeEnd: DateTime(2026, 9, 30),
-          now: DateTime(2026, 9, 10, 15),
-        );
-        final october = calendar.buildProjection(
-          currentBalance: 900,
-          transactions: persisted,
-          invoices: const [],
-          rangeStart: DateTime(2026, 10, 1),
-          rangeEnd: DateTime(2026, 10, 31),
-          now: DateTime(2026, 10, 1),
-        );
-        expect(september.entries.where((entry) => entry.isProjected), isEmpty);
-        expect(
-          october.entries.where((entry) => entry.isProjected),
-          hasLength(1),
-        );
-      },
-    );
+      expect(calledPayload!['occurrenceId'], occurrenceId);
+      expect(calledPayload!['occurrenceDate'], occurrenceDate.toIso8601String());
+      expect(calledPayload!['recurringTemplateId'], template.id);
+      expect(calledPayload!['transactionWalletId'], 'transaction-wallet');
+      expect(calledPayload!['financialWalletId'], 'financial-wallet');
+      expect(result.id, occurrenceId);
+    });
 
-    test(
-      'ocorrência recorrente de receita materializa e credita uma vez',
-      () async {
-        final firestore = FakeFirebaseFirestore();
-        final financialWallet = wallet(id: 'financial-wallet');
-        final transactionWallet = wallet(id: 'transaction-wallet');
-        final template = recurringTransaction(
-          id: 'vale',
-          walletId: transactionWallet.id,
-          type: 'income',
-        );
-        final occurrenceDate = DateTime(2026, 9, 10);
-        final occurrenceId = FinancialCalendarEntry.recurringOccurrenceId(
-          templateId: template.id,
-          occurrenceDate: occurrenceDate,
-        );
-        await firestore
-            .collection('wallets')
-            .doc(financialWallet.id)
-            .set(financialWallet.toMap());
-        await firestore
-            .collection('users')
-            .doc(userId)
-            .collection('transactions')
-            .doc(template.id)
-            .set(template.toMap());
-        final repository = TransactionRepository(
-          firestore: firestore,
-          auth: signedInAuth(),
-        );
+    test('reverseSettledTransaction envia somente a referência da transação', () async {
+      final original = transaction(
+        id: 'settled-1',
+        walletId: 'transaction-wallet',
+        financialStatus: 'settled',
+      );
+      Map<String, dynamic>? calledPayload;
+      final repository = TransactionRepository(
+        auth: signedInAuth(),
+        financialCallable: (name, payload) async {
+          expect(name, 'reverseSettledTransaction');
+          calledPayload = payload;
+          return {'transaction': original.toMap(), 'idempotent': false};
+        },
+      );
 
-        await repository.settleRecurringOccurrence(
-          recurringTemplate: template,
-          occurrenceId: occurrenceId,
-          occurrenceDate: occurrenceDate,
-          transactionWallet: transactionWallet,
-          financialWallet: financialWallet,
-        );
-        final savedWallet = await firestore
-            .collection('wallets')
-            .doc(financialWallet.id)
-            .get();
-        expect(savedWallet.data()!['balance'], 1100);
-      },
-    );
+      final result = await repository.reverseSettledTransaction(
+        transaction: original,
+        transactionWallet: wallet(id: 'transaction-wallet'),
+      );
 
-    test(
-      'settlement rejeita carteira persistida que não pertence ao pagador',
-      () async {
-        final firestore = FakeFirebaseFirestore();
-        final selectedWallet = wallet(id: 'other-wallet');
-        final transactionWallet = wallet(id: 'transaction-wallet');
-        final obligation = transaction(
-          id: 'obligation-2',
-          walletId: transactionWallet.id,
-          paymentSourceId: selectedWallet.id,
-        );
-
-        await firestore
-            .collection('wallets')
-            .doc(selectedWallet.id)
-            .set(
-              selectedWallet
-                  .copyWith(ownerId: 'user-2', memberIds: const ['user-2'])
-                  .toMap(),
-            );
-        await firestore
-            .collection('users')
-            .doc(userId)
-            .collection('transactions')
-            .doc(obligation.id)
-            .set(obligation.toMap());
-
-        final repository = TransactionRepository(
-          firestore: firestore,
-          auth: signedInAuth(),
-        );
-
-        expect(
-          repository.settleFinancialObligation(
-            obligation: obligation,
-            transactionWallet: transactionWallet,
-            financialWallet: selectedWallet,
-          ),
-          throwsStateError,
-        );
-      },
-    );
+      expect(calledPayload, {
+        'transactionId': original.id,
+        'transactionWalletId': 'transaction-wallet',
+      });
+      expect(result.id, original.id);
+    });
 
     test(
       'compra duplicada mantém uma cobrança e não debita a carteira',
