@@ -15,10 +15,25 @@ class SavingsGoalRepository {
 
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
+  final Future<Map<String, dynamic>> Function(String, Map<String, dynamic>)? _callable;
 
-  SavingsGoalRepository({FirebaseFirestore? firestore, FirebaseAuth? auth})
-    : _firestore = firestore ?? FirebaseFirestore.instance,
-      _auth = auth ?? FirebaseAuth.instance;
+  SavingsGoalRepository({
+    FirebaseFirestore? firestore,
+    FirebaseAuth? auth,
+    Future<Map<String, dynamic>> Function(String, Map<String, dynamic>)? callable,
+  }) : _firestore = firestore ?? FirebaseFirestore.instance,
+       _auth = auth ?? FirebaseAuth.instance,
+       _callable = callable;
+
+  Future<Map<String, dynamic>> _callFunction(
+    String name,
+    Map<String, dynamic> payload,
+  ) async {
+    final callable = _callable;
+    if (callable != null) return callable(name, payload);
+    final result = await FirebaseFunctions.instance.httpsCallable(name).call(payload);
+    return Map<String, dynamic>.from(result.data as Map);
+  }
 
   String createGoalId() {
     return _firestore.collection(_goalsCollection).doc().id;
@@ -484,20 +499,16 @@ class SavingsGoalRepository {
     }
 
     final movementDate = occurredAt ?? DateTime.now();
-    final result = await FirebaseFunctions.instance
-        .httpsCallable('moveSavingsGoalMoney')
-        .call({
-          'goalId': normalizedGoalId,
-          'walletId': financialWallet.id,
-          'amount': amount,
-          'operationId': normalizedOperationId,
-          'movementType': movementType,
-          'occurredAt': movementDate.toIso8601String(),
-        });
+    final result = await _callFunction('moveSavingsGoalMoney', {
+      'goalId': normalizedGoalId,
+      'walletId': financialWallet.id,
+      'amount': amount,
+      'operationId': normalizedOperationId,
+      'movementType': movementType,
+      'occurredAt': movementDate.toIso8601String(),
+    });
     return SavingsGoalModel.fromMap(
-      Map<String, dynamic>.from(
-        Map<String, dynamic>.from(result.data as Map)['goal'] as Map,
-      ),
+      Map<String, dynamic>.from(result['goal'] as Map),
     );
   }
 
