@@ -346,4 +346,139 @@ void main() {
       expect(payload!['movementType'], 'withdrawal');
     });
   });
+
+  group('operações locais de metas', () {
+    SavingsGoal goal({
+      String id = 'goal-1',
+      String ownerId = userId,
+      List<String> members = const [userId],
+      double savedAmount = 0,
+    }) => SavingsGoal(
+      id: id,
+      name: 'Reserva',
+      targetAmount: 1000,
+      savedAmount: savedAmount,
+      walletId: 'context-wallet',
+      createdByUserId: ownerId,
+      memberIds: members,
+      createdAt: DateTime(2026, 8, 1),
+      updatedAt: DateTime(2026, 8, 10),
+    );
+
+    test('edição não permite reduzir alvo abaixo do saldo persistido', () async {
+      final localFirestore = FakeFirebaseFirestore();
+      final persistedGoal = goal(savedAmount: 600);
+      await localFirestore.collection('savingsGoals').doc(persistedGoal.id)
+          .set(SavingsGoalModel.toMap(persistedGoal));
+      final repository = SavingsGoalRepository(
+        firestore: localFirestore,
+        auth: signedInAuth(),
+      );
+
+      expect(
+        repository.update(
+          goalId: persistedGoal.id,
+          name: 'Reserva atualizada',
+          targetAmount: 500,
+        ),
+        throwsStateError,
+      );
+      final saved = await localFirestore.collection('savingsGoals')
+          .doc(persistedGoal.id).get();
+      expect(saved.data()!['targetAmount'], 1000);
+      expect(saved.data()!['savedAmount'], 600);
+    });
+
+    test('somente responsável pode editar meta compartilhada', () async {
+      final localFirestore = FakeFirebaseFirestore();
+      final sharedGoal = goal(ownerId: 'user-2', members: const [userId, 'user-2']);
+      await localFirestore.collection('savingsGoals').doc(sharedGoal.id)
+          .set(SavingsGoalModel.toMap(sharedGoal));
+      final repository = SavingsGoalRepository(
+        firestore: localFirestore,
+        auth: signedInAuth(),
+      );
+
+      expect(
+        repository.update(
+          goalId: sharedGoal.id,
+          name: 'Novo nome',
+          targetAmount: 1200,
+        ),
+        throwsStateError,
+      );
+    });
+
+    test('arquivamento vazio é idempotente', () async {
+      final localFirestore = FakeFirebaseFirestore();
+      final emptyGoal = goal(id: 'empty-goal');
+      await localFirestore.collection('savingsGoals').doc(emptyGoal.id)
+          .set(SavingsGoalModel.toMap(emptyGoal));
+      final repository = SavingsGoalRepository(
+        firestore: localFirestore,
+        auth: signedInAuth(),
+      );
+
+      await repository.archive(goalId: emptyGoal.id);
+      final archivedAgain = await repository.archive(goalId: emptyGoal.id);
+      expect(archivedAgain.isArchived, isTrue);
+    });
+
+    test('meta com valor reservado não pode ser arquivada', () async {
+      final localFirestore = FakeFirebaseFirestore();
+      final fundedGoal = goal(id: 'funded-goal', savedAmount: 100);
+      await localFirestore.collection('savingsGoals').doc(fundedGoal.id)
+          .set(SavingsGoalModel.toMap(fundedGoal));
+      final repository = SavingsGoalRepository(
+        firestore: localFirestore,
+        auth: signedInAuth(),
+      );
+
+      expect(repository.archive(goalId: fundedGoal.id), throwsStateError);
+      final saved = await localFirestore.collection('savingsGoals')
+          .doc(fundedGoal.id).get();
+      expect(saved.data()!['status'], 'active');
+      expect(saved.data()!['savedAmount'], 100);
+    });
+
+    test('histórico de meta é ordenado do mais recente', () async {
+      final localFirestore = FakeFirebaseFirestore();
+      final historyGoal = goal(
+        id: 'history-goal',
+        ownerId: userId,
+        members: const [userId, 'user-2'],
+        savedAmount: 150,
+      );
+      final ref = localFirestore.collection('savingsGoals').doc(historyGoal.id);
+      await ref.set(SavingsGoalModel.toMap(historyGoal));
+      await ref.collection('movements').doc('older').set({
+        'id': 'older',
+        'goalId': historyGoal.id,
+        'walletId': 'wallet-1',
+        'type': 'contribution',
+        'amount': 200,
+        'createdByUserId': userId,
+        'occurredAt': DateTime(2026, 8, 10).toIso8601String(),
+      });
+      await ref.collection('movements').doc('newer').set({
+        'id': 'newer',
+        'goalId': historyGoal.id,
+        'walletId': 'wallet-2',
+        'type': 'withdrawal',
+        'amount': 50,
+        'createdByUserId': 'user-2',
+        'occurredAt': DateTime(2026, 8, 20).toIso8601String(),
+      });
+      final repository = SavingsGoalRepository(
+        firestore: localFirestore,
+        auth: signedInAuth(),
+      );
+
+      final movements = await repository.getMovements(goalId: historyGoal.id);
+      expect(movements, hasLength(2));
+      expect(movements.first.id, 'newer');
+      expect(movements.last.id, 'older');
+    });
+  });
+
 }
