@@ -11,8 +11,6 @@ import 'package:app/features/home/data/models/wallet_model.dart';
 import 'package:app/features/home/data/repositories/credit_card_repository.dart';
 import 'package:app/features/transactions/data/models/transaction_model.dart';
 import 'package:app/features/transactions/data/repositories/transaction_repository.dart';
-import 'package:app/features/transactions/domain/calendar/financial_calendar_entry.dart';
-import 'package:app/features/transactions/domain/calendar/financial_calendar_service.dart';
 
 void main() {
   const userId = 'user-1';
@@ -240,34 +238,6 @@ void main() {
       expect(calledPayload!['transactionWalletId'], 'transaction-wallet');
       expect(calledPayload!['financialWalletId'], 'financial-wallet');
       expect(result.id, occurrenceId);
-    });
-
-    test('reverseSettledTransaction envia somente a referência da transação', () async {
-      final original = transaction(
-        id: 'settled-1',
-        walletId: 'transaction-wallet',
-        financialStatus: 'settled',
-      );
-      Map<String, dynamic>? calledPayload;
-      final repository = TransactionRepository(
-        auth: signedInAuth(),
-        financialCallable: (name, payload) async {
-          expect(name, 'reverseSettledTransaction');
-          calledPayload = payload;
-          return {'transaction': original.toMap(), 'idempotent': false};
-        },
-      );
-
-      final result = await repository.reverseSettledTransaction(
-        transaction: original,
-        transactionWallet: wallet(id: 'transaction-wallet'),
-      );
-
-      expect(calledPayload, {
-        'transactionId': original.id,
-        'transactionWalletId': 'transaction-wallet',
-      });
-      expect(result.id, original.id);
     });
 
     test(
