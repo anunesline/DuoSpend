@@ -1,13 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/design_system/duo_colors.dart';
-import '../../../../core/di/app_dependency_container.dart';
 import '../../../../core/services/auth/auth_service.dart';
 
 class LoginPage extends StatefulWidget {
-  final AppDependencyContainer dependencies;
-
-  const LoginPage({super.key, required this.dependencies});
+  const LoginPage({super.key});
 
   @override
   State<LoginPage> createState() => _LoginPageState();
