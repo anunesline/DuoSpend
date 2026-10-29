@@ -19,10 +19,25 @@ class CreditCardRepository {
 
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
+  final Future<Map<String, dynamic>> Function(String, Map<String, dynamic>)? _callable;
 
-  CreditCardRepository({FirebaseFirestore? firestore, FirebaseAuth? auth})
-    : _firestore = firestore ?? FirebaseFirestore.instance,
-      _auth = auth ?? FirebaseAuth.instance;
+  CreditCardRepository({
+    FirebaseFirestore? firestore,
+    FirebaseAuth? auth,
+    Future<Map<String, dynamic>> Function(String, Map<String, dynamic>)? callable,
+  }) : _firestore = firestore ?? FirebaseFirestore.instance,
+       _auth = auth ?? FirebaseAuth.instance,
+       _callable = callable;
+
+  Future<Map<String, dynamic>> _callFunction(
+    String name,
+    Map<String, dynamic> payload,
+  ) async {
+    final callable = _callable;
+    if (callable != null) return callable(name, payload);
+    final result = await FirebaseFunctions.instance.httpsCallable(name).call(payload);
+    return Map<String, dynamic>.from(result.data as Map);
+  }
 
   String? get currentUserId => _auth.currentUser?.uid.trim();
 
@@ -522,14 +537,11 @@ class CreditCardRepository {
       transactionModel: transactionModel,
     );
 
-    final result = await FirebaseFunctions.instance
-        .httpsCallable('registerCreditCardPurchase')
-        .call({
-          'cardId': normalizedCardId,
-          'transactionWalletId': transactionWallet.id,
-          'transaction': transactionModel.toMap(),
-        });
-    final data = Map<String, dynamic>.from(result.data as Map);
+    final data = await _callFunction('registerCreditCardPurchase', {
+      'cardId': normalizedCardId,
+      'transactionWalletId': transactionWallet.id,
+      'transaction': transactionModel.toMap(),
+    });
     return CreditCardInvoiceModel.fromMap(
       Map<String, dynamic>.from(data['invoice'] as Map),
     );
@@ -604,15 +616,12 @@ class CreditCardRepository {
     if (normalizedCardId.isEmpty || normalizedInvoiceId.isEmpty) {
       throw ArgumentError('O cartão e a fatura precisam ser identificados.');
     }
-    final result = await FirebaseFunctions.instance
-        .httpsCallable('payCreditCardInvoice')
-        .call({
-          'cardId': normalizedCardId,
-          'invoiceId': normalizedInvoiceId,
-          'walletId': walletId?.trim(),
-          'paidAt': paidAt?.toIso8601String(),
-        });
-    final data = Map<String, dynamic>.from(result.data as Map);
+    final data = await _callFunction('payCreditCardInvoice', {
+      'cardId': normalizedCardId,
+      'invoiceId': normalizedInvoiceId,
+      'walletId': walletId?.trim(),
+      'paidAt': paidAt?.toIso8601String(),
+    });
     return CreditCardInvoiceModel.fromMap(
       Map<String, dynamic>.from(data['invoice'] as Map),
     );
