@@ -151,15 +151,15 @@ class TransactionRepository {
     DateTime? settledAt,
   }) async {
     final user = _requireAuthenticatedUser();
-    final result = await FirebaseFunctions.instance
-        .httpsCallable('settleFinancialObligation')
-        .call({
-          'transactionId': obligation.id,
-          'transactionWalletId': transactionWallet.id,
-          'financialWalletId': financialWallet.id,
-          'settledAt': settledAt?.toIso8601String(),
-        });
-    final data = Map<String, dynamic>.from(result.data as Map);
+    final data = await _callFinancialFunction(
+      'settleFinancialObligation',
+      {
+        'transactionId': obligation.id,
+        'transactionWalletId': transactionWallet.id,
+        'financialWalletId': financialWallet.id,
+        'settledAt': settledAt?.toIso8601String(),
+      },
+    );
     return TransactionModel.fromMap(
       Map<String, dynamic>.from(data['transaction'] as Map),
     );
@@ -170,13 +170,13 @@ class TransactionRepository {
     required WalletModel transactionWallet,
   }) async {
     _requireAuthenticatedUser();
-    final result = await FirebaseFunctions.instance
-        .httpsCallable('reverseSettledTransaction')
-        .call({
-          'transactionId': transaction.id,
-          'transactionWalletId': transactionWallet.id,
-        });
-    final data = Map<String, dynamic>.from(result.data as Map);
+    final data = await _callFinancialFunction(
+      'reverseSettledTransaction',
+      {
+        'transactionId': transaction.id,
+        'transactionWalletId': transactionWallet.id,
+      },
+    );
     return TransactionModel.fromMap(
       Map<String, dynamic>.from(data['transaction'] as Map),
     );
@@ -193,17 +193,17 @@ class TransactionRepository {
     DateTime? settledAt,
   }) async {
     _requireAuthenticatedUser();
-    final result = await FirebaseFunctions.instance
-        .httpsCallable('settleRecurringOccurrence')
-        .call({
-          'occurrenceId': occurrenceId.trim(),
-          'occurrenceDate': occurrenceDate.toIso8601String(),
-          'recurringTemplateId': recurringTemplate.id,
-          'transactionWalletId': transactionWallet.id,
-          'financialWalletId': financialWallet.id,
-          'settledAt': settledAt?.toIso8601String(),
-        });
-    final data = Map<String, dynamic>.from(result.data as Map);
+    final data = await _callFinancialFunction(
+      'settleRecurringOccurrence',
+      {
+        'occurrenceId': occurrenceId.trim(),
+        'occurrenceDate': occurrenceDate.toIso8601String(),
+        'recurringTemplateId': recurringTemplate.id,
+        'transactionWalletId': transactionWallet.id,
+        'financialWalletId': financialWallet.id,
+        'settledAt': settledAt?.toIso8601String(),
+      },
+    );
     return TransactionModel.fromMap(
       Map<String, dynamic>.from(data['transaction'] as Map),
     );
