@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/design_system/duo_colors.dart';
 import '../core/di/app_dependency_container.dart';
 import '../core/notifications/push_notification_service.dart';
-import '../features/auth/presentation/pages/login_page.dart';
+import '../features/auth/presentation/pages/auth_gate.dart';
 import '../features/settings/application/orbit_appearance_controller.dart';
 
 class DuoSpendApp extends StatefulWidget {
@@ -23,9 +23,7 @@ class DuoSpendApp extends StatefulWidget {
 class _DuoSpendAppState extends State<DuoSpendApp> {
   static TextStyle? _larger(TextStyle? style) {
     final fontSize = style?.fontSize;
-    return fontSize == null
-        ? style
-        : style!.copyWith(fontSize: fontSize * 1.04);
+    return fontSize == null ? style : style!.copyWith(fontSize: fontSize * 1.04);
   }
 
   static TextTheme _slightlyLargerTextTheme(TextTheme base) => base.copyWith(
@@ -63,14 +61,12 @@ class _DuoSpendAppState extends State<DuoSpendApp> {
     return AnimatedBuilder(
       animation: OrbitAppearanceController.instance,
       builder: (context, _) => MaterialApp(
-        title: 'DuoSpend',
+        title: 'Orbit',
         debugShowCheckedModeBanner: false,
         themeMode: OrbitAppearanceController.instance.themeMode,
         theme: ThemeData(
           useMaterial3: true,
           brightness: Brightness.light,
-          // Increase only styles with an explicit size; TextTheme.apply cannot
-          // scale its null-sized styles.
           textTheme: _slightlyLargerTextTheme(ThemeData.light().textTheme),
           colorScheme: ColorScheme.fromSeed(
             seedColor: DuoColors.orbitAccent,
@@ -100,7 +96,7 @@ class _DuoSpendAppState extends State<DuoSpendApp> {
             surfaceTintColor: Colors.transparent,
           ),
         ),
-        home: LoginPage(dependencies: widget.dependencies),
+        home: AuthGate(dependencies: widget.dependencies),
       ),
     );
   }
