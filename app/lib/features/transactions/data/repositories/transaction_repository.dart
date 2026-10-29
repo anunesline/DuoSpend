@@ -5,14 +5,36 @@ import 'package:cloud_functions/cloud_functions.dart';
 import '../../../home/data/models/wallet_model.dart';
 import '../models/transaction_model.dart';
 
+typedef FinancialCallable = Future<Map<String, dynamic>> Function(
+  String name,
+  Map<String, dynamic> payload,
+);
+
 class TransactionRepository {
   static const _financialOperationsCollection = 'financialOperations';
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
+  final FinancialCallable? _financialCallable;
 
-  TransactionRepository({FirebaseFirestore? firestore, FirebaseAuth? auth})
-    : _firestore = firestore ?? FirebaseFirestore.instance,
-      _auth = auth ?? FirebaseAuth.instance;
+  TransactionRepository({
+    FirebaseFirestore? firestore,
+    FirebaseAuth? auth,
+    FinancialCallable? financialCallable,
+  }) : _firestore = firestore ?? FirebaseFirestore.instance,
+       _auth = auth ?? FirebaseAuth.instance,
+       _financialCallable = financialCallable;
+
+  Future<Map<String, dynamic>> _callFinancialFunction(
+    String name,
+    Map<String, dynamic> payload,
+  ) async {
+    final callable = _financialCallable;
+    if (callable != null) return callable(name, payload);
+    final result = await FirebaseFunctions.instance
+        .httpsCallable(name)
+        .call(payload);
+    return Map<String, dynamic>.from(result.data as Map);
+  }
 
   Future<void> addTransaction(
     TransactionModel transaction, {
@@ -94,25 +116,25 @@ class TransactionRepository {
   }) async {
     if (transactions.isEmpty) return const <TransactionModel>[];
     final user = _requireAuthenticatedUser();
-    final result = await FirebaseFunctions.instance
-        .httpsCallable('createFinancialTransactions')
-        .call({
-          'transactionWalletId': transactionWallet.id,
-          'financialWalletId': financialWallet.id,
-          'transactions': transactions
-              .map(
-                (item) => item
-                    .copyWith(
-                      createdByUserId:
-                          item.createdByUserId?.trim().isNotEmpty == true
-                          ? item.createdByUserId!.trim()
-                          : user.uid,
-                    )
-                    .toMap(),
-              )
-              .toList(),
-        });
-    final data = Map<String, dynamic>.from(result.data as Map);
+    final data = await _callFinancialFunction(
+      'createFinancialTransactions',
+      {
+        'transactionWalletId': transactionWallet.id,
+        'financialWalletId': financialWallet.id,
+        'transactions': transactions
+            .map(
+              (item) => item
+                  .copyWith(
+                    createdByUserId:
+                        item.createdByUserId?.trim().isNotEmpty == true
+                        ? item.createdByUserId!.trim()
+                        : user.uid,
+                  )
+                  .toMap(),
+            )
+            .toList(),
+      },
+    );
     return (data['transactions'] as List)
         .map(
           (item) => TransactionModel.fromMap(
