@@ -51,14 +51,22 @@ class _AuthenticatedHome extends StatefulWidget {
 }
 
 class _AuthenticatedHomeState extends State<_AuthenticatedHome> {
-  late final Future<void> _initialization;
+  late Future<void> _initialization;
 
   @override
   void initState() {
     super.initState();
+    _startInitialization();
+  }
+
+  void _startInitialization() {
     _initialization = widget.dependencies.productBootstrap.initialize(
       userId: widget.user.uid,
     );
+  }
+
+  void _retryInitialization() {
+    setState(_startInitialization);
   }
 
   @override
@@ -68,7 +76,7 @@ class _AuthenticatedHomeState extends State<_AuthenticatedHome> {
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return _AuthInitializationError(
-            onRetry: () => setState(() {}),
+            onRetry: _retryInitialization,
           );
         }
         if (snapshot.connectionState != ConnectionState.done) {
