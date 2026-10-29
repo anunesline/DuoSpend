@@ -146,8 +146,7 @@ void main() {
       expect(operation.data()!['state'], 'applied');
     });
 
-    test('criação imediata grava transação, impacto e operação uma vez', () async {
-      final firestore = FakeFirebaseFirestore();
+    test('createFinancialTransactions recebe o contrato esperado e retorna transações', () async {
       final financialWallet = wallet(id: 'financial-wallet');
       final transactionWallet = wallet(id: 'transaction-wallet');
       final item = transaction(
@@ -155,87 +154,81 @@ void main() {
         walletId: transactionWallet.id,
         financialStatus: 'settled',
       ).copyWith(financialSettledAt: DateTime(2026, 8, 10, 12));
-      await firestore
-          .collection('wallets')
-          .doc(financialWallet.id)
-          .set(financialWallet.toMap());
+      String? calledFunction;
+      Map<String, dynamic>? calledPayload;
+
       final repository = TransactionRepository(
-        firestore: firestore,
         auth: signedInAuth(),
+        financialCallable: (name, payload) async {
+          calledFunction = name;
+          calledPayload = payload;
+          return {'transactions': [item.toMap()]};
+        },
       );
 
-      await repository.addTransactionsWithFinancialImpact(
+      final result = await repository.createTransactionsWithFinancialImpact(
         [item],
         transactionWallet: transactionWallet,
         financialWallet: financialWallet,
       );
-      await repository.addTransactionsWithFinancialImpact(
-        [item],
-        transactionWallet: transactionWallet,
-        financialWallet: financialWallet,
-      );
 
-      final savedWallet = await firestore
-          .collection('wallets')
-          .doc(financialWallet.id)
-          .get();
-      final operation = await firestore
-          .collection('financialOperations')
-          .doc('${item.id}:wallet-impact:v1')
-          .get();
-      expect(savedWallet.data()!['balance'], 900);
-      expect(operation.exists, isTrue);
-      expect(operation.data()!['amount'], 100);
-      expect(
-        await repository.getTransactionsByWallet(
-          transactionWallet.id,
-          wallet: transactionWallet,
-        ),
-        hasLength(1),
-      );
+      expect(calledFunction, 'createFinancialTransactions');
+      expect(calledPayload!['transactionWalletId'], transactionWallet.id);
+      expect(calledPayload!['financialWalletId'], financialWallet.id);
+      final sentTransactions = calledPayload!['transactions'] as List;
+      expect(sentTransactions, hasLength(1));
+      final sentTransaction = Map<String, dynamic>.from(sentTransactions.single as Map);
+      expect(sentTransaction['id'], item.id);
+      expect(sentTransaction['walletId'], transactionWallet.id);
+      expect(sentTransaction['createdByUserId'], userId);
+      expect(result, hasLength(1));
+      expect(result.single.id, item.id);
+      expect(result.single.isFinanciallySettled, isTrue);
     });
 
-    test('transação antiga sem operação não recebe impacto presumido', () async {
-      final firestore = FakeFirebaseFirestore();
-      final financialWallet = wallet(id: 'financial-wallet');
-      final transactionWallet = wallet(id: 'transaction-wallet');
-      final item = transaction(
-        id: 'legacy-1',
-        walletId: transactionWallet.id,
-        financialStatus: 'settled',
-      );
-      await firestore
-          .collection('wallets')
-          .doc(financialWallet.id)
-          .set(financialWallet.toMap());
-      await firestore
-          .collection('users')
-          .doc(userId)
-          .collection('transactions')
-          .doc(item.id)
-          .set(item.toMap());
+    test('createFinancialTransactions não chama a Cloud Function com lista vazia', () async {
+      var callCount = 0;
       final repository = TransactionRepository(
-        firestore: firestore,
         auth: signedInAuth(),
+        financialCallable: (name, payload) async {
+          callCount++;
+          return {'transactions': <Map<String, dynamic>>[]};
+        },
       );
 
-      await expectLater(
-        repository.addTransactionsWithFinancialImpact(
-          [item],
-          transactionWallet: transactionWallet,
-          financialWallet: financialWallet,
-        ),
-        throwsA(isA<StateError>()),
+      final result = await repository.createTransactionsWithFinancialImpact(
+        const [],
+        transactionWallet: wallet(id: 'transaction-wallet'),
+        financialWallet: wallet(id: 'financial-wallet'),
       );
-      final savedWallet = await firestore
-          .collection('wallets')
-          .doc(financialWallet.id)
-          .get();
-      expect(savedWallet.data()!['balance'], 1000);
-      expect(
-        (await firestore.collection('financialOperations').get()).docs,
-        isEmpty,
+
+      expect(result, isEmpty);
+      expect(callCount, 0);
+    });
+
+    test('createFinancialTransactions preserva createdByUserId informado', () async {
+      final item = transaction(
+        id: 'created-by-partner',
+        walletId: 'transaction-wallet',
+      ).copyWith(createdByUserId: 'partner-2');
+      Map<String, dynamic>? calledPayload;
+      final repository = TransactionRepository(
+        auth: signedInAuth(),
+        financialCallable: (name, payload) async {
+          calledPayload = payload;
+          return {'transactions': [item.toMap()]};
+        },
       );
+
+      await repository.createTransactionsWithFinancialImpact(
+        [item],
+        transactionWallet: wallet(id: 'transaction-wallet'),
+        financialWallet: wallet(id: 'financial-wallet'),
+      );
+
+      final sentTransactions = calledPayload!['transactions'] as List;
+      final sentTransaction = Map<String, dynamic>.from(sentTransactions.single as Map);
+      expect(sentTransaction['createdByUserId'], 'partner-2');
     });
 
     test('receita recebida aumenta saldo e permanece em Transações', () async {
