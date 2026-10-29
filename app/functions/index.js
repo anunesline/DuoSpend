@@ -1202,6 +1202,7 @@ try {
         const sourceId = String(transaction.paymentSourceId || '').trim();
         const payerId = String(transaction.paidByMemberId || '').trim();
         if (!sourceId || !payerId) throw new Error('financial_reversal_source_missing');
+        if (payerId !== uid) throw new Error('financial_reversal_payer_only');
         const sourceReference = sourceId === 'principal'
           ? adminDb.collection('users').doc(uid).collection('wallets').doc('principal')
           : adminDb.collection('wallets').doc(sourceId);
