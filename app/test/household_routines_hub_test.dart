@@ -245,6 +245,18 @@ void main() {
       expect(find.text('Nova tarefa'), findsOneWidget);
       await tester.tap(find.byTooltip('Fechar'));
       await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Nova lista'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nova lista'), findsWidgets);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Lista de compras'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nova lista de compras'), findsOneWidget);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     },
   );
