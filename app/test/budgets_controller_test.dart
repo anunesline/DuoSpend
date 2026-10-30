@@ -90,6 +90,46 @@ void main() {
         DateTime(2026, 10));
   });
 
+
+  test('recorrência projeta meses, preserva versões anteriores e encerra meses futuros', () async {
+    final firestore = FakeFirebaseFirestore();
+    final solo = wallet('solo');
+    final repository = BudgetRepository(firestore: firestore, auth: auth());
+    final subject = controller(firestore: firestore, primary: solo, scopes: [solo]);
+
+    final created = await subject.create(
+      category: 'Mercado',
+      month: DateTime(2026, 10),
+      limitAmount: 400,
+      isRecurring: true,
+    );
+    expect(created, isNotNull);
+    await subject.load();
+    expect(subject.forMonth(DateTime(2026, 11)).single.budget.limitAmount, 400);
+
+    final december = subject.forMonth(DateTime(2026, 12)).single.budget;
+    final revised = await subject.update(
+      december,
+      category: 'Mercado',
+      month: DateTime(2026, 12),
+      limitAmount: 600,
+      isRecurring: true,
+    );
+    expect(revised, isNotNull);
+    expect(subject.forMonth(DateTime(2026, 11)).single.budget.limitAmount, 400);
+    expect(subject.forMonth(DateTime(2026, 12)).single.budget.limitAmount, 600);
+    expect(subject.forMonth(DateTime(2027, 1)).single.budget.limitAmount, 600);
+
+    final january = subject.forMonth(DateTime(2027, 1)).single.budget;
+    expect(await subject.removeFromMonth(january, DateTime(2027, 1)), isTrue);
+    expect(subject.forMonth(DateTime(2026, 12)), hasLength(1));
+    expect(subject.forMonth(DateTime(2027, 1)), isEmpty);
+
+    final stored = await repository.getByWallet(wallet: solo);
+    expect(stored, hasLength(2));
+    expect(stored.every((item) => item.recurrenceEndMonth != null), isTrue);
+  });
+
   test('edita e altera status no escopo persistido do orçamento', () async {
     final firestore = FakeFirebaseFirestore();
     final solo = wallet('solo');
