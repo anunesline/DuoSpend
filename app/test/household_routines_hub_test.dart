@@ -232,7 +232,13 @@ void main() {
       expect(find.text('Criar em Rotinas'), findsNothing);
       await tester.tap(find.text('Nova tarefa'));
       await tester.pumpAndSettle();
-      expect(find.text('Nova tarefa'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(Dialog),
+          matching: find.text('Nova tarefa'),
+        ),
+        findsOneWidget,
+      );
       await tester.tap(find.byTooltip('Fechar'));
       await tester.pumpAndSettle();
 
@@ -287,7 +293,11 @@ void main() {
           final taskMenu = find.byTooltip(
             'Opções da tarefa Organizar documentos',
           );
-          await tester.ensureVisible(taskMenu);
+          await tester.scrollUntilVisible(
+            taskMenu,
+            180,
+            scrollable: find.byType(Scrollable).first,
+          );
           await tester.pumpAndSettle();
           await tester.tap(taskMenu);
           await tester.pumpAndSettle();
@@ -296,7 +306,11 @@ void main() {
           await tester.tapAt(const Offset(5, 100));
           await tester.pumpAndSettle();
           final routine = find.byTooltip('Opções da rotina Cuidar das roupas');
-          await tester.ensureVisible(routine);
+          await tester.scrollUntilVisible(
+            routine,
+            180,
+            scrollable: find.byType(Scrollable).first,
+          );
           await tester.pumpAndSettle();
           await tester.tap(routine);
           await tester.pumpAndSettle();
@@ -318,7 +332,11 @@ void main() {
       final taskMenu = find.byTooltip(
         'Opções da tarefa Organizar documentos',
       );
-      await tester.ensureVisible(taskMenu);
+      await tester.scrollUntilVisible(
+        taskMenu,
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(taskMenu);
       await tester.pumpAndSettle();
@@ -338,7 +356,11 @@ void main() {
       expect(await h.tasks.getTaskById('solo'), isNull);
       expect(h.reminders.cancelled, contains('solo'));
       final routine = find.byTooltip('Opções da rotina Cuidar das roupas');
-      await tester.ensureVisible(routine);
+      await tester.scrollUntilVisible(
+        routine,
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(routine);
       await tester.pumpAndSettle();
@@ -448,7 +470,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Voltar'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Opções da rotina Cuidar das roupas'));
+    final routineMenu = find.byTooltip(
+      'Opções da rotina Cuidar das roupas',
+    );
+    await tester.scrollUntilVisible(
+      routineMenu,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(routineMenu);
     await tester.pumpAndSettle();
     await capture('routine-menu');
     await tester.tapAt(const Offset(5, 100));
