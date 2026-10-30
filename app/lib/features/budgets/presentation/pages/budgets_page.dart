@@ -744,6 +744,14 @@ class _BudgetsPageState extends State<BudgetsPage> {
     final budget = item.budget;
     _sheet(budget.category, [
       Text(DateFormat('MMMM yyyy', 'pt_BR').format(budget.month)),
+      if (budget.isRecurring)
+        const Padding(
+          padding: EdgeInsets.only(top: 6),
+          child: Text(
+            'Recorrência mensal · alterações valem a partir desta competência',
+            style: TextStyle(color: DuoColors.orbitTextSecondary, fontSize: 12),
+          ),
+        ),
       const SizedBox(height: 16),
       BudgetCategoryRow(
         item: item,
@@ -1180,7 +1188,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
         ),
         const SizedBox(height: 8),
         const Text(
-          'Troque o mês no topo para consultar outros períodos. Os valores refletem os registros atuais, sem histórico de versões dos limites.',
+          'Troque o mês no topo para consultar outros períodos. Nas recorrências, cada alteração preserva os limites dos meses anteriores.',
           style: TextStyle(color: DuoColors.orbitTextSecondary),
         ),
         const SizedBox(height: 12),
