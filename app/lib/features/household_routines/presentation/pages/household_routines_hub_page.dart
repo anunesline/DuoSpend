@@ -97,106 +97,6 @@ class _HouseholdRoutinesHubPageState extends State<HouseholdRoutinesHubPage> {
     }
   }
 
-  bool get _canCreateInSelectedScope =>
-      _section != _HubSection.shared || widget.hasSharedHousehold;
-
-  void _createListForSelectedScope({bool shopping = false}) {
-    if (!_canCreateInSelectedScope) {
-      _showUnavailable(
-        'Conecte seu parceiro para criar no espaço compartilhado.',
-      );
-      return;
-    }
-    _createList(
-      _section == _HubSection.shared && widget.hasSharedHousehold
-          ? HouseholdScopeId.shared(widget.sharedMemberIds)
-          : _personalScopeId,
-      initialType: shopping ? HouseholdListType.shopping : null,
-    );
-  }
-
-  Future<void> _createList(
-    String scopeId, {
-    HouseholdListType? initialType,
-  }) async {
-    final name = TextEditingController();
-    var type = initialType ?? HouseholdListType.general;
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          backgroundColor: DuoColors.orbitCardSurface,
-          surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: BorderSide(
-              color: DuoColors.orbitBorder.withValues(alpha: .55),
-            ),
-          ),
-          title: Text(
-            type == HouseholdListType.shopping
-                ? 'Nova lista de compras'
-                : 'Nova lista',
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: name,
-                autofocus: true,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(labelText: 'Nome da lista'),
-              ),
-              const SizedBox(height: 14),
-              SegmentedButton<HouseholdListType>(
-                segments: const [
-                  ButtonSegment(
-                    value: HouseholdListType.general,
-                    icon: Icon(Icons.list_alt_rounded),
-                    label: Text('Geral'),
-                  ),
-                  ButtonSegment(
-                    value: HouseholdListType.shopping,
-                    icon: Icon(Icons.shopping_cart_outlined),
-                    label: Text('Compras'),
-                  ),
-                ],
-                selected: {type},
-                onSelectionChanged: initialType == null
-                    ? (selection) =>
-                          setDialogState(() => type = selection.first)
-                    : null,
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Criar'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (saved == true) {
-      final created = await widget.controller.createList(
-        scopeId: scopeId,
-        name: name.text,
-        type: type,
-      );
-      if (created != null && mounted) {
-        setState(() => _section = _HubSection.lists);
-      } else if (mounted) {
-        _showUnavailable('Não foi possível criar a lista. Tente novamente.');
-      }
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 250));
-    name.dispose();
-  }
 
 
   @override
@@ -287,9 +187,7 @@ class _HouseholdRoutinesHubPageState extends State<HouseholdRoutinesHubPage> {
                   currentUserId: widget.currentUserId,
                   loadScopeIds: loadScopeIds,
                   sharedScopeId: sharedScopeId,
-                  onCreateList: () => _createListForSelectedScope(),
-                  onCreateShoppingList: () =>
-                      _createListForSelectedScope(shopping: true),
+                  onOpenLists: () => setState(() => _section = _HubSection.lists),
                 ),
                 HouseholdListsPage(
                   key: const ValueKey('lists-unified'),
