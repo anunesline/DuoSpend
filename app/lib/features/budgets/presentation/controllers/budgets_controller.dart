@@ -253,10 +253,11 @@ class BudgetsController extends ChangeNotifier {
     errorMessage = null;
     notifyListeners();
     try {
+      final persisted = budgets.firstWhere((item) => item.id == budget.id);
       final updated = await _repository.changeStatus(
-        budget: budget,
+        budget: persisted,
         status: status,
-        wallet: _walletForBudget(budget),
+        wallet: _walletForBudget(persisted),
       );
       budgets = List.unmodifiable(
         budgets.map((item) => item.id == updated.id ? updated : item),
