@@ -221,6 +221,32 @@ class BudgetsController extends ChangeNotifier {
     }
   }
 
+
+  Future<bool> removeFromMonth(Budget budget, DateTime month) async {
+    if (!canManage || isProcessing) return false;
+    isProcessing = true;
+    notifyListeners();
+    try {
+      final persisted = budgets.firstWhere((item) => item.id == budget.id);
+      await _repository.deleteFromMonth(budget: persisted, month: month, wallet: _walletForBudget(persisted));
+      final selected = DateTime(month.year, month.month);
+      final start = DateTime(persisted.month.year, persisted.month.month);
+      if (persisted.isRecurring && selected.isAfter(start)) {
+        final previous = DateTime(selected.year, selected.month - 1);
+        budgets = List.unmodifiable(budgets.map((item) => item.id == persisted.id ? item.copyWith(recurrenceEndMonth: previous, updatedAt: DateTime.now()) : item));
+      } else {
+        budgets = List.unmodifiable(budgets.where((item) => item.id != persisted.id));
+      }
+      return true;
+    } catch (error) {
+      errorMessage = error.toString();
+      return false;
+    } finally {
+      isProcessing = false;
+      notifyListeners();
+    }
+  }
+
   Future<Budget?> changeStatus(Budget budget, BudgetStatus status) async {
     if (!canManage || isProcessing) return null;
     isProcessing = true;
