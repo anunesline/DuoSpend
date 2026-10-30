@@ -4,7 +4,6 @@ import '../../../../core/design_system/duo_colors.dart';
 import '../../../home/presentation/widgets/orbit_home_chrome.dart';
 import '../../../home/presentation/widgets/orbit_home_primitives.dart';
 import '../widgets/routines_context_menu.dart';
-import '../../domain/models/household_list.dart';
 import '../../domain/models/household_task.dart';
 import '../../domain/services/household_scope_id.dart';
 import '../controllers/household_routines_controller.dart';
