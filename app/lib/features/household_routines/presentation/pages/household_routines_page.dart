@@ -21,6 +21,8 @@ class HouseholdRoutinesPage extends StatefulWidget {
   final String? sharedScopeId;
   final String? visibleScopeId;
   final bool sharedUnavailable;
+  final VoidCallback? onCreateList;
+  final VoidCallback? onCreateShoppingList;
 
   const HouseholdRoutinesPage({
     super.key,
@@ -33,6 +35,8 @@ class HouseholdRoutinesPage extends StatefulWidget {
     this.sharedScopeId,
     this.visibleScopeId,
     this.sharedUnavailable = false,
+    this.onCreateList,
+    this.onCreateShoppingList,
   });
 
   @override
@@ -951,6 +955,13 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
             children: [
+              _RoutineCreationActions(
+                onCreateTask: createTask,
+                onCreateRoutine: createRoutine,
+                onCreateList: widget.onCreateList,
+                onCreateShoppingList: widget.onCreateShoppingList,
+              ),
+              const SizedBox(height: 14),
               _RoutineSummary(
                 today: todayTasks.where((task) => task.isPending).length,
                 overdue: overdue.length,
@@ -1195,6 +1206,74 @@ class _EditorSettingRow extends StatelessWidget {
           if (trailing != null) ...[const SizedBox(width: 4), trailing!],
         ],
       ),
+    ),
+  );
+}
+
+class _RoutineCreationActions extends StatelessWidget {
+  final VoidCallback onCreateTask;
+  final VoidCallback onCreateRoutine;
+  final VoidCallback? onCreateList;
+  final VoidCallback? onCreateShoppingList;
+
+  const _RoutineCreationActions({
+    required this.onCreateTask,
+    required this.onCreateRoutine,
+    required this.onCreateList,
+    required this.onCreateShoppingList,
+  });
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      _RoutineCreationButton(
+        label: 'Nova tarefa',
+        icon: Icons.add_task_rounded,
+        onPressed: onCreateTask,
+      ),
+      _RoutineCreationButton(
+        label: 'Nova lista',
+        icon: Icons.list_alt_rounded,
+        onPressed: onCreateList,
+      ),
+      _RoutineCreationButton(
+        label: 'Lista de compras',
+        icon: Icons.shopping_cart_outlined,
+        onPressed: onCreateShoppingList,
+      ),
+      _RoutineCreationButton(
+        label: 'Criar rotina',
+        icon: Icons.repeat_rounded,
+        onPressed: onCreateRoutine,
+      ),
+    ],
+  );
+}
+
+class _RoutineCreationButton extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  const _RoutineCreationButton({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    onPressed: onPressed,
+    icon: Icon(icon, size: 17),
+    label: Text(label),
+    style: OutlinedButton.styleFrom(
+      foregroundColor: DuoColors.orbitTextPrimary,
+      side: BorderSide(color: DuoColors.orbitBorder.withValues(alpha: .8)),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      visualDensity: VisualDensity.compact,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
   );
 }
