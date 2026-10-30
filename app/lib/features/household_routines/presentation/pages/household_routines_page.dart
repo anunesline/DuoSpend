@@ -1936,8 +1936,8 @@ class _TaskTile extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       subtitleParts.join(' • '),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
+                      // Keep all task metadata readable even on narrow screens.
+                      // The card grows vertically instead of truncating details.
                       style: TextStyle(
                         color:
                             task.dueAt != null &&
