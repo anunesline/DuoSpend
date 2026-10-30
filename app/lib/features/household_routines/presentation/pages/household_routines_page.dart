@@ -21,8 +21,7 @@ class HouseholdRoutinesPage extends StatefulWidget {
   final String? sharedScopeId;
   final String? visibleScopeId;
   final bool sharedUnavailable;
-  final VoidCallback? onCreateList;
-  final VoidCallback? onCreateShoppingList;
+  final VoidCallback? onOpenLists;
 
   const HouseholdRoutinesPage({
     super.key,
@@ -35,8 +34,7 @@ class HouseholdRoutinesPage extends StatefulWidget {
     this.sharedScopeId,
     this.visibleScopeId,
     this.sharedUnavailable = false,
-    this.onCreateList,
-    this.onCreateShoppingList,
+    this.onOpenLists,
   });
 
   @override
@@ -958,8 +956,7 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
               _RoutineCreationActions(
                 onCreateTask: createTask,
                 onCreateRoutine: createRoutine,
-                onCreateList: widget.onCreateList,
-                onCreateShoppingList: widget.onCreateShoppingList,
+                onOpenLists: widget.onOpenLists,
               ),
               const SizedBox(height: 14),
               _RoutineSummary(
@@ -1213,49 +1210,65 @@ class _EditorSettingRow extends StatelessWidget {
 class _RoutineCreationActions extends StatelessWidget {
   final VoidCallback onCreateTask;
   final VoidCallback onCreateRoutine;
-  final VoidCallback? onCreateList;
-  final VoidCallback? onCreateShoppingList;
+  final VoidCallback? onOpenLists;
 
   const _RoutineCreationActions({
     required this.onCreateTask,
     required this.onCreateRoutine,
-    required this.onCreateList,
-    required this.onCreateShoppingList,
+    required this.onOpenLists,
   });
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final cardWidth = (constraints.maxWidth - 8) / 2;
-      return Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          _RoutineCreationCard(
-            width: cardWidth,
-            label: 'Nova tarefa',
-            icon: Icons.add_task_rounded,
-            onPressed: onCreateTask,
-          ),
-          _RoutineCreationCard(
-            width: cardWidth,
-            label: 'Nova lista',
-            icon: Icons.list_alt_rounded,
-            onPressed: onCreateList,
-          ),
-          _RoutineCreationCard(
-            width: cardWidth,
-            label: 'Lista de compras',
-            icon: Icons.shopping_cart_outlined,
-            onPressed: onCreateShoppingList,
-          ),
-          _RoutineCreationCard(
-            width: cardWidth,
-            label: 'Criar rotina',
-            icon: Icons.repeat_rounded,
-            onPressed: onCreateRoutine,
-          ),
-        ],
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: DuoColors.orbitSurface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: DuoColors.orbitBorder.withValues(alpha: .7)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(left: 2, bottom: 10),
+              child: Text(
+                'Criar e organizar',
+                style: TextStyle(
+                  color: DuoColors.orbitTextPrimary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _RoutineCreationCard(
+                  width: cardWidth,
+                  label: 'Nova tarefa',
+                  icon: Icons.add_task_rounded,
+                  onPressed: onCreateTask,
+                ),
+                _RoutineCreationCard(
+                  width: cardWidth,
+                  label: 'Listas',
+                  icon: Icons.shopping_cart_outlined,
+                  onPressed: onOpenLists,
+                ),
+                _RoutineCreationCard(
+                  width: cardWidth,
+                  label: 'Criar rotina',
+                  icon: Icons.repeat_rounded,
+                  onPressed: onCreateRoutine,
+                ),
+              ],
+            ),
+          ],
+        ),
       );
     },
   );
