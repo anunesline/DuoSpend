@@ -71,7 +71,7 @@ Future<DateTime?> _showBudgetMonthPicker(
 ) => showDialog<DateTime>(
   context: context,
   builder: (dialogContext) {
-    var year = initialMonth.year.clamp(2020, 2035);
+    var year = initialMonth.year.clamp(2020, 2035).toInt();
     var selected = initialMonth.month;
     const monthNames = [
       'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
@@ -542,6 +542,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
             category: values.category,
             month: values.month,
             limitAmount: values.limitAmount,
+            isRecurring: values.isRecurring,
             targetWallet: values.targetWallet,
           )
         : await controller.update(
@@ -549,6 +550,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
             category: values.category,
             month: values.month,
             limitAmount: values.limitAmount,
+            isRecurring: values.isRecurring,
           );
     if (!mounted || result != null) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -590,6 +592,41 @@ class _BudgetsPageState extends State<BudgetsPage> {
         ),
       ),
     );
+  }
+
+
+  Future<void> _removeBudget(Budget budget) async {
+    final monthLabel = DateFormat('MMMM yyyy', 'pt_BR').format(budget.month);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: DuoColors.surface,
+        title: const Text('Excluir orçamento?'),
+        content: Text(
+          budget.isRecurring
+              ? 'O orçamento de $monthLabel e todos os meses futuros serão excluídos. Os meses anteriores serão preservados.'
+              : 'O orçamento de $monthLabel será excluído.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final removed = await controller.removeFromMonth(budget, budget.month);
+    if (!mounted) return;
+    if (!removed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(controller.errorMessage ?? 'Não foi possível excluir o orçamento.')),
+      );
+    }
   }
 
   Future<void> _sheet(String title, List<Widget> children) =>
@@ -746,6 +783,14 @@ class _BudgetsPageState extends State<BudgetsPage> {
           onTap: () {
             Navigator.pop(context);
             _status(budget, BudgetStatus.archived);
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
+          title: const Text('Excluir orçamento'),
+          onTap: () {
+            Navigator.pop(context);
+            _removeBudget(budget);
           },
         ),
       ],
