@@ -76,6 +76,9 @@ class BudgetRepository {
         limitAmount: budget.limitAmount,
         status: budget.status,
         updatedAt: budget.updatedAt,
+        isRecurring: budget.isRecurring,
+        recurrenceEndMonth: budget.recurrenceEndMonth,
+        clearRecurrenceEndMonth: budget.recurrenceEndMonth == null,
       );
 
       transaction.set(
@@ -84,6 +87,40 @@ class BudgetRepository {
         SetOptions(merge: true),
       );
       return updatedBudget;
+    });
+  }
+
+
+  Future<void> deleteFromMonth({
+    required Budget budget,
+    required DateTime month,
+    required WalletModel wallet,
+  }) async {
+    final userId = _requireUserId();
+    _validateWalletAccess(wallet, userId);
+    final reference = _referenceFor(wallet, userId).doc(budget.id);
+    await _firestore.runTransaction((transaction) async {
+      final document = await transaction.get(reference);
+      if (!document.exists || document.data() == null) {
+        throw StateError('Orçamento não encontrado.');
+      }
+      final persisted = BudgetModel.fromMap(document.data()!, documentId: document.id);
+      if (!wallet.isShared && persisted.createdByUserId != userId) {
+        throw StateError('Somente o responsável pelo orçamento pode excluí-lo.');
+      }
+      if (persisted.walletId != wallet.id) {
+        throw StateError('O orçamento não pertence à carteira.');
+      }
+      final selected = DateTime(month.year, month.month);
+      final start = DateTime(persisted.month.year, persisted.month.month);
+      if (persisted.isRecurring && selected.isAfter(start)) {
+        final previous = DateTime(selected.year, selected.month - 1);
+        transaction.set(reference, BudgetModel.toMap(
+          persisted.copyWith(recurrenceEndMonth: previous, updatedAt: DateTime.now()),
+        ), SetOptions(merge: true));
+      } else {
+        transaction.delete(reference);
+      }
     });
   }
 
