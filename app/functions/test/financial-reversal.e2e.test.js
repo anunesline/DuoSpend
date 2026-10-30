@@ -130,8 +130,10 @@ test('only the original payer can reverse the transaction', async () => {
   const payer = await createUser('payer');
   const other = await createUser('other');
   const transactionId = `payer-only-${payer.uid}`;
-  const refs = await seedSettled({uid: payer.uid, transactionId});
-  const result = await call(transactionId, 'principal', other.idToken);
+  const walletId = `payer-shared-${payer.uid}`;
+  const refs = await seedSettled({uid: payer.uid, transactionId, transactionWalletId: walletId});
+  await refs.transactionWalletRef.update({memberIds: [payer.uid, other.uid]});
+  const result = await call(transactionId, walletId, other.idToken);
   assert.notEqual(result.http, 200);
   assert.equal((await refs.sourceRef.get()).data().balance, 1000);
   assert.equal((await refs.transactionRef.get()).data().financialStatus, 'settled');
