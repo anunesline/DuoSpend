@@ -179,6 +179,7 @@ module.exports.createMembershipService = require('./membership').createMembershi
 try {
   const {onCall, HttpsError} = require('firebase-functions/v1/https');
   const admin = require('firebase-admin');
+  const {FieldValue} = require('firebase-admin/firestore');
   if (!admin.apps.length) admin.initializeApp();
   const adminDb = admin.firestore();
   const adminAuth = admin.auth();
@@ -309,7 +310,7 @@ try {
           financialSettledAt: now,
         };
         const delta = obligation.type === 'income' ? Number(obligation.value) : -Number(obligation.value);
-        tx.update(financialWalletReference, {balance: admin.firestore.FieldValue.increment(delta), updatedAt: now});
+        tx.update(financialWalletReference, {balance: FieldValue.increment(delta), updatedAt: now});
         tx.set(transactionReference, settled, {merge: true});
         tx.create(operationReference, {
           operationId: operationReference.id,
@@ -419,7 +420,7 @@ try {
         }
         const now = new Date().toISOString();
         if (writes.length > 0) {
-          tx.update(financialWalletReference, {balance: admin.firestore.FieldValue.increment(totalDelta), updatedAt: now});
+          tx.update(financialWalletReference, {balance: FieldValue.increment(totalDelta), updatedAt: now});
           for (const write of writes) {
             tx.create(write.transactionReference, write.transaction);
             tx.create(write.operationReference, {
@@ -569,7 +570,7 @@ try {
         const amount = Number(template.value);
         const delta = template.type === 'income' ? amount : -amount;
         tx.update(financialWalletReference, {
-          balance: admin.firestore.FieldValue.increment(delta),
+          balance: FieldValue.increment(delta),
           updatedAt: now,
         });
         tx.create(transactionReference, settled);
@@ -658,11 +659,11 @@ try {
 
         const now = new Date().toISOString();
         tx.update(fromReference, {
-          balance: admin.firestore.FieldValue.increment(-amount),
+          balance: FieldValue.increment(-amount),
           updatedAt: now,
         });
         tx.update(toReference, {
-          balance: admin.firestore.FieldValue.increment(amount),
+          balance: FieldValue.increment(amount),
           updatedAt: now,
         });
         tx.create(operationReference, {
@@ -794,11 +795,11 @@ try {
           financialSettledAt: now,
         };
         tx.update(payerWalletReference, {
-          balance: admin.firestore.FieldValue.increment(-Number(settlement.amount)),
+          balance: FieldValue.increment(-Number(settlement.amount)),
           updatedAt: now,
         });
         tx.update(receiverWalletReference, {
-          balance: admin.firestore.FieldValue.increment(Number(settlement.amount)),
+          balance: FieldValue.increment(Number(settlement.amount)),
           updatedAt: now,
         });
         tx.set(transactionReference, {...transaction, financialStatus: 'settled', financialSettledAt: now});
@@ -893,11 +894,11 @@ try {
           updatedAt: paidAt,
         };
         tx.update(walletReference, {
-          balance: admin.firestore.FieldValue.increment(-total),
+          balance: FieldValue.increment(-total),
           updatedAt: paidAt,
         });
         tx.update(cardReference, {
-          usedLimit: admin.firestore.FieldValue.increment(-total),
+          usedLimit: FieldValue.increment(-total),
           updatedAt: paidAt,
         });
         tx.set(invoiceReference, paidInvoice, {merge: true});
@@ -983,7 +984,7 @@ try {
           updatedAt: now,
         };
         tx.set(invoiceReference, invoice, {merge: true});
-        if (delta !== 0) tx.update(cardReference, {usedLimit: admin.firestore.FieldValue.increment(delta), updatedAt: now});
+        if (delta !== 0) tx.update(cardReference, {usedLimit: FieldValue.increment(delta), updatedAt: now});
         return invoice;
       });
     });
@@ -1109,12 +1110,12 @@ try {
             throw new Error('financial_new_source_requester_denied');
           }
           if (newSourceId !== originalSourceId) {
-            tx.update(sourceReferenceFor(originalSourceId), {balance: admin.firestore.FieldValue.increment(-originalEffect), updatedAt: updated.updatedAt});
-            tx.update(sourceReferenceFor(newSourceId), {balance: admin.firestore.FieldValue.increment(originalEffect), updatedAt: updated.updatedAt});
+            tx.update(sourceReferenceFor(originalSourceId), {balance: FieldValue.increment(-originalEffect), updatedAt: updated.updatedAt});
+            tx.update(sourceReferenceFor(newSourceId), {balance: FieldValue.increment(originalEffect), updatedAt: updated.updatedAt});
           }
         } else {
           const newEffect = persisted.type === 'income' ? Number(updated.value) : -Number(updated.value);
-          tx.update(sourceReferenceFor(originalSourceId), {balance: admin.firestore.FieldValue.increment(newEffect - originalEffect), updatedAt: updated.updatedAt});
+          tx.update(sourceReferenceFor(originalSourceId), {balance: FieldValue.increment(newEffect - originalEffect), updatedAt: updated.updatedAt});
         }
         tx.set(transactionReference, updated, {merge: true});
         tx.create(correctionReference, {
@@ -1242,7 +1243,7 @@ try {
         const originalDelta = transaction.type === 'income'
           ? Number(transaction.value) : -Number(transaction.value);
         tx.update(sourceReference, {
-          balance: admin.firestore.FieldValue.increment(-originalDelta),
+          balance: FieldValue.increment(-originalDelta),
           updatedAt: now,
         });
         tx.set(transactionReference, reversed, {merge: true});
@@ -1343,7 +1344,7 @@ try {
           createdAt: now, updatedAt: String(purchase.date),
         };
         tx.set(invoiceReference, invoice, {merge: true});
-        tx.update(cardReference, {usedLimit: admin.firestore.FieldValue.increment(amount), updatedAt: String(purchase.date)});
+        tx.update(cardReference, {usedLimit: FieldValue.increment(amount), updatedAt: String(purchase.date)});
         tx.create(chargeReference, {transactionId, invoiceId, amount, purchaseDate: String(purchase.date), createdAt: now});
         tx.set(transactionReference, purchase);
         tx.create(operationReference, {operationId: operationReference.id, cardId, transactionId, invoiceId, operationType: 'creditCardPurchase', amount, sourceType: 'creditCard', sourceId: cardId, state: 'applied', version: 1, actorUserId: uid, appliedAt: now, createdAt: now});
@@ -1382,7 +1383,7 @@ try {
         if (operationSnapshot.exists) throw new Error('balance_purchase_operation_conflict');
         if (Number(card.balanceAmount) < amount) throw new Error('balance_purchase_insufficient_balance');
         const now = new Date().toISOString();
-        tx.update(cardReference, {balanceAmount: admin.firestore.FieldValue.increment(-amount)});
+        tx.update(cardReference, {balanceAmount: FieldValue.increment(-amount)});
         tx.create(chargeReference, {transactionId, amount, purchaseDate: String(purchase.date || now), createdAt: now});
         tx.set(transactionReference, purchase);
         tx.create(operationReference, {operationId: operationReference.id, cardId, transactionId, operationType: 'balanceCardPurchase', amount, sourceType: 'creditCard', sourceId: cardId, state: 'applied', version: 1, actorUserId: uid, appliedAt: now, createdAt: now});
@@ -1441,7 +1442,7 @@ try {
           financialSettledAt: now,
         };
         tx.update(walletReference, {
-          balance: admin.firestore.FieldValue.increment(amount),
+          balance: FieldValue.increment(amount),
           updatedAt: now,
         });
         tx.create(entryReference, transaction);
@@ -1514,7 +1515,7 @@ try {
           updatedAt: occurredAt,
         };
         tx.update(walletReference, {
-          balance: admin.firestore.FieldValue.increment(movementType === 'contribution' ? -amount : amount),
+          balance: FieldValue.increment(movementType === 'contribution' ? -amount : amount),
           updatedAt: occurredAt,
         });
         tx.set(goalReference, updatedGoal, {merge: true});
