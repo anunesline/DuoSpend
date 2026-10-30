@@ -3,6 +3,7 @@ import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:app/features/budgets/data/repositories/budget_repository.dart';
 import 'package:app/features/budgets/domain/models/budget.dart';
+import 'package:app/features/budgets/data/models/budget_model.dart';
 import 'package:app/features/home/data/models/wallet_model.dart';
 
 void main() {
@@ -10,6 +11,23 @@ void main() {
   MockFirebaseAuth auth(String uid) => MockFirebaseAuth(mockUser: MockUser(uid: uid), signedIn: true);
   WalletModel wallet({bool shared = false}) => WalletModel(id: 'wallet', name: 'Carteira', balance: 0, type: shared ? WalletType.shared : WalletType.individual, ownerId: owner, memberIds: shared ? const [owner, 'member'] : const [owner], createdAt: DateTime(2026, 8, 1), updatedAt: DateTime(2026, 8, 1));
   Budget budget({String userId = owner}) => Budget(id: 'budget', walletId: 'wallet', category: 'Mercado', month: DateTime(2026, 8), limitAmount: 400, createdByUserId: userId, createdAt: DateTime(2026, 8, 1), updatedAt: DateTime(2026, 8, 1));
+
+
+  test('documentos antigos continuam sendo orçamentos de um único mês', () {
+    final legacy = BudgetModel.fromMap({
+      'id': 'legacy',
+      'walletId': 'wallet',
+      'category': 'Mercado',
+      'month': '2026-08-01T00:00:00.000',
+      'limitAmount': 400,
+      'createdByUserId': owner,
+      'status': 'active',
+      'createdAt': '2026-08-01T00:00:00.000',
+      'updatedAt': '2026-08-01T00:00:00.000',
+    });
+    expect(legacy.isRecurring, isFalse);
+    expect(legacy.recurrenceEndMonth, isNull);
+  });
 
   test('persiste orçamento individual no usuário autenticado', () async {
     final firestore = FakeFirebaseFirestore();
