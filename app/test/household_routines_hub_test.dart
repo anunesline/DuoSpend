@@ -8,6 +8,8 @@ import 'package:app/features/household_routines/data/repositories/firestore_hous
 import 'package:app/features/household_routines/data/repositories/firestore_household_routine_repository.dart';
 import 'package:app/features/household_routines/data/repositories/firestore_household_task_repository.dart';
 import 'package:app/features/household_routines/domain/models/household_list.dart';
+import 'package:app/features/household_routines/domain/models/household_list_item.dart';
+import 'package:app/features/household_routines/presentation/pages/household_list_detail_page.dart';
 import 'package:app/features/household_routines/domain/models/household_routine.dart';
 import 'package:app/features/household_routines/domain/models/household_task.dart';
 import 'package:app/features/household_routines/domain/models/household_task_reminder.dart';
@@ -221,14 +223,12 @@ void main() {
 
       // Creation shortcuts belong to the personal task view and appear
       // before the summary cards. They are not part of the Lists tab.
-      for (final text in [
-        'Nova tarefa',
-        'Nova lista',
-        'Criar rotina',
-        'Lista de compras',
-      ]) {
-        expect(find.text(text), findsOneWidget);
-      }
+      expect(find.text('Criar e organizar'), findsOneWidget);
+      expect(find.text('Nova tarefa'), findsOneWidget);
+      expect(find.text('Listas'), findsNWidgets(2)); // aba + atalho agrupado
+      expect(find.text('Criar rotina'), findsOneWidget);
+      expect(find.text('Nova lista'), findsNothing);
+      expect(find.text('Lista de compras'), findsNothing);
       expect(find.text('Criar em Rotinas'), findsNothing);
       await tester.tap(find.text('Nova tarefa'));
       await tester.pumpAndSettle();
@@ -242,16 +242,11 @@ void main() {
       await tester.tap(find.byTooltip('Fechar'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Nova lista'));
+      // O atalho único abre a área de listas; o tipo é escolhido lá dentro.
+      await tester.tap(find.text('Listas').last);
       await tester.pumpAndSettle();
-      expect(find.text('Nova lista'), findsWidgets);
-      await tester.tap(find.text('Cancelar'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Lista de compras'));
-      await tester.pumpAndSettle();
-      expect(find.text('Nova lista de compras'), findsOneWidget);
-      await tester.tap(find.text('Cancelar'));
+      expect(find.text('Planos pessoais'), findsOneWidget);
+      await tester.tap(find.text('Minhas'));
       await tester.pumpAndSettle();
 
       // The top-right overflow is administrative only.
@@ -282,6 +277,42 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+
+  testWidgets('item comprado na lista de compras aparece riscado', (tester) async {
+    final now = DateTime(2026, 10, 29);
+    final purchased = HouseholdListItem(
+      id: 'milk',
+      listId: 'shopping',
+      scopeId: 'user:aline',
+      displayName: 'Leite integral',
+      identityKey: 'leite integral',
+      status: HouseholdListItemStatus.purchased,
+      createdAt: now,
+      updatedAt: now,
+      completedAt: now,
+      completedBy: 'aline',
+      quantity: 2,
+      unit: 'un',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        home: Scaffold(
+          body: HouseholdListItemTile(
+            item: purchased,
+            resolveMemberName: (_) => 'Aline',
+            onChanged: (_) {},
+            onEdit: () {},
+            onDelete: () {},
+          ),
+        ),
+      ),
+    );
+    final label = tester.widget<Text>(find.text('Leite integral'));
+    expect(label.style?.decoration, TextDecoration.lineThrough);
+    expect(find.textContaining('comprado em'), findsOneWidget);
+  });
 
   for (final width in [320.0, 360.0]) {
     for (final scale in [1.0, 1.6]) {
