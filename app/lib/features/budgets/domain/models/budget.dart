@@ -10,6 +10,8 @@ class Budget {
   final BudgetStatus status;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final bool isRecurring;
+  final DateTime? recurrenceEndMonth;
 
   const Budget({
     required this.id,
@@ -21,6 +23,8 @@ class Budget {
     required this.createdAt,
     required this.updatedAt,
     this.status = BudgetStatus.active,
+    this.isRecurring = false,
+    this.recurrenceEndMonth,
   });
 
   bool get isActive => status == BudgetStatus.active;
@@ -33,6 +37,9 @@ class Budget {
     double? limitAmount,
     BudgetStatus? status,
     DateTime? updatedAt,
+    bool? isRecurring,
+    DateTime? recurrenceEndMonth,
+    bool clearRecurrenceEndMonth = false,
   }) => Budget(
     id: id,
     walletId: walletId,
@@ -43,5 +50,9 @@ class Budget {
     status: status ?? this.status,
     createdAt: createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
+    isRecurring: isRecurring ?? this.isRecurring,
+    recurrenceEndMonth: clearRecurrenceEndMonth
+        ? null
+        : recurrenceEndMonth ?? this.recurrenceEndMonth,
   );
 }
