@@ -287,13 +287,9 @@ class _HouseholdRoutinesHubPageState extends State<HouseholdRoutinesHubPage> {
                   currentUserId: widget.currentUserId,
                   loadScopeIds: loadScopeIds,
                   sharedScopeId: sharedScopeId,
-                  onCreateList: () => _createList(
-                    selectedScopeId ?? _personalScopeId,
-                  ),
-                  onCreateShoppingList: () => _createList(
-                    selectedScopeId ?? _personalScopeId,
-                    initialType: HouseholdListType.shopping,
-                  ),
+                  onCreateList: () => _createListForSelectedScope(),
+                  onCreateShoppingList: () =>
+                      _createListForSelectedScope(shopping: true),
                 ),
                 HouseholdListsPage(
                   key: const ValueKey('lists-unified'),
