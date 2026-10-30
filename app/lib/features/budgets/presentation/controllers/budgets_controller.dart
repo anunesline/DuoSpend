@@ -170,16 +170,44 @@ class BudgetsController extends ChangeNotifier {
     errorMessage = null;
     notifyListeners();
     try {
+      final persisted = budgets.firstWhere((item) => item.id == budget.id);
+      final destination = _walletForBudget(persisted);
+      final effectiveMonth = DateTime(month.year, month.month);
+      final seriesStart = DateTime(persisted.month.year, persisted.month.month);
+      if (persisted.isRecurring && effectiveMonth.isAfter(seriesStart)) {
+        final replacement = _service.create(
+          id: _repository.createId(),
+          walletId: persisted.walletId,
+          category: category,
+          month: effectiveMonth,
+          limitAmount: limitAmount,
+          createdByUserId: persisted.createdByUserId,
+          isRecurring: isRecurring,
+        );
+        await _repository.splitRecurring(
+          original: persisted,
+          replacement: replacement,
+          wallet: destination,
+        );
+        final truncated = persisted.copyWith(
+          recurrenceEndMonth: DateTime(effectiveMonth.year, effectiveMonth.month - 1),
+          updatedAt: DateTime.now(),
+        );
+        budgets = List.unmodifiable([
+          ...budgets.where((item) => item.id != persisted.id),
+          truncated,
+          replacement,
+        ]);
+        return replacement;
+      }
       final updated = _service.update(
-        budget: budget,
+        budget: persisted,
         category: category,
         month: month,
         limitAmount: limitAmount,
+        isRecurring: isRecurring,
       );
-      await _repository.update(
-        budget: updated,
-        wallet: _walletForBudget(updated),
-      );
+      await _repository.update(budget: updated, wallet: destination);
       budgets = List.unmodifiable(
         budgets.map((item) => item.id == updated.id ? updated : item),
       );
