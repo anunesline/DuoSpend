@@ -345,12 +345,14 @@ class _BudgetEditorDialogState extends State<_BudgetEditorDialog> {
             title: const Text('Mês'),
             subtitle: Text(DateFormat('MMMM yyyy', 'pt_BR').format(month)),
             trailing: const Icon(Icons.calendar_month_rounded),
-            onTap: () async {
-              final date = await _showBudgetMonthPicker(context, month);
-              if (date != null && mounted) {
-                setState(() => month = DateTime(date.year, date.month));
-              }
-            },
+            onTap: widget.budget?.isRecurring == true
+                ? null
+                : () async {
+                    final date = await _showBudgetMonthPicker(context, month);
+                    if (date != null && mounted) {
+                      setState(() => month = DateTime(date.year, date.month));
+                    }
+                  },
           ),
           const SizedBox(height: 4),
           SwitchListTile(
