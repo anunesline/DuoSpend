@@ -97,6 +97,24 @@ class _HouseholdRoutinesHubPageState extends State<HouseholdRoutinesHubPage> {
     }
   }
 
+  bool get _canCreateInSelectedScope =>
+      _section != _HubSection.shared || widget.hasSharedHousehold;
+
+  void _createListForSelectedScope({bool shopping = false}) {
+    if (!_canCreateInSelectedScope) {
+      _showUnavailable(
+        'Conecte seu parceiro para criar no espaço compartilhado.',
+      );
+      return;
+    }
+    _createList(
+      _section == _HubSection.shared && widget.hasSharedHousehold
+          ? HouseholdScopeId.shared(widget.sharedMemberIds)
+          : _personalScopeId,
+      initialType: shopping ? HouseholdListType.shopping : null,
+    );
+  }
+
   Future<void> _createList(
     String scopeId, {
     HouseholdListType? initialType,
@@ -180,108 +198,6 @@ class _HouseholdRoutinesHubPageState extends State<HouseholdRoutinesHubPage> {
     name.dispose();
   }
 
-  Future<void> _showCreationMenu() async {
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: DuoColors.orbitSurface,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (context) => SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Criar em Rotinas',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
-                  color: DuoColors.orbitTextPrimary,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _CreationAction(
-                    value: 'task',
-                    label: 'Nova tarefa',
-                    icon: Icons.check_circle_outline_rounded,
-                    color: DuoColors.orbitAccent,
-                  ),
-                  _CreationAction(
-                    value: 'list',
-                    label: 'Nova lista',
-                    icon: Icons.list_alt_rounded,
-                    color: OrbitHomeTokens.cyan,
-                  ),
-                  _CreationAction(
-                    value: 'routine',
-                    label: 'Criar rotina',
-                    icon: Icons.link_rounded,
-                    color: DuoColors.orbitAccent,
-                  ),
-                  _CreationAction(
-                    value: 'reminder',
-                    label: 'Lembrar parceiro',
-                    icon: Icons.notifications_none_rounded,
-                    color: DuoColors.warning,
-                  ),
-                  _CreationAction(
-                    value: 'shopping',
-                    label: 'Lista de compras',
-                    icon: Icons.shopping_cart_outlined,
-                    color: OrbitHomeTokens.cyan,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (!mounted || action == null) return;
-    if (_section == _HubSection.shared && !widget.hasSharedHousehold) {
-      _showUnavailable(
-        'Conecte seu parceiro para criar no espaço compartilhado.',
-      );
-      return;
-    }
-    final scopeId = _section == _HubSection.shared && widget.hasSharedHousehold
-        ? HouseholdScopeId.shared(widget.sharedMemberIds)
-        : _personalScopeId;
-    switch (action) {
-      case 'task':
-        await _runOnTasksPage(
-          (page) => page.createTask(),
-          unavailableMessage: 'A tela de tarefas ainda está sendo preparada.',
-        );
-      case 'routine':
-        await _runOnTasksPage(
-          (page) => page.createRoutine(),
-          unavailableMessage: 'A tela de tarefas ainda está sendo preparada.',
-        );
-      case 'list':
-        await _createList(scopeId);
-      case 'shopping':
-        await _createList(scopeId, initialType: HouseholdListType.shopping);
-      case 'reminder':
-        if (widget.hasSharedHousehold) {
-          setState(() => _section = _HubSection.shared);
-          _showUnavailable(
-            'Abra uma tarefa compartilhada para lembrar o responsável.',
-          );
-        } else {
-          _showUnavailable(
-            'Conecte seu parceiro para usar tarefas compartilhadas.',
-          );
-        }
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -313,23 +229,15 @@ class _HouseholdRoutinesHubPageState extends State<HouseholdRoutinesHubPage> {
           ),
         ),
         actions: [
-          TextButton.icon(
-            onPressed: _showCreationMenu,
-            icon: const Icon(Icons.add_rounded, size: 20),
-            label: const Text('Nova'),
-            style: TextButton.styleFrom(foregroundColor: DuoColors.orbitAccent),
-          ),
           RoutinesContextMenu(
             tooltip: 'Mais opções de Rotinas',
             items: const [
               PopupMenuItem(value: 'refresh', child: Text('Atualizar')),
-              PopupMenuItem(value: 'create', child: Text('Criar em Rotinas')),
             ],
             onSelected: (value) {
               if (value == 'refresh') {
                 widget.controller.loadScopes(loadScopeIds);
               }
-              if (value == 'create') _showCreationMenu();
             },
           ),
           const SizedBox(width: 4),
@@ -379,6 +287,13 @@ class _HouseholdRoutinesHubPageState extends State<HouseholdRoutinesHubPage> {
                   currentUserId: widget.currentUserId,
                   loadScopeIds: loadScopeIds,
                   sharedScopeId: sharedScopeId,
+                  onCreateList: () => _createList(
+                    selectedScopeId ?? _personalScopeId,
+                  ),
+                  onCreateShoppingList: () => _createList(
+                    selectedScopeId ?? _personalScopeId,
+                    initialType: HouseholdListType.shopping,
+                  ),
                 ),
                 HouseholdListsPage(
                   key: const ValueKey('lists-unified'),
@@ -460,60 +375,6 @@ class _ScopeTab extends StatelessWidget {
                     ? DuoColors.orbitTextPrimary
                     : DuoColors.orbitTextSecondary,
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CreationAction extends StatelessWidget {
-  final String value;
-  final String label;
-  final IconData icon;
-  final Color color;
-  const _CreationAction({
-    required this.value,
-    required this.label,
-    required this.icon,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final width = (MediaQuery.sizeOf(context).width - 48) / 3;
-    return SizedBox(
-      width: width,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: () => Navigator.pop(context, value),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 3),
-            child: Column(
-              children: [
-                Container(
-                  width: 50,
-                  height: 50,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: color.withValues(alpha: .12),
-                    border: Border.all(color: color.withValues(alpha: .3)),
-                  ),
-                  child: Icon(icon, size: 25, color: color),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: DuoColors.orbitTextPrimary,
-                  ),
-                ),
-              ],
             ),
           ),
         ),
