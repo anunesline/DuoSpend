@@ -49,7 +49,7 @@ test('real Auth token reaches callable and atomically accepts invite', async () 
   assert.equal(result.http, 200, JSON.stringify(result));
   assert.equal(result.body.result.status, 'accepted');
   assert.equal((await db.doc('partnerInvites/e2e-success').get()).data().invitedUserId, recipient.uid);
-  assert.deepEqual((await db.doc('wallets/e2e-success').get()).data().memberIds, [owner.uid, recipient.uid]);
+  assert.deepEqual((await db.doc('wallets/e2e-success').get()).data().memberIds, [owner.uid, recipient.uid].sort());
 });
 
 test('third party and divergent email are rejected by the real callable', async () => {
@@ -108,5 +108,5 @@ test('two simultaneous calls produce one membership and one accepted state', asy
     call('e2e-concurrent', recipient.idToken),
   ]);
   assert.ok(results.every((result) => result.body.result?.status === 'accepted'));
-  assert.deepEqual((await db.doc('wallets/e2e-concurrent').get()).data().memberIds, [owner.uid, recipient.uid]);
+  assert.deepEqual((await db.doc('wallets/e2e-concurrent').get()).data().memberIds, [owner.uid, recipient.uid].sort());
 });
