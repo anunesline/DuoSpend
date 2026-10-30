@@ -1029,7 +1029,9 @@ class _HomePageState extends State<HomePage> {
           userId: userId,
           scopeId: scopeId,
           products: widget.productRepository,
-          onHome: () => Navigator.of(context).pop(),
+          onHome: () => Navigator.of(context).popUntil(
+            (route) => route == ModalRoute.of(context),
+          ),
           onFinance: _openFinanceHub,
           onRoutines: _openHouseholdRoutinesPage,
           onCreate: () => _openNewTransactionPage(initialType: 'expense'),
@@ -1099,7 +1101,9 @@ class _HomePageState extends State<HomePage> {
           currentUserId: userId,
           sharedHouseholdId: sharedWallet?.id,
           sharedMemberIds: sharedWallet?.memberIds ?? const [],
-          onHome: () => Navigator.of(context).pop(),
+          onHome: () => Navigator.of(context).popUntil(
+            (route) => route == ModalRoute.of(context),
+          ),
           onFinance: _openFinanceHub,
           onAi: _openInsightsPage,
           onCreate: () => _openNewTransactionPage(initialType: 'expense'),
