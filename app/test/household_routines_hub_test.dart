@@ -219,35 +219,8 @@ void main() {
       expect(find.text('Criar e organizar'), findsNothing);
       expect(find.text('Hoje'), findsOneWidget);
 
-      // The top-right overflow is administrative only; creation shortcuts
-      // must remain in the task content rather than opening a creation menu.
-      await tester.tap(find.byTooltip('Mais opções de Rotinas'));
-      await tester.pumpAndSettle();
-      expect(find.text('Atualizar'), findsOneWidget);
-      expect(find.text('Nova tarefa'), findsNothing);
-      expect(find.text('Nova lista'), findsNothing);
-      expect(find.text('Lista de compras'), findsNothing);
-      await tester.tapAt(const Offset(5, 100));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Compartilhadas'));
-      await tester.pumpAndSettle();
-      expect(find.text('Preparar jantar'), findsOneWidget);
-      expect(find.text('Organizar documentos'), findsNothing);
-      await tester.tap(find.text('Listas'));
-      await tester.pumpAndSettle();
-      expect(find.text('Planos pessoais'), findsOneWidget);
-      expect(find.text('Compras da casa'), findsOneWidget);
-      // The bottom FAB is global: it keeps the Home creation action even
-      // while the Lists tab is selected.
-      await tester.tap(find.byType(OrbitHomeCreateButton));
-      await tester.pump();
-      expect(creates, 1);
-
-      // The task-creation shortcuts belong to the task view, not the Lists
-      // tab. They stay above the Today / Overdue / Completed summary cards.
-      await tester.tap(find.text('Minhas'));
-      await tester.pumpAndSettle();
+      // Creation shortcuts belong to the personal task view and appear
+      // before the summary cards. They are not part of the Lists tab.
       for (final text in [
         'Nova tarefa',
         'Nova lista',
@@ -274,6 +247,31 @@ void main() {
       expect(find.text('Nova lista de compras'), findsOneWidget);
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
+
+      // The top-right overflow is administrative only.
+      await tester.tap(find.byTooltip('Mais opções de Rotinas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Atualizar'), findsOneWidget);
+      expect(find.text('Nova tarefa'), findsNothing);
+      expect(find.text('Nova lista'), findsNothing);
+      expect(find.text('Lista de compras'), findsNothing);
+      await tester.tapAt(const Offset(5, 100));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Compartilhadas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Preparar jantar'), findsOneWidget);
+      expect(find.text('Organizar documentos'), findsNothing);
+      await tester.tap(find.text('Listas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Planos pessoais'), findsOneWidget);
+      expect(find.text('Compras da casa'), findsOneWidget);
+      // The bottom FAB is global: it keeps the Home creation action even
+      // while the Lists tab is selected.
+      await tester.tap(find.byType(OrbitHomeCreateButton));
+      await tester.pump();
+      expect(creates, 1);
+
       expect(tester.takeException(), isNull);
     },
   );
@@ -404,13 +402,15 @@ void main() {
     await _pump(tester, h, shared: false);
     await tester.tap(find.text('Compartilhadas'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Nova tarefa'));
-    await tester.pumpAndSettle();
-    await tester.pumpAndSettle();
+    // Without a connected partner, the shared task page is intentionally
+    // unavailable and must not expose creation shortcuts or create in Solo.
     expect(
-      find.text('Conecte seu parceiro para criar no espaço compartilhado.'),
+      find.text(
+        'Conecte seu parceiro para organizar tarefas e rotinas compartilhadas.',
+      ),
       findsOneWidget,
     );
+    expect(find.text('Nova tarefa'), findsNothing);
     expect(find.byType(TextField), findsNothing);
   });
 
