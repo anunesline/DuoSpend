@@ -64,17 +64,93 @@ String _normalizeBudgetCategory(String value) {
   return normalized;
 }
 
+
+Future<DateTime?> _showBudgetMonthPicker(
+  BuildContext context,
+  DateTime initialMonth,
+) => showDialog<DateTime>(
+  context: context,
+  builder: (dialogContext) {
+    var year = initialMonth.year.clamp(2020, 2035);
+    var selected = initialMonth.month;
+    const monthNames = [
+      'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
+      'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez',
+    ];
+    return StatefulBuilder(
+      builder: (context, setDialogState) => AlertDialog(
+        backgroundColor: DuoColors.surface,
+        title: const Text('Escolha o mês'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                IconButton(
+                  onPressed: year > 2020
+                      ? () => setDialogState(() => year--)
+                      : null,
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                Text('$year', style: const TextStyle(fontSize: 18)),
+                IconButton(
+                  onPressed: year < 2035
+                      ? () => setDialogState(() => year++)
+                      : null,
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (var month = 1; month <= 12; month++)
+                  SizedBox(
+                    width: 76,
+                    child: ChoiceChip(
+                      label: Text(monthNames[month - 1]),
+                      selected: selected == month,
+                      onSelected: (_) => setDialogState(() => selected = month),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              dialogContext,
+              DateTime(year, selected),
+            ),
+            child: const Text('Confirmar'),
+          ),
+        ],
+      ),
+    );
+  },
+);
+
 class _BudgetEditorValues {
   final String category;
   final DateTime month;
   final double limitAmount;
   final WalletModel targetWallet;
+  final bool isRecurring;
 
   const _BudgetEditorValues({
     required this.category,
     required this.month,
     required this.limitAmount,
     required this.targetWallet,
+    required this.isRecurring,
   });
 }
 
@@ -101,6 +177,7 @@ class _BudgetEditorDialogState extends State<_BudgetEditorDialog> {
   late DateTime month;
   late bool customCategory;
   late WalletModel targetWallet;
+  late bool isRecurring;
 
   @override
   void initState() {
@@ -112,6 +189,7 @@ class _BudgetEditorDialogState extends State<_BudgetEditorDialog> {
           '',
     );
     month = widget.budget?.month ?? widget.selectedMonth;
+    isRecurring = widget.budget?.isRecurring ?? false;
     targetWallet = widget.budget == null
         ? widget.scopeWallets.first
         : widget.scopeWallets.firstWhere(
@@ -268,16 +346,19 @@ class _BudgetEditorDialogState extends State<_BudgetEditorDialog> {
             subtitle: Text(DateFormat('MMMM yyyy', 'pt_BR').format(month)),
             trailing: const Icon(Icons.calendar_month_rounded),
             onTap: () async {
-              final date = await showDatePicker(
-                context: context,
-                initialDate: month,
-                firstDate: DateTime(2020),
-                lastDate: DateTime(2035),
-              );
+              final date = await _showBudgetMonthPicker(context, month);
               if (date != null && mounted) {
                 setState(() => month = DateTime(date.year, date.month));
               }
             },
+          ),
+          const SizedBox(height: 4),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: isRecurring,
+            onChanged: (value) => setState(() => isRecurring = value),
+            title: const Text('Repetir todos os meses'),
+            subtitle: const Text('Sem data de término. Você pode encerrar quando quiser.'),
           ),
         ],
       ),
@@ -299,6 +380,7 @@ class _BudgetEditorDialogState extends State<_BudgetEditorDialog> {
                 ) ??
                 0,
             targetWallet: targetWallet,
+            isRecurring: isRecurring,
           ),
         ),
         child: const Text('Salvar'),
@@ -358,13 +440,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
   }
 
   Future<void> _changeMonth() async {
-    final chosen = await showDatePicker(
-      context: context,
-      initialDate: selectedMonth,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2035),
-      helpText: 'Escolha o mês',
-    );
+    final chosen = await _showBudgetMonthPicker(context, selectedMonth);
     if (chosen != null && mounted) {
       setState(() => selectedMonth = DateTime(chosen.year, chosen.month));
     }
