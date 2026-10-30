@@ -66,22 +66,28 @@ class BudgetsController extends ChangeNotifier {
     return wallet.isShared;
   }
 
-  List<BudgetConsumption> forMonth(DateTime month) => List.unmodifiable(
-    budgets
-        .where(
-          (budget) =>
-              !budget.isArchived &&
-              budget.month.year == month.year &&
-              budget.month.month == month.month,
-        )
-        .map(
-          (budget) => _consumptionService.calculate(
-            budget: budget,
-            transactions: transactionsFor(budget),
-            walletIsShared: _isSharedBudget(budget),
-          ),
-        ),
-  );
+  List<BudgetConsumption> forMonth(DateTime month) {
+    final selected = DateTime(month.year, month.month);
+    final occurrences = <Budget>[];
+    for (final budget in budgets) {
+      if (budget.isArchived) continue;
+      final start = DateTime(budget.month.year, budget.month.month);
+      final end = budget.recurrenceEndMonth == null ? null : DateTime(
+        budget.recurrenceEndMonth!.year, budget.recurrenceEndMonth!.month,
+      );
+      final applies = budget.isRecurring
+          ? !selected.isBefore(start) && (end == null || !selected.isAfter(end))
+          : selected == start;
+      if (applies) occurrences.add(budget.copyWith(month: selected));
+    }
+    return List.unmodifiable(occurrences.map((budget) =>
+      _consumptionService.calculate(
+        budget: budget,
+        transactions: transactionsFor(budget),
+        walletIsShared: _isSharedBudget(budget),
+      ),
+    ));
+  }
 
   Future<void> load() async {
     isLoading = true;
