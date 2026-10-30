@@ -225,6 +225,7 @@ class BudgetsController extends ChangeNotifier {
   Future<bool> removeFromMonth(Budget budget, DateTime month) async {
     if (!canManage || isProcessing) return false;
     isProcessing = true;
+    errorMessage = null;
     notifyListeners();
     try {
       final persisted = budgets.firstWhere((item) => item.id == budget.id);
