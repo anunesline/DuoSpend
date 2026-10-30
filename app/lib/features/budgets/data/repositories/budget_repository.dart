@@ -91,6 +91,45 @@ class BudgetRepository {
   }
 
 
+
+  Future<Budget> splitRecurring({
+    required Budget original,
+    required Budget replacement,
+    required WalletModel wallet,
+  }) async {
+    final userId = _requireUserId();
+    _validateWalletAccess(wallet, userId);
+    final collection = _referenceFor(wallet, userId);
+    final oldRef = collection.doc(original.id);
+    final newRef = collection.doc(replacement.id);
+    return _firestore.runTransaction((transaction) async {
+      final document = await transaction.get(oldRef);
+      if (!document.exists || document.data() == null) {
+        throw StateError('Orçamento não encontrado.');
+      }
+      final persisted = BudgetModel.fromMap(document.data()!, documentId: document.id);
+      if (!wallet.isShared && persisted.createdByUserId != userId) {
+        throw StateError('Somente o responsável pode alterar este orçamento.');
+      }
+      if (persisted.walletId != wallet.id || !persisted.isRecurring) {
+        throw StateError('Recorrência inválida para edição.');
+      }
+      final start = DateTime(persisted.month.year, persisted.month.month);
+      final effective = DateTime(replacement.month.year, replacement.month.month);
+      if (!effective.isAfter(start)) {
+        throw StateError('A competência precisa ser posterior ao início da série.');
+      }
+      final previous = DateTime(effective.year, effective.month - 1);
+      final closed = persisted.copyWith(
+        recurrenceEndMonth: previous,
+        updatedAt: DateTime.now(),
+      );
+      transaction.set(oldRef, BudgetModel.toMap(closed), SetOptions(merge: true));
+      transaction.set(newRef, BudgetModel.toMap(replacement));
+      return replacement;
+    });
+  }
+
   Future<void> deleteFromMonth({
     required Budget budget,
     required DateTime month,
