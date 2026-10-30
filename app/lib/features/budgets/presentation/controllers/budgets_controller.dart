@@ -122,6 +122,7 @@ class BudgetsController extends ChangeNotifier {
     required String category,
     required DateTime month,
     required double limitAmount,
+    bool isRecurring = false,
     WalletModel? targetWallet,
   }) async {
     if (!canManage || isProcessing) {
@@ -143,6 +144,7 @@ class BudgetsController extends ChangeNotifier {
         month: month,
         limitAmount: limitAmount,
         createdByUserId: currentUserId,
+        isRecurring: isRecurring,
       );
       await _repository.create(budget: budget, wallet: destination);
       budgets = List.unmodifiable([budget, ...budgets]);
@@ -161,6 +163,7 @@ class BudgetsController extends ChangeNotifier {
     required String category,
     required DateTime month,
     required double limitAmount,
+    bool isRecurring = false,
   }) async {
     if (!canManage || isProcessing) return null;
     isProcessing = true;
