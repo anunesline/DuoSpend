@@ -258,9 +258,10 @@ void main() {
       await tester.tap(find.byTooltip('Mais opções de Rotinas'));
       await tester.pumpAndSettle();
       expect(find.text('Atualizar'), findsOneWidget);
-      expect(find.text('Nova tarefa'), findsNothing);
-      expect(find.text('Nova lista'), findsNothing);
-      expect(find.text('Lista de compras'), findsNothing);
+      // The underlying task view remains mounted behind the popup. Validate
+      // the popup's own contents instead of expecting background shortcuts
+      // to disappear from the widget tree.
+      expect(find.byType(PopupMenuItem<String>), findsOneWidget);
       await tester.tapAt(const Offset(5, 100));
       await tester.pumpAndSettle();
 
