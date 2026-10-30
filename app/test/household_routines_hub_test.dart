@@ -226,11 +226,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Planos pessoais'), findsOneWidget);
       expect(find.text('Compras da casa'), findsOneWidget);
+      // The bottom FAB is global: it keeps the Home creation action even
+      // while the Lists tab is selected.
       await tester.tap(find.byType(OrbitHomeCreateButton));
       await tester.pump();
       expect(creates, 1);
-      // Creation actions are visible in the task content, above the
-      // Today / Overdue / Completed summary cards; no creation sheet is used.
+
+      // The task-creation shortcuts belong to the task view, not the Lists
+      // tab. They stay above the Today / Overdue / Completed summary cards.
+      await tester.tap(find.text('Minhas'));
+      await tester.pumpAndSettle();
       for (final text in [
         'Nova tarefa',
         'Nova lista',
@@ -269,20 +274,19 @@ void main() {
           final h = _Harness();
           await h.seed();
           await _pump(tester, h, width: width, scale: scale);
-          await tester.tap(
-            find.byTooltip('Opções da tarefa Organizar documentos'),
+          final taskMenu = find.byTooltip(
+            'Opções da tarefa Organizar documentos',
           );
+          await tester.ensureVisible(taskMenu);
+          await tester.pumpAndSettle();
+          await tester.tap(taskMenu);
           await tester.pumpAndSettle();
           expect(find.text('Excluir tarefa'), findsOneWidget);
           _expectMenuInViewport(tester, width);
           await tester.tapAt(const Offset(5, 100));
           await tester.pumpAndSettle();
           final routine = find.byTooltip('Opções da rotina Cuidar das roupas');
-          await tester.scrollUntilVisible(
-            routine,
-            180,
-            scrollable: find.byType(Scrollable).first,
-          );
+          await tester.ensureVisible(routine);
           await tester.pumpAndSettle();
           await tester.tap(routine);
           await tester.pumpAndSettle();
@@ -301,14 +305,21 @@ void main() {
       final h = _Harness();
       await h.seed();
       await _pump(tester, h);
-      await tester.tap(find.byTooltip('Opções da tarefa Organizar documentos'));
+      final taskMenu = find.byTooltip(
+        'Opções da tarefa Organizar documentos',
+      );
+      await tester.ensureVisible(taskMenu);
+      await tester.pumpAndSettle();
+      await tester.tap(taskMenu);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Excluir tarefa'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
       expect(await h.tasks.getTaskById('solo'), isNotNull);
-      await tester.tap(find.byTooltip('Opções da tarefa Organizar documentos'));
+      await tester.ensureVisible(taskMenu);
+      await tester.pumpAndSettle();
+      await tester.tap(taskMenu);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Excluir tarefa'));
       await tester.pumpAndSettle();
@@ -391,7 +402,7 @@ void main() {
     expect(find.byType(TextField), findsNothing);
   });
 
-  testWidgets('composição renderizada do hub e menu de criação', (
+  testWidgets('composição renderizada do hub e ações de criação', (
     tester,
   ) async {
     final h = _Harness();
