@@ -229,17 +229,17 @@ void main() {
       await tester.tap(find.byType(OrbitHomeCreateButton));
       await tester.pump();
       expect(creates, 1);
-      await tester.tap(find.text('Nova'));
-      await tester.pumpAndSettle();
+      // Creation actions are visible in the task content, above the
+      // Today / Overdue / Completed summary cards; no creation sheet is used.
       for (final text in [
         'Nova tarefa',
         'Nova lista',
         'Criar rotina',
-        'Lembrar parceiro',
         'Lista de compras',
       ]) {
         expect(find.text(text), findsOneWidget);
       }
+      expect(find.text('Criar em Rotinas'), findsNothing);
       await tester.tap(find.text('Nova tarefa'));
       await tester.pumpAndSettle();
       expect(find.text('Nova tarefa'), findsOneWidget);
@@ -335,9 +335,8 @@ void main() {
       await _pump(tester, h);
       await tester.tap(find.text('Compartilhadas'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Nova'));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Criar rotina'));
+      await tester.pumpAndSettle();
       await tester.pumpAndSettle();
       final page = tester.widget<CreateHouseholdRoutinePage>(
         find.byType(CreateHouseholdRoutinePage),
@@ -346,9 +345,8 @@ void main() {
       expect(page.scope, HouseholdTaskScope.shared);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Nova'));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Nova tarefa'));
+      await tester.pumpAndSettle();
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'Nova pessoal');
       await tester.ensureVisible(find.text('Pessoal'));
@@ -371,9 +369,8 @@ void main() {
     await _pump(tester, h, shared: false);
     await tester.tap(find.text('Compartilhadas'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Nova'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Nova tarefa'));
+    await tester.pumpAndSettle();
     await tester.pumpAndSettle();
     expect(
       find.text('Conecte seu parceiro para criar no espaço compartilhado.'),
@@ -405,11 +402,7 @@ void main() {
     }
 
     await capture('hub');
-    await tester.tap(find.text('Nova'));
-    await tester.pumpAndSettle();
-    await capture('creation');
-    await tester.tapAt(const Offset(5, 100));
-    await tester.pumpAndSettle();
+    await capture('creation-actions');
     await tester.tap(find.text('Organizar documentos'));
     await tester.pumpAndSettle();
     await capture('detail');
