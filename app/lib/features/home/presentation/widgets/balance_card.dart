@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/design_system/duo_amount.dart';
 import '../../../../core/design_system/duo_card.dart';
@@ -21,10 +22,36 @@ class BalanceCard extends StatefulWidget {
 }
 
 class _BalanceCardState extends State<BalanceCard> {
-  bool _valuesVisible = true;
+  static const _valuesVisiblePreferenceKey = 'orbit_balance_values_visible';
+  bool _valuesVisible = false;
+  bool _preferenceLoaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadValuesVisibility();
+  }
+
+  Future<void> _loadValuesVisibility() async {
+    final preferences = await SharedPreferences.getInstance();
+    final savedValue = preferences.getBool(_valuesVisiblePreferenceKey);
+    if (!mounted) return;
+    setState(() {
+      _valuesVisible = savedValue ?? true;
+      _preferenceLoaded = true;
+    });
+  }
 
   void _toggleValues() {
-    setState(() => _valuesVisible = !_valuesVisible);
+    if (!_preferenceLoaded) return;
+    final nextValue = !_valuesVisible;
+    setState(() => _valuesVisible = nextValue);
+    _persistValuesVisibility(nextValue);
+  }
+
+  Future<void> _persistValuesVisibility(bool visible) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool(_valuesVisiblePreferenceKey, visible);
   }
 
   void _showDetails() {
@@ -129,6 +156,7 @@ class _BalanceCardState extends State<BalanceCard> {
                         _AvailableLabel(
                           valuesVisible: _valuesVisible,
                           onToggle: _toggleValues,
+                          enabled: _preferenceLoaded,
                         ),
                       ],
                     ),
@@ -200,10 +228,12 @@ class _BalanceCardState extends State<BalanceCard> {
 class _AvailableLabel extends StatelessWidget {
   final bool valuesVisible;
   final VoidCallback onToggle;
+  final bool enabled;
 
   const _AvailableLabel({
     required this.valuesVisible,
     required this.onToggle,
+    required this.enabled,
   });
 
   @override
@@ -226,7 +256,7 @@ class _AvailableLabel extends StatelessWidget {
           visualDensity: VisualDensity.compact,
           padding: const EdgeInsets.all(4),
           constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-          onPressed: onToggle,
+          onPressed: enabled ? onToggle : null,
           icon: Icon(
             valuesVisible
                 ? Icons.visibility_off_rounded
