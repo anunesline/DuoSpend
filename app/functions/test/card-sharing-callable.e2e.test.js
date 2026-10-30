@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const admin = require('firebase-admin');
+const {randomUUID} = require('node:crypto');
 
 if (!admin.apps.length) admin.initializeApp({projectId: 'demo-orbit-security'});
 const db = admin.firestore();
@@ -11,7 +12,7 @@ let sequence = 0;
 
 async function user(prefix) {
   sequence += 1;
-  const email = `${prefix}-${sequence}@example.test`;
+  const email = `${prefix}-${randomUUID()}@example.test`;
   const password = 'OrbitTest123!';
   const created = await auth.createUser({email, password, emailVerified: true});
   const response = await fetch(`${authBase}/accounts:signInWithPassword?key=demo`, {
