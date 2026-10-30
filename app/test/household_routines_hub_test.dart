@@ -218,6 +218,18 @@ void main() {
       expect(find.text('Preparar jantar'), findsNothing);
       expect(find.text('Criar e organizar'), findsNothing);
       expect(find.text('Hoje'), findsOneWidget);
+
+      // The top-right overflow is administrative only; creation shortcuts
+      // must remain in the task content rather than opening a creation menu.
+      await tester.tap(find.byTooltip('Mais opções de Rotinas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Atualizar'), findsOneWidget);
+      expect(find.text('Nova tarefa'), findsNothing);
+      expect(find.text('Nova lista'), findsNothing);
+      expect(find.text('Lista de compras'), findsNothing);
+      await tester.tapAt(const Offset(5, 100));
+      await tester.pumpAndSettle();
+
       await tester.tap(find.text('Compartilhadas'));
       await tester.pumpAndSettle();
       expect(find.text('Preparar jantar'), findsOneWidget);
