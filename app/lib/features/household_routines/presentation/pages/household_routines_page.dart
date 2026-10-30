@@ -1224,56 +1224,106 @@ class _RoutineCreationActions extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      _RoutineCreationButton(
-        label: 'Nova tarefa',
-        icon: Icons.add_task_rounded,
-        onPressed: onCreateTask,
-      ),
-      _RoutineCreationButton(
-        label: 'Nova lista',
-        icon: Icons.list_alt_rounded,
-        onPressed: onCreateList,
-      ),
-      _RoutineCreationButton(
-        label: 'Lista de compras',
-        icon: Icons.shopping_cart_outlined,
-        onPressed: onCreateShoppingList,
-      ),
-      _RoutineCreationButton(
-        label: 'Criar rotina',
-        icon: Icons.repeat_rounded,
-        onPressed: onCreateRoutine,
-      ),
-    ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final cardWidth = (constraints.maxWidth - 8) / 2;
+      return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          _RoutineCreationCard(
+            width: cardWidth,
+            label: 'Nova tarefa',
+            icon: Icons.add_task_rounded,
+            onPressed: onCreateTask,
+          ),
+          _RoutineCreationCard(
+            width: cardWidth,
+            label: 'Nova lista',
+            icon: Icons.list_alt_rounded,
+            onPressed: onCreateList,
+          ),
+          _RoutineCreationCard(
+            width: cardWidth,
+            label: 'Lista de compras',
+            icon: Icons.shopping_cart_outlined,
+            onPressed: onCreateShoppingList,
+          ),
+          _RoutineCreationCard(
+            width: cardWidth,
+            label: 'Criar rotina',
+            icon: Icons.repeat_rounded,
+            onPressed: onCreateRoutine,
+          ),
+        ],
+      );
+    },
   );
 }
 
-class _RoutineCreationButton extends StatelessWidget {
+class _RoutineCreationCard extends StatelessWidget {
+  final double width;
   final String label;
   final IconData icon;
   final VoidCallback? onPressed;
 
-  const _RoutineCreationButton({
+  const _RoutineCreationCard({
+    required this.width,
     required this.label,
     required this.icon,
     required this.onPressed,
   });
 
   @override
-  Widget build(BuildContext context) => OutlinedButton.icon(
-    onPressed: onPressed,
-    icon: Icon(icon, size: 17),
-    label: Text(label),
-    style: OutlinedButton.styleFrom(
-      foregroundColor: DuoColors.orbitTextPrimary,
-      side: BorderSide(color: DuoColors.orbitBorder.withValues(alpha: .8)),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      visualDensity: VisualDensity.compact,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    child: Material(
+      color: DuoColors.orbitCardSurface,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 68),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: DuoColors.orbitBorder.withValues(alpha: .65),
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: DuoColors.orbitAccent.withValues(alpha: .13),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(
+                  icon,
+                  size: 19,
+                  color: DuoColors.orbitAccent,
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: DuoColors.orbitTextPrimary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     ),
   );
 }
