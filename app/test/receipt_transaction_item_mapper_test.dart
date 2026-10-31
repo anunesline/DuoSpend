@@ -28,6 +28,27 @@ void main() {
     expect(result.single.category, 'Alimentação');
   });
 
+  test('deriva preço unitário quando o OCR reconhece apenas o total', () {
+    final result = const ReceiptTransactionItemMapper().map(
+      items: const [
+        ReceiptScanItem(
+          description: 'Leite',
+          quantity: 2,
+          unit: 'UN',
+          totalPrice: 15.98,
+        ),
+      ],
+      category: 'Alimentação',
+      subcategory: 'Mercado',
+      taxonomyId: 'mercado',
+      createdAt: DateTime(2026, 10, 30),
+    );
+
+    expect(result, hasLength(1));
+    expect(result.single.unitPrice, 7.99);
+    expect(result.single.totalPrice, 15.98);
+  });
+
   test('descarta item incompleto em vez de inventar valor', () {
     final result = const ReceiptTransactionItemMapper().map(
       items: const [ReceiptScanItem(description: 'Item ilegível')],
