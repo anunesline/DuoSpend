@@ -21,8 +21,7 @@ class ReceiptTransactionItemMapper {
       final quantity = item.quantity;
       if (quantity == null ||
           quantity <= 0 ||
-          item.unit?.trim().isNotEmpty != true ||
-          item.unitPrice == null)
+          item.unit?.trim().isNotEmpty != true)
         continue;
       final totalPrice = _resolveTotalPrice(item, quantity);
       if (name.isEmpty || totalPrice == null || totalPrice <= 0) continue;
