@@ -804,7 +804,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
     final description = descriptionController.text.trim();
     final value = double.tryParse(valueController.text.replaceAll(',', '.'));
     if (description.isEmpty || value == null) {
-      _showMessage('Preencha todos os campos.');
+      _showMessage('Informe o nome da transação e o valor.');
       return;
     }
     if (value <= 0) {
