@@ -1608,6 +1608,21 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
                       onTap: widget.showEditActions ? null : _editWallet,
                     ),
                     const Divider(),
+                    const Divider(),
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Financeiro',
+                          style: TextStyle(
+                            color: DuoColors.textSecondary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
                     _DetailRow(
                       icon: Icons.account_balance_outlined,
                       label: 'Origem financeira',
@@ -1618,6 +1633,21 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
                           : 'Não definida',
                     ),
                     const Divider(),
+                    const Divider(),
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Registro',
+                          style: TextStyle(
+                            color: DuoColors.textSecondary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
                     _DetailRow(
                       icon: Icons.edit_note_rounded,
                       label: 'Cadastrada por',
