@@ -177,6 +177,18 @@ class _FinancesPageState extends State<FinancesPage> {
           OrbitHomeTokens.cyan,
           () => _open('Categorias', widget.onCategories!, needsWallet: false),
         ),
+      if (widget.onRegisteredProducts != null)
+        (
+          'Itens cadastrados',
+          'Revise nomes e marcas dos produtos das suas compras',
+          Icons.inventory_2_outlined,
+          OrbitHomeTokens.purple,
+          () => _open(
+            'Itens cadastrados',
+            widget.onRegisteredProducts!,
+            needsWallet: false,
+          ),
+        ),
       (
         'Transações',
         'Veja todo o seu histórico',
