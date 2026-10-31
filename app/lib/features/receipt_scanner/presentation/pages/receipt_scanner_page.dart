@@ -46,7 +46,16 @@ class _ReceiptScannerPageState extends State<ReceiptScannerPage> {
 
   Future<void> _capture(ReceiptCaptureSource source) async {
     final draft = await _controller.captureAndRecognize(source);
-    if (!mounted || draft == null) return;
+    if (!mounted) return;
+    if (draft == null) {
+      final message = _controller.errorMessage;
+      if (message != null && message.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(message)),
+        );
+      }
+      return;
+    }
     await _review(draft);
   }
 
@@ -66,8 +75,9 @@ class _ReceiptScannerPageState extends State<ReceiptScannerPage> {
     }
 
     final message = lookup.status == FiscalQrLookupStatus.invalid
-        ? 'Não foi possível ler o QR corretamente. Aponte novamente para o código.'
-        : 'Não foi possível consultar esta nota. Use uma foto da nota.';
+        ? 'O QR não parece ser uma URL fiscal válida. Tente novamente ou fotografe a nota.'
+        : 'O QR foi lido, mas o portal fiscal não retornou os dados da nota. '
+            'Use “Fotografar nota” ou escolha uma imagem da galeria.';
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));
