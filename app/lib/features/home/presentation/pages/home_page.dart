@@ -33,6 +33,7 @@ import '../../../transactions/presentation/controllers/transaction_controller.da
 import '../../../transactions/presentation/pages/financial_calendar_page.dart';
 import '../../../transactions/presentation/pages/history_page.dart';
 import '../../../transactions/presentation/pages/new_transaction_page.dart';
+import '../../../transactions/presentation/pages/registered_products_page.dart';
 import '../../../wallet/presentation/pages/credit_cards_page.dart';
 import '../../data/repositories/wallet_repository.dart';
 import '../../../wallet/presentation/wallet_details_navigation.dart';
@@ -1150,6 +1151,7 @@ class _HomePageState extends State<HomePage> {
             onReports: _openMonthlyReportPage,
             onGoals: _openSavingsGoalsPage,
             onCategories: _openCustomCategoriesPage,
+            onRegisteredProducts: _openRegisteredProductsPage,
             onAccountsChanged: _loadHome,
           ),
         ),
@@ -1173,6 +1175,19 @@ class _HomePageState extends State<HomePage> {
         : 'user:$userId';
     await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => CustomCategoriesPage(scopeId: scopeId)),
+    );
+  }
+
+  Future<void> _openRegisteredProductsPage() async {
+    final userId = FirebaseAuth.instance.currentUser?.uid;
+    if (userId == null || userId.isEmpty) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => RegisteredProductsPage(
+          userId: userId,
+          repository: widget.productRepository,
+        ),
+      ),
     );
   }
 
