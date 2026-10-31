@@ -158,10 +158,11 @@ class PurchaseController extends ChangeNotifier {
       return;
     }
 
-    final currentItem = _items[index];
     final mappedItem = _purchaseItemMapper.fromTransactionItem(updatedItem);
 
-    _items[index] = mappedItem.copyWith(consumptions: currentItem.consumptions);
+    // The editor returns the user's new consumption assignment. Do not
+    // overwrite it with the stale value held by the controller.
+    _items[index] = mappedItem;
 
     _clearError();
     notifyListeners();
