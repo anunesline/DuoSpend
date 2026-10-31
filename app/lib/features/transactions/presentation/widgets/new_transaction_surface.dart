@@ -6,8 +6,8 @@ import '../../data/models/product_model.dart';
 import '../../domain/purchase/models/purchase_item_model.dart';
 import '../controllers/purchase_controller.dart';
 
-const transactionAccent = Color(0xFFCD8FFF);
-const transactionMuted = Color(0xFFC2C2CA);
+const transactionAccent = Color(0xFFA16FF0);
+const transactionMuted = Color(0xFFA7AEC3);
 
 String formatTransactionQuantity(double value) =>
     NumberFormat('0.###', 'pt_BR').format(value);
@@ -26,14 +26,10 @@ class TransactionPanel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
-      gradient: const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFF0D141D), Color(0xFF090F17)],
-      ),
-      borderRadius: BorderRadius.circular(outlined ? 10 : 14),
+      color: const Color(0xFF060B1B),
+      borderRadius: BorderRadius.circular(outlined ? 12 : 16),
       border: Border.all(
-        color: outlined ? const Color(0xFF38254E) : const Color(0xFF1B202A),
+        color: outlined ? const Color(0xFF38254E) : const Color(0xFF1A2340),
       ),
     ),
     child: child,
@@ -56,9 +52,9 @@ class TransactionCircleButton extends StatelessWidget {
     tooltip: tooltip,
     onPressed: onPressed,
     style: IconButton.styleFrom(
-      backgroundColor: const Color(0xFF101020),
+      backgroundColor: const Color(0xFF060B1B),
       foregroundColor: transactionAccent,
-      side: const BorderSide(color: Color(0xFF252038)),
+      side: const BorderSide(color: Color(0xFF1A2340)),
     ),
     icon: Icon(icon, size: 22),
   );
