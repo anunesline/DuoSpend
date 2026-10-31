@@ -158,11 +158,16 @@ class PurchaseController extends ChangeNotifier {
       return;
     }
 
+    final currentItem = _items[index];
     final mappedItem = _purchaseItemMapper.fromTransactionItem(updatedItem);
 
-    // The editor returns the user's new consumption assignment. Do not
-    // overwrite it with the stale value held by the controller.
-    _items[index] = mappedItem;
+    // Use a new assignment from the editor, but do not erase existing data
+    // when an unrelated update (such as receipt identity resolution) omits it.
+    _items[index] = mappedItem.copyWith(
+      consumptions: updatedItem.consumptions.isEmpty
+          ? currentItem.consumptions
+          : mappedItem.consumptions,
+    );
 
     _clearError();
     notifyListeners();
