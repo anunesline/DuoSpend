@@ -22,6 +22,7 @@ class FinancesPage extends StatefulWidget {
       onGoals,
       onAccountsChanged;
   final Future<void> Function()? onCategories;
+  final Future<void> Function()? onRegisteredProducts;
   final bool hasWallet;
   final VoidCallback onProfile, onNotifications;
   final bool hasPendingItems;
