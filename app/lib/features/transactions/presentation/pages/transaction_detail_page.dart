@@ -1738,7 +1738,6 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
                       ),
                     ),
                   ],
-                  ],
                 ),
               ),
             const SizedBox(height: AppSpacing.xl),
