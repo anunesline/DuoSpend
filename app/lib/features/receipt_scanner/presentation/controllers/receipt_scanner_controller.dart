@@ -13,7 +13,7 @@ enum ReceiptScannerState {
   capturing,
   recognizing,
   reviewing,
-  error,
+  error
 }
 
 /// Mantém somente o estado efêmero de captura e revisão.
@@ -28,16 +28,17 @@ class ReceiptScannerController extends ChangeNotifier {
     required RecognizeReceiptUseCase recognizeReceiptUseCase,
     LookupFiscalQrUseCase lookupFiscalQrUseCase =
         const LookupFiscalQrUseCase(),
-  })  : _captureProvider = captureProvider,
-        _recognizeReceiptUseCase = recognizeReceiptUseCase,
-        _lookupFiscalQrUseCase = lookupFiscalQrUseCase;
+  }) : _captureProvider = captureProvider,
+       _recognizeReceiptUseCase = recognizeReceiptUseCase,
+       _lookupFiscalQrUseCase = lookupFiscalQrUseCase;
 
   ReceiptScannerState _state = ReceiptScannerState.idle;
   ReceiptScanResult? _result;
   String? _errorMessage;
 
   ReceiptScannerState get state => _state;
-  bool get canScanFiscalQr => _lookupFiscalQrUseCase.hasStructuredProvider;
+  bool get canScanFiscalQr =>
+      _lookupFiscalQrUseCase.hasStructuredProvider;
   ReceiptScanResult? get result => _result;
   ReceiptTransactionDraft? get draft =>
       _result == null ? null : ReceiptTransactionDraft.fromScanResult(_result!);
@@ -46,6 +47,7 @@ class ReceiptScannerController extends ChangeNotifier {
   Future<ReceiptTransactionDraft?> captureAndRecognize(
     ReceiptCaptureSource source,
   ) async {
+    _errorMessage = null;
     _setState(ReceiptScannerState.capturing);
     try {
       final image = await _captureProvider.capture(source);
@@ -58,14 +60,17 @@ class ReceiptScannerController extends ChangeNotifier {
       _result = await _recognizeReceiptUseCase(image);
       _setState(ReceiptScannerState.reviewing);
       return draft;
-    } catch (_) {
-      _errorMessage = 'Não foi possível ler esta imagem.';
+    } catch (error) {
+      _errorMessage = error is StateError
+          ? error.message.toString()
+          : 'Não foi possível processar a imagem. Confira o arquivo e tente novamente.';
       _setState(ReceiptScannerState.error);
       return null;
     }
   }
 
   Future<FiscalQrLookupResult> lookupFiscalQr(String rawValue) async {
+    _errorMessage = null;
     _setState(ReceiptScannerState.recognizing);
     try {
       final lookup = await _lookupFiscalQrUseCase(rawValue);
