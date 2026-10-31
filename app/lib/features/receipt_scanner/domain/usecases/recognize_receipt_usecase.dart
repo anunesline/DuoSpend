@@ -23,11 +23,24 @@ class RecognizeReceiptUseCase {
 
   Future<ReceiptScanResult> call(ReceiptScanImage image) async {
     final recognition = await _recognitionProvider.recognizeText(image);
+    if (recognition.rawText.trim().isEmpty) {
+      throw StateError(
+        'Não encontramos texto legível na imagem. Tente fotografar a nota '
+        'mais de perto, com boa iluminação e sem cortar os itens.',
+      );
+    }
+
     final layout = _spatialReconstructor.reconstruct(recognition.lines);
     final result = _textParser.parse(
       recognition.rawText,
       spatialLayout: layout,
     );
+    if (!result.hasRecognizedData) {
+      throw StateError(
+        'Não conseguimos identificar dados da nota. Tente outra foto ou '
+        'revise a imagem antes de continuar.',
+      );
+    }
     return result;
   }
 }
