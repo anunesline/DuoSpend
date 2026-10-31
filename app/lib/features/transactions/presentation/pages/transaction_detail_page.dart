@@ -1574,11 +1574,26 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
                       onTap: widget.showEditActions ? null : _editDescription,
                     ),
                     const Divider(),
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Organização',
+                          style: TextStyle(
+                            color: DuoColors.textSecondary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
                     _DetailRow(
                       icon: Icons.swap_vert,
                       label: 'Tipo',
                       value: _isIncome ? 'Receita' : 'Despesa',
                     ),
+                    const Divider(),
                     _DetailRow(
                       icon: Icons.person_outline_rounded,
                       label: _transaction.isFinanciallySettled
@@ -1603,11 +1618,36 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
                     const Divider(),
                     _DetailRow(
                       icon: Icons.account_balance_wallet_outlined,
-                      label: 'Carteira de organização',
+                      label: 'Conta de organização',
                       value: _transactionWallet?.name ?? 'Não informada',
                       onTap: widget.showEditActions ? null : _editWallet,
                     ),
                     const Divider(),
+                    _DetailRow(
+                      icon: Icons.category_outlined,
+                      label: 'Categoria',
+                      value: _transaction.subcategory.isEmpty
+                          ? _transaction.category
+                          : '${_transaction.category} • ${_transaction.subcategory}',
+                      onTap: widget.showEditActions ? null : _pickCategory,
+                    ),
+                    if (_transaction.dueDate != null) ...[
+                      const Divider(),
+                      _DetailRow(
+                        icon: Icons.event_rounded,
+                        label: 'Vencimento',
+                        value: _formatDate(_transaction.dueDate!),
+                        onTap: widget.showEditActions ? null : _pickDueDate,
+                      ),
+                    ],
+                    if ((_transaction.notes ?? '').trim().isNotEmpty) ...[
+                      const Divider(),
+                      _DetailRow(
+                        icon: Icons.notes_rounded,
+                        label: 'Observações',
+                        value: _transaction.notes!,
+                      ),
+                    ],
                     const Divider(),
                     const Padding(
                       padding: EdgeInsets.only(bottom: AppSpacing.sm),
@@ -1624,15 +1664,48 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
                       ),
                     ),
                     _DetailRow(
+                      icon: _transaction.isFinanciallySettled
+                          ? Icons.check_circle_outline_rounded
+                          : Icons.schedule_rounded,
+                      label: 'Situação',
+                      value: _transaction.financialStatusLabel,
+                    ),
+                    const Divider(),
+                    _DetailRow(
                       icon: Icons.account_balance_outlined,
                       label: 'Origem financeira',
                       value: _transaction.isFinanciallySettled
                           ? _walletLabel(
                               _transaction.paymentSourceId ?? 'Não informada',
                             )
-                          : 'Não definida',
+                          : 'Definida ao registrar o pagamento',
                     ),
+                    if ((_transaction.paymentMethod ?? '').trim().isNotEmpty) ...[
+                      const Divider(),
+                      _DetailRow(
+                        icon: Icons.payments_outlined,
+                        label: 'Forma de pagamento',
+                        value: _transaction.paymentMethod!,
+                      ),
+                    ],
                     const Divider(),
+                    _DetailRow(
+                      icon: Icons.calendar_today,
+                      label: 'Competência',
+                      value: _formatDate(_transaction.date),
+                    ),
+                    if (_transaction.financialSettledAt != null) ...[
+                      const Divider(),
+                      _DetailRow(
+                        icon: Icons.check_circle_outline_rounded,
+                        label: 'Efetivada em',
+                        value: _formatDateTime(
+                          localTransactionTimestamp(
+                            _transaction.financialSettledAt!,
+                          ),
+                        ),
+                      ),
+                    ],
                     const Divider(),
                     const Padding(
                       padding: EdgeInsets.only(bottom: AppSpacing.sm),
@@ -1650,7 +1723,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
                     ),
                     _DetailRow(
                       icon: Icons.edit_note_rounded,
-                      label: 'Cadastrada por',
+                      label: 'Incluída por',
                       value: _memberLabel(
                         _transaction.createdByUserId,
                         fallback: 'Autoria não informada',
@@ -1658,71 +1731,13 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
                     ),
                     const Divider(),
                     _DetailRow(
-                      icon: _transaction.isFinanciallySettled
-                          ? Icons.check_circle_outline_rounded
-                          : Icons.schedule_rounded,
-                      label: 'Estado financeiro',
-                      value: _transaction.financialStatusLabel,
-                    ),
-                    const Divider(),
-                    _DetailRow(
-                      icon: Icons.calendar_today,
-                      label: 'Competência',
-                      value: _formatDate(_transaction.date),
-                    ),
-                    if (_transaction.dueDate != null) ...[
-                      const Divider(),
-                      _DetailRow(
-                        icon: Icons.event_rounded,
-                        label: 'Vencimento',
-                        value: _formatDate(_transaction.dueDate!),
-                        onTap: widget.showEditActions ? null : _pickDueDate,
-                      ),
-                    ],
-                    const Divider(),
-                    _DetailRow(
-                      icon: Icons.access_time,
+                      icon: Icons.access_time_rounded,
                       label: 'Incluída em',
                       value: _formatDateTime(
                         localTransactionTimestamp(_transaction.createdAt),
                       ),
                     ),
-                    if (_transaction.financialSettledAt != null) ...[
-                      const Divider(),
-                      _DetailRow(
-                        icon: Icons.check_circle_outline_rounded,
-                        label: 'Liquidada em',
-                        value: _formatDateTime(
-                          localTransactionTimestamp(
-                            _transaction.financialSettledAt!,
-                          ),
-                        ),
-                      ),
-                    ],
-                    const Divider(),
-                    _DetailRow(
-                      icon: Icons.category_outlined,
-                      label: 'Categoria',
-                      value: _transaction.subcategory.isEmpty
-                          ? _transaction.category
-                          : '${_transaction.category} • ${_transaction.subcategory}',
-                      onTap: widget.showEditActions ? null : _pickCategory,
-                    ),
-                    const Divider(),
-                    _DetailRow(
-                      icon: Icons.sell_outlined,
-                      label: 'Subcategoria',
-                      value: _transaction.subcategory,
-                      onTap: widget.showEditActions ? null : _pickSubcategory,
-                    ),
-                    if ((_transaction.notes ?? '').trim().isNotEmpty) ...[
-                      const Divider(),
-                      _DetailRow(
-                        icon: Icons.notes_rounded,
-                        label: 'Observações',
-                        value: _transaction.notes!,
-                      ),
-                    ],
+                  ],
                   ],
                 ),
               ),
