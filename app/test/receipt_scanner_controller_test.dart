@@ -19,18 +19,29 @@ class _FakeCaptureProvider implements ReceiptImageCaptureProvider {
 }
 
 class _FakeRecognitionProvider implements ReceiptTextRecognitionProvider {
+  final String rawText;
+
+  const _FakeRecognitionProvider({
+    this.rawText = 'MERCADO DUO\\nTOTAL 12,00',
+  });
+
   @override
   Future<ReceiptTextRecognition> recognizeText(ReceiptScanImage image) async {
-    return const ReceiptTextRecognition(rawText: 'MERCADO DUO\nTOTAL 12,00');
+    return ReceiptTextRecognition(rawText: rawText);
   }
 }
 
 void main() {
-  ReceiptScannerController createController(ReceiptScanImage? image) {
+  ReceiptScannerController createController(
+    ReceiptScanImage? image, {
+    String recognizedText = 'MERCADO DUO\\nTOTAL 12,00',
+  }) {
     return ReceiptScannerController(
       captureProvider: _FakeCaptureProvider(image),
       recognizeReceiptUseCase: RecognizeReceiptUseCase(
-        recognitionProvider: _FakeRecognitionProvider(),
+        recognitionProvider: _FakeRecognitionProvider(
+          rawText: recognizedText,
+        ),
       ),
     );
   }
@@ -64,6 +75,24 @@ void main() {
     expect(controller.state, ReceiptScannerState.reviewing);
     expect(draft?.description, 'MERCADO DUO');
     expect(draft?.amount, 12.0);
+  });
+
+  test('OCR vazio não abre revisão e informa que a imagem está ilegível', () async {
+    final controller = createController(
+      ReceiptScanImage(bytes: Uint8List.fromList([1]), mimeType: 'image/jpeg'),
+      recognizedText: '',
+    );
+
+    final draft = await controller.captureAndRecognize(
+      ReceiptCaptureSource.gallery,
+    );
+
+    expect(draft, isNull);
+    expect(controller.state, ReceiptScannerState.error);
+    expect(
+      controller.errorMessage,
+      contains('texto legível'),
+    );
   });
 
   test('QR sem provider não bloqueia a leitura OCR manual posterior', () async {
