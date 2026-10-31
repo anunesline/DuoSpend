@@ -59,6 +59,10 @@ class TransactionMaintenanceService {
     final valueChanged = !_sameAmount(original.value, value);
     final dateChanged = !_sameMoment(original.date, date);
 
+    if (original.isFinanciallyReversed && valueChanged) {
+      throw StateError('Uma transação estornada não pode alterar seu valor.');
+    }
+
     if (original.paymentMethod == 'creditCard' &&
         (valueChanged || dateChanged)) {
       throw StateError(
@@ -876,6 +880,3 @@ class TransactionMaintenanceService {
     return _firestore.collection('wallets').doc(walletId);
   }
 }
-    if (original.isFinanciallyReversed && valueChanged) {
-      throw StateError('Uma transação estornada não pode alterar seu valor.');
-    }
