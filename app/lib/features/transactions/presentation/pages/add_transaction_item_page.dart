@@ -236,7 +236,15 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
     if (scopeId == null || scopeId.isEmpty) return;
     try {
       final categories = await CustomCategoryTaxonomy.load(scopeId: scopeId);
-      if (mounted) setState(() => _availableCategories = categories);
+      if (!mounted) return;
+      setState(() {
+        _availableCategories = categories;
+        final initialItem = widget.initialItem;
+        if (initialItem != null) {
+          // Re-resolve saved classification after custom categories load.
+          _selectTaxonomyFromItemNames(initialItem);
+        }
+      });
     } catch (_) {}
   }
 
