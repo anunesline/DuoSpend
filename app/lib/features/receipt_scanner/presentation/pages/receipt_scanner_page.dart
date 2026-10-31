@@ -31,7 +31,6 @@ class _ReceiptScannerPageState extends State<ReceiptScannerPage> {
       captureProvider: ImagePickerReceiptImageCaptureProvider(),
       recognizeReceiptUseCase: RecognizeReceiptUseCase(
         recognitionProvider: GoogleMlKitReceiptTextRecognitionProvider(),
-        // TEMPORÁRIO QA: remover após capturar a foto real do cupom.
       ),
       lookupFiscalQrUseCase: LookupFiscalQrUseCase(
         providers: [ParanaFiscalQrLookupProvider()],
