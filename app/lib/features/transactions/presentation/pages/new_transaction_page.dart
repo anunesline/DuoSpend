@@ -1788,7 +1788,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
                                   inputFormatters: [
                                     TextInputFormatter.withFunction(
                                       (oldValue, newValue) =>
-                                          RegExp(r'^\d*([,.]\d{0,2})?
+                                          RegExp(r'^\d*([,.]\d{0,2})?$').hasMatch(newValue.text)
                                               ? newValue
                                               : oldValue,
                                     ),
