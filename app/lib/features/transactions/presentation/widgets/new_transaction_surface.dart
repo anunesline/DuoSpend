@@ -300,8 +300,6 @@ class NewTransactionItemsSheet extends StatefulWidget {
   final void Function(PurchaseItemModel, double) onQuantityChanged;
   final void Function(PurchaseItemModel, double) onUnitPriceChanged;
   final VoidCallback onScan;
-  // TEMPORÁRIO QA: remover junto com a ação após a captura do QR fiscal.
-  final VoidCallback? onScanFiscalQrQa;
   final VoidCallback onScanBarcode;
   const NewTransactionItemsSheet({
     super.key,
@@ -315,7 +313,6 @@ class NewTransactionItemsSheet extends StatefulWidget {
     required this.onQuantityChanged,
     required this.onUnitPriceChanged,
     required this.onScan,
-    this.onScanFiscalQrQa,
     required this.onScanBarcode,
   });
 
@@ -512,18 +509,6 @@ class _NewTransactionItemsSheetState extends State<NewTransactionItemsSheet> {
                     ),
                   ],
                 ),
-                if (widget.onScanFiscalQrQa != null) ...[
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      // TEMPORÁRIO QA: acesso direto ao scanner instrumentado.
-                      onPressed: enabled ? widget.onScanFiscalQrQa : null,
-                      icon: const Icon(Icons.qr_code_scanner_rounded),
-                      label: const Text('Ler QR fiscal — QA'),
-                    ),
-                  ),
-                ],
                 const SizedBox(height: 10),
                 Flexible(
                   child: ListView(
