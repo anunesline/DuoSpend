@@ -1624,7 +1624,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
     final theme = Theme.of(context);
     return Theme(
       data: theme.copyWith(
-        scaffoldBackgroundColor: const Color(0xFF03070C),
+        scaffoldBackgroundColor: const Color(0xFF010210),
         colorScheme: ColorScheme.fromSeed(
           seedColor: transactionAccent,
           brightness: Brightness.dark,
@@ -1635,7 +1635,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
         ),
       ),
       child: Scaffold(
-        backgroundColor: const Color(0xFF03070C),
+        backgroundColor: const Color(0xFF010210),
         body: SafeArea(
           child: AnimatedBuilder(
             animation: Listenable.merge([
@@ -1683,12 +1683,12 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
                       FilledButton(
                         onPressed: _isSaving ? null : _submitFromHeader,
                         style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF512984),
+                          backgroundColor: transactionAccent,
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(horizontal: 17),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
-                            side: const BorderSide(color: Color(0xFF7442A7)),
+                            side: const BorderSide(color: transactionAccent),
                           ),
                         ),
                         child: _isSaving
