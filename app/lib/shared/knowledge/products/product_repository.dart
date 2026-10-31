@@ -81,13 +81,18 @@ class ProductRepository {
     }).toList();
   }
 
-  Future<void> initialize({required String userId}) async {
+  /// Retorna somente os produtos persistidos na conta atual.
+  /// Diferente de [search], não mistura sementes globais nem memória de outra
+  /// sessão de usuário na tela de gerenciamento do catálogo.
+  Future<List<ProductModel>> getLearnedProducts({
+    required String userId,
+  }) async {
     final persistenceRepository = _requirePersistenceRepository();
+    return persistenceRepository.getAll(userId: userId);
+  }
 
-    final persistedProducts = await persistenceRepository.getAll(
-      userId: userId,
-    );
-
+  Future<void> initialize({required String userId}) async {
+    final persistedProducts = await getLearnedProducts(userId: userId);
     for (final product in persistedProducts) {
       ProductMemory.remember(product);
     }
@@ -103,13 +108,8 @@ class ProductRepository {
   }) async {
     final persistenceRepository = _requirePersistenceRepository();
 
+    await persistenceRepository.save(userId: userId, product: product);
     ProductMemory.remember(product);
-
-    try {
-      await persistenceRepository.save(userId: userId, product: product);
-    } catch (_) {
-      rethrow;
-    }
   }
 
   Future<void> deleteLearnedProduct({
