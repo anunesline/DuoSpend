@@ -6,7 +6,6 @@ import '../../data/providers/image_picker_receipt_image_capture_provider.dart';
 import '../../data/providers/parana_fiscal_qr_lookup_provider.dart';
 import '../../domain/models/fiscal_qr_lookup_status.dart';
 import '../../domain/models/receipt_capture_source.dart';
-import '../../domain/models/receipt_recognition_diagnostic.dart';
 import '../../domain/models/receipt_transaction_draft.dart';
 import '../../domain/usecases/lookup_fiscal_qr_usecase.dart';
 import '../../domain/usecases/recognize_receipt_usecase.dart';
@@ -24,8 +23,6 @@ class ReceiptScannerPage extends StatefulWidget {
 
 class _ReceiptScannerPageState extends State<ReceiptScannerPage> {
   late final ReceiptScannerController _controller;
-  String? _ocrRawText;
-  ReceiptRecognitionDiagnostic? _ocrDiagnostic;
 
   @override
   void initState() {
@@ -35,8 +32,6 @@ class _ReceiptScannerPageState extends State<ReceiptScannerPage> {
       recognizeReceiptUseCase: RecognizeReceiptUseCase(
         recognitionProvider: GoogleMlKitReceiptTextRecognitionProvider(),
         // TEMPORÁRIO QA: remover após capturar a foto real do cupom.
-        onRawText: (rawText) => _ocrRawText = rawText,
-        onDiagnostic: (diagnostic) => _ocrDiagnostic = diagnostic,
       ),
       lookupFiscalQrUseCase: LookupFiscalQrUseCase(
         providers: [ParanaFiscalQrLookupProvider()],
@@ -51,24 +46,8 @@ class _ReceiptScannerPageState extends State<ReceiptScannerPage> {
   }
 
   Future<void> _capture(ReceiptCaptureSource source) async {
-    _ocrRawText = null;
-    _ocrDiagnostic = null;
     final draft = await _controller.captureAndRecognize(source);
     if (!mounted || draft == null) return;
-    final rawText = _ocrRawText;
-    final result = _controller.result;
-    if (rawText != null && result != null) {
-      final diagnostic =
-          _ocrDiagnostic ??
-          ReceiptRecognitionDiagnostic(rawText: rawText, parsedResult: result);
-      await Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => ReceiptOcrDiagnosticPage(diagnostic: diagnostic),
-        ),
-      );
-      if (!mounted) return;
-    }
     await _review(draft);
   }
 
