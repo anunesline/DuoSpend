@@ -1738,37 +1738,39 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
                           ),
                           const SizedBox(height: 10),
                           TransactionPanel(
-                            child: TextField(
-                              controller: descriptionController,
-                              textCapitalization: TextCapitalization.sentences,
-                              decoration: const InputDecoration(
-                                labelText: 'Nome da transação',
-                                hintText: 'Ex.: Compra no Condor',
-                                helperText:
-                                    'Identifica a transação no histórico. O estabelecimento dos itens é mantido separadamente.',
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          if (purchaseController.hasItems) ...[
-                            TransactionPanel(
-                              child: TextField(
-                                controller: merchantController,
-                                textCapitalization: TextCapitalization.words,
-                                onChanged: (value) => purchaseController
-                                    .setMerchant(merchantName: value),
-                                decoration: const InputDecoration(
-                                  labelText: 'Estabelecimento (opcional)',
-                                  prefixIcon: Icon(Icons.storefront_outlined),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                          ],
-                          TransactionPanel(
                             child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
+                                TextField(
+                                  controller: descriptionController,
+                                  textCapitalization:
+                                      TextCapitalization.sentences,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Nome da transação',
+                                    hintText: 'Ex.: Compra no Condor',
+                                    helperText:
+                                        'Como ela aparecerá no seu histórico.',
+                                  ),
+                                ),
+                                if (purchaseController.hasItems) ...[
+                                  const SizedBox(height: 12),
+                                  TextField(
+                                    controller: merchantController,
+                                    textCapitalization:
+                                        TextCapitalization.words,
+                                    onChanged: (value) => purchaseController
+                                        .setMerchant(merchantName: value),
+                                    decoration: const InputDecoration(
+                                      labelText: 'Estabelecimento (opcional)',
+                                      prefixIcon: Icon(
+                                        Icons.storefront_outlined,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                                const SizedBox(height: 16),
+                                const Divider(height: 1),
+                                const SizedBox(height: 12),
                                 const Text(
                                   'Valor',
                                   style: TextStyle(
@@ -1786,11 +1788,10 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
                                   inputFormatters: [
                                     TextInputFormatter.withFunction(
                                       (oldValue, newValue) =>
-                                          RegExp(
-                                            r'^\d*([,.]\d{0,2})?$',
-                                          ).hasMatch(newValue.text)
-                                          ? newValue
-                                          : oldValue,
+                                          RegExp(r'^\\d*([,.]\\d{0,2})?$')
+                                                  .hasMatch(newValue.text)
+                                              ? newValue
+                                              : oldValue,
                                     ),
                                   ],
                                   style: const TextStyle(
@@ -1799,7 +1800,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
                                     fontWeight: FontWeight.w500,
                                   ),
                                   decoration: InputDecoration(
-                                    prefixText: r'R$ ',
+                                    prefixText: r'R\$ ',
                                     prefixStyle: const TextStyle(
                                       fontSize: 30,
                                       color: Colors.white,
@@ -1870,6 +1871,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
                               ],
                             ),
                           ),
+                          const SizedBox(height: 8),
                           if (showWallet) ...[
                             const SizedBox(height: 8),
                             TransactionPanel(
