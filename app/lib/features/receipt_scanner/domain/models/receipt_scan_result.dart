@@ -3,16 +3,24 @@ import 'receipt_scan_item.dart';
 class ReceiptScanResult {
   final String rawText;
   final String? merchant;
+  final String? merchantTaxId;
+  final String? merchantAddress;
   final DateTime? date;
   final double? totalAmount;
+  final double? subtotal;
+  final double? discount;
   final String? paymentMethodSuggestion;
   final List<ReceiptScanItem> items;
 
   const ReceiptScanResult({
     required this.rawText,
     this.merchant,
+    this.merchantTaxId,
+    this.merchantAddress,
     this.date,
     this.totalAmount,
+    this.subtotal,
+    this.discount,
     this.paymentMethodSuggestion,
     this.items = const [],
   });
@@ -22,10 +30,7 @@ class ReceiptScanResult {
       return null;
     }
 
-    return items.fold<double>(
-      0,
-      (total, item) => total + item.totalPrice!,
-    );
+    return items.fold<double>(0, (total, item) => total + item.totalPrice!);
   }
 
   double? get totalDifference {
@@ -35,7 +40,7 @@ class ReceiptScanResult {
       return null;
     }
 
-    return _roundCurrency(scannedItemsTotal - totalAmount!);
+    return _roundCurrency(scannedItemsTotal - (discount ?? 0) - totalAmount!);
   }
 
   bool get hasTotalDivergence {
@@ -44,17 +49,26 @@ class ReceiptScanResult {
   }
 
   bool get hasRecognizedData {
-    return merchant != null || date != null || totalAmount != null || items.isNotEmpty;
+    return merchant != null ||
+        date != null ||
+        totalAmount != null ||
+        items.isNotEmpty;
   }
 
   ReceiptScanResult copyWith({
     String? rawText,
     String? merchant,
+    String? merchantTaxId,
+    String? merchantAddress,
     DateTime? date,
     double? totalAmount,
+    double? subtotal,
+    double? discount,
     String? paymentMethodSuggestion,
     List<ReceiptScanItem>? items,
     bool clearMerchant = false,
+    bool clearMerchantTaxId = false,
+    bool clearMerchantAddress = false,
     bool clearDate = false,
     bool clearTotalAmount = false,
     bool clearPaymentMethodSuggestion = false,
@@ -62,8 +76,16 @@ class ReceiptScanResult {
     return ReceiptScanResult(
       rawText: rawText ?? this.rawText,
       merchant: clearMerchant ? null : merchant ?? this.merchant,
+      merchantTaxId: clearMerchantTaxId
+          ? null
+          : merchantTaxId ?? this.merchantTaxId,
+      merchantAddress: clearMerchantAddress
+          ? null
+          : merchantAddress ?? this.merchantAddress,
       date: clearDate ? null : date ?? this.date,
       totalAmount: clearTotalAmount ? null : totalAmount ?? this.totalAmount,
+      subtotal: subtotal ?? this.subtotal,
+      discount: discount ?? this.discount,
       paymentMethodSuggestion: clearPaymentMethodSuggestion
           ? null
           : paymentMethodSuggestion ?? this.paymentMethodSuggestion,

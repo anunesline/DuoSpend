@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
-/// Lê somente o conteúdo do QR. A consulta fiscal e qualquer fluxo
-/// financeiro acontecem depois desta tela.
+/// Captures the raw fiscal QR payload and returns it to the receipt workflow.
+/// Fiscal lookup, review and transaction creation remain outside this page.
 class FiscalQrScannerPage extends StatefulWidget {
   const FiscalQrScannerPage({super.key});
 
@@ -24,56 +24,49 @@ class _FiscalQrScannerPageState extends State<FiscalQrScannerPage> {
 
   void _onDetect(BarcodeCapture capture) {
     if (_hasReadCode) return;
-    String? rawValue;
-    for (final barcode in capture.barcodes) {
-      final value = barcode.rawValue;
-      if (value != null && value.trim().isNotEmpty) {
-        rawValue = value;
-        break;
-      }
-    }
-    if (rawValue == null || rawValue.trim().isEmpty) return;
+    final rawValue = capture.barcodes
+        .map((barcode) => barcode.rawValue)
+        .whereType<String>()
+        .map((value) => value.trim())
+        .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+    if (rawValue.isEmpty) return;
 
     _hasReadCode = true;
-    Navigator.pop(context, rawValue);
+    _controller.stop();
+    Navigator.of(context).pop(rawValue);
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Ler QR fiscal')),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          MobileScanner(
-            controller: _controller,
-            onDetect: _onDetect,
-          ),
-          const IgnorePointer(
-            child: Center(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border.fromBorderSide(
-                    BorderSide(color: Colors.white, width: 3),
-                  ),
-                  borderRadius: BorderRadius.all(Radius.circular(16)),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Ler QR fiscal')),
+    body: Stack(
+      fit: StackFit.expand,
+      children: [
+        MobileScanner(controller: _controller, onDetect: _onDetect),
+        const IgnorePointer(
+          child: Center(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border.fromBorderSide(
+                  BorderSide(color: Colors.white, width: 3),
                 ),
-                child: SizedBox(width: 230, height: 230),
+                borderRadius: BorderRadius.all(Radius.circular(16)),
               ),
+              child: SizedBox(width: 230, height: 230),
             ),
           ),
-          const Positioned(
-            left: 24,
-            right: 24,
-            bottom: 40,
-            child: Text(
-              'Aponte para o QR Code da nota fiscal.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white),
-            ),
+        ),
+        const Positioned(
+          left: 24,
+          right: 24,
+          bottom: 40,
+          child: Text(
+            'Aponte para o QR Code da nota fiscal.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white),
           ),
-        ],
-      ),
-    );
-  }
+        ),
+      ],
+    ),
+  );
 }

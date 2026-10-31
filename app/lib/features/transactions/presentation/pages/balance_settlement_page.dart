@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../home/data/models/wallet_model.dart';
 import '../../../home/data/repositories/wallet_repository.dart';
+import '../../../home/presentation/widgets/orbit_home_primitives.dart';
 import '../../data/models/balance_settlement_model.dart';
 import '../controllers/balance_settlement_controller.dart';
 
@@ -19,18 +20,14 @@ class BalanceSettlementPage extends StatefulWidget {
   });
 
   @override
-  State<BalanceSettlementPage> createState() =>
-      _BalanceSettlementPageState();
+  State<BalanceSettlementPage> createState() => _BalanceSettlementPageState();
 }
 
-class _BalanceSettlementPageState
-    extends State<BalanceSettlementPage> {
+class _BalanceSettlementPageState extends State<BalanceSettlementPage> {
   late final BalanceSettlementController _controller;
-  final WalletRepository _walletRepository =
-      WalletRepository();
+  final WalletRepository _walletRepository = WalletRepository();
 
-  String? get _currentUserId =>
-      FirebaseAuth.instance.currentUser?.uid;
+  String? get _currentUserId => FirebaseAuth.instance.currentUser?.uid;
 
   @override
   void initState() {
@@ -38,9 +35,7 @@ class _BalanceSettlementPageState
     _controller = BalanceSettlementController();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _controller.loadSettlements(
-        walletId: widget.walletId,
-      );
+      _controller.loadSettlements(walletId: widget.walletId);
     });
   }
 
@@ -53,18 +48,13 @@ class _BalanceSettlementPageState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Acerto de contas'),
-      ),
+      appBar: AppBar(title: const Text('Acerto de contas')),
       body: SafeArea(
         child: AnimatedBuilder(
           animation: _controller,
           builder: (context, child) {
-            if (_controller.isLoading &&
-                !_controller.hasSettlements) {
-              return const Center(
-                child: CircularProgressIndicator(),
-              );
+            if (_controller.isLoading && !_controller.hasSettlements) {
+              return const Center(child: CircularProgressIndicator());
             }
 
             if (_controller.errorMessage != null &&
@@ -72,48 +62,33 @@ class _BalanceSettlementPageState
               return _ErrorState(
                 message: _controller.errorMessage!,
                 onRetry: () {
-                  _controller.loadSettlements(
-                    walletId: widget.walletId,
-                  );
+                  _controller.loadSettlements(walletId: widget.walletId);
                 },
               );
             }
 
             return RefreshIndicator(
               onRefresh: () {
-                return _controller.loadSettlements(
-                  walletId: widget.walletId,
-                );
+                return _controller.loadSettlements(walletId: widget.walletId);
               },
               child: CustomScrollView(
-                physics:
-                    const AlwaysScrollableScrollPhysics(),
+                physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(
-                      16,
-                      20,
-                      16,
-                      32,
-                    ),
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
                     sliver: SliverList(
-                      delegate: SliverChildListDelegate(
-                        [
-                          if (_controller.errorMessage !=
-                              null) ...[
-                            _InlineErrorCard(
-                              message:
-                                  _controller.errorMessage!,
-                              onDismiss:
-                                  _controller.clearError,
-                            ),
-                            const SizedBox(height: 16),
-                          ],
-                          _buildPendingSection(context),
-                          const SizedBox(height: 28),
-                          _buildHistorySection(context),
+                      delegate: SliverChildListDelegate([
+                        if (_controller.errorMessage != null) ...[
+                          _InlineErrorCard(
+                            message: _controller.errorMessage!,
+                            onDismiss: _controller.clearError,
+                          ),
+                          const SizedBox(height: 16),
                         ],
-                      ),
+                        _buildPendingSection(context),
+                        const SizedBox(height: 28),
+                        _buildHistorySection(context),
+                      ]),
                     ),
                   ),
                 ],
@@ -133,12 +108,9 @@ class _BalanceSettlementPageState
       children: [
         Text(
           'Acertos pendentes',
-          style: Theme.of(context)
-              .textTheme
-              .titleLarge
-              ?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+          style: Theme.of(
+            context,
+          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 6),
         Text(
@@ -156,16 +128,12 @@ class _BalanceSettlementPageState
                 settlement: settlement,
                 currentUserId: _currentUserId,
                 memberNameBuilder: _memberName,
-                isProcessing: _controller.isProcessing(
-                  settlement.id,
-                ),
+                isProcessing: _controller.isProcessing(settlement.id),
                 onDeclarePayment: () {
                   _declarePayment(settlement);
                 },
                 onCancelDeclaration: () {
-                  _cancelPaymentDeclaration(
-                    settlement,
-                  );
+                  _cancelPaymentDeclaration(settlement);
                 },
                 onConfirmReceipt: () {
                   _confirmReceipt(settlement);
@@ -185,12 +153,9 @@ class _BalanceSettlementPageState
       children: [
         Text(
           'Histórico',
-          style: Theme.of(context)
-              .textTheme
-              .titleLarge
-              ?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+          style: Theme.of(
+            context,
+          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 6),
         Text(
@@ -214,9 +179,7 @@ class _BalanceSettlementPageState
     );
   }
 
-  Future<void> _declarePayment(
-    BalanceSettlementModel settlement,
-  ) async {
+  Future<void> _declarePayment(BalanceSettlementModel settlement) async {
     final payerWalletId = await _showWalletActionDialog(
       title: 'Informar pagamento',
       description:
@@ -244,8 +207,7 @@ class _BalanceSettlementPageState
       success: success,
       successMessage:
           'Pagamento informado. Agora falta a confirmação de quem recebeu.',
-      fallbackError:
-          'Não foi possível informar o pagamento.',
+      fallbackError: 'Não foi possível informar o pagamento.',
     );
   }
 
@@ -265,8 +227,7 @@ class _BalanceSettlementPageState
       return;
     }
 
-    final success =
-        await _controller.cancelPaymentDeclaration(
+    final success = await _controller.cancelPaymentDeclaration(
       settlement: settlement,
     );
 
@@ -276,16 +237,12 @@ class _BalanceSettlementPageState
 
     _showResultMessage(
       success: success,
-      successMessage:
-          'O aviso de pagamento foi cancelado.',
-      fallbackError:
-          'Não foi possível cancelar o aviso.',
+      successMessage: 'O aviso de pagamento foi cancelado.',
+      fallbackError: 'Não foi possível cancelar o aviso.',
     );
   }
 
-  Future<void> _confirmReceipt(
-    BalanceSettlementModel settlement,
-  ) async {
+  Future<void> _confirmReceipt(BalanceSettlementModel settlement) async {
     final wallet = widget.wallet;
 
     if (wallet == null) {
@@ -296,8 +253,7 @@ class _BalanceSettlementPageState
       return;
     }
 
-    final receiverWalletId =
-        await _showWalletActionDialog(
+    final receiverWalletId = await _showWalletActionDialog(
       title: 'Confirmar recebimento',
       description:
           'Confirma que recebeu o pagamento de '
@@ -323,10 +279,8 @@ class _BalanceSettlementPageState
 
     _showResultMessage(
       success: success,
-      successMessage:
-          'Recebimento confirmado e acerto concluído.',
-      fallbackError:
-          'Não foi possível confirmar o recebimento.',
+      successMessage: 'Recebimento confirmado e acerto concluído.',
+      fallbackError: 'Não foi possível confirmar o recebimento.',
     );
   }
 
@@ -337,8 +291,7 @@ class _BalanceSettlementPageState
     required String walletLabel,
     required String confirmationLabel,
   }) async {
-    final wallets =
-        await _walletRepository.getIndividualWallets();
+    final wallets = await _walletRepository.getIndividualWallets();
 
     if (!mounted) {
       return null;
@@ -362,43 +315,31 @@ class _BalanceSettlementPageState
               title: Text(title),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(description),
                   const SizedBox(height: 16),
                   Text(
                     _formatCurrency(amount),
-                    style: Theme.of(dialogContext)
-                        .textTheme
-                        .headlineSmall
-                        ?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+                    style: Theme.of(dialogContext).textTheme.headlineSmall
+                        ?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 20),
                   Text(
                     walletLabel,
-                    style: Theme.of(dialogContext)
-                        .textTheme
-                        .labelLarge
-                        ?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                    style: Theme.of(dialogContext).textTheme.labelLarge
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
                     initialValue: selectedWalletId,
                     decoration: const InputDecoration(
                       border: OutlineInputBorder(),
-                      prefixIcon: Icon(
-                        Icons.account_balance_wallet_outlined,
-                      ),
+                      prefixIcon: Icon(Icons.account_balance_wallet_outlined),
                     ),
                     items: wallets
                         .map(
-                          (wallet) =>
-                              DropdownMenuItem<String>(
+                          (wallet) => DropdownMenuItem<String>(
                             value: wallet.id,
                             child: Text(wallet.name),
                           ),
@@ -425,8 +366,7 @@ class _BalanceSettlementPageState
                 ),
                 FilledButton.icon(
                   onPressed: () {
-                    Navigator.of(dialogContext)
-                        .pop(selectedWalletId);
+                    Navigator.of(dialogContext).pop(selectedWalletId);
                   },
                   icon: const Icon(Icons.check),
                   label: Text(confirmationLabel),
@@ -453,19 +393,14 @@ class _BalanceSettlementPageState
           title: Text(title),
           content: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment:
-                CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(description),
               const SizedBox(height: 16),
               Text(
                 _formatCurrency(amount),
-                style: Theme.of(dialogContext)
-                    .textTheme
-                    .headlineSmall
-                    ?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                style: Theme.of(dialogContext).textTheme.headlineSmall
+                    ?.copyWith(fontWeight: FontWeight.bold),
               ),
             ],
           ),
@@ -479,18 +414,14 @@ class _BalanceSettlementPageState
             destructive
                 ? FilledButton.tonalIcon(
                     onPressed: () {
-                      Navigator.of(dialogContext)
-                          .pop(true);
+                      Navigator.of(dialogContext).pop(true);
                     },
-                    icon: const Icon(
-                      Icons.undo_outlined,
-                    ),
+                    icon: const Icon(Icons.undo_outlined),
                     label: Text(confirmationLabel),
                   )
                 : FilledButton.icon(
                     onPressed: () {
-                      Navigator.of(dialogContext)
-                          .pop(true);
+                      Navigator.of(dialogContext).pop(true);
                     },
                     icon: const Icon(Icons.check),
                     label: Text(confirmationLabel),
@@ -507,10 +438,7 @@ class _BalanceSettlementPageState
     required String fallbackError,
   }) {
     _showMessage(
-      success
-          ? successMessage
-          : _controller.errorMessage ??
-              fallbackError,
+      success ? successMessage : _controller.errorMessage ?? fallbackError,
     );
   }
 
@@ -524,10 +452,7 @@ class _BalanceSettlementPageState
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-        ),
+        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
       );
   }
 
@@ -536,11 +461,9 @@ class _BalanceSettlementPageState
       return 'Você';
     }
 
-    final savedName =
-        widget.memberNames[memberId]?.trim();
+    final savedName = widget.memberNames[memberId]?.trim();
 
-    if (savedName != null &&
-        savedName.isNotEmpty) {
+    if (savedName != null && savedName.isNotEmpty) {
       return savedName;
     }
 
@@ -552,12 +475,10 @@ class _BalanceSettlementPageState
   }
 }
 
-class _PendingSettlementCard
-    extends StatelessWidget {
+class _PendingSettlementCard extends StatelessWidget {
   final BalanceSettlementModel settlement;
   final String? currentUserId;
-  final String Function(String memberId)
-      memberNameBuilder;
+  final String Function(String memberId) memberNameBuilder;
   final bool isProcessing;
   final VoidCallback onDeclarePayment;
   final VoidCallback onCancelDeclaration;
@@ -583,59 +504,39 @@ class _PendingSettlementCard
 
   @override
   Widget build(BuildContext context) {
-    final debtor =
-        memberNameBuilder(settlement.fromMemberId);
-    final creditor =
-        memberNameBuilder(settlement.toMemberId);
+    final debtor = memberNameBuilder(settlement.fromMemberId);
+    final creditor = memberNameBuilder(settlement.toMemberId);
 
-    final awaiting =
-        settlement.isAwaitingConfirmation;
+    final awaiting = settlement.isAwaitingConfirmation;
 
-    final title = _currentUserIsDebtor
-        ? 'Você deve'
-        : '$debtor deve';
+    final title = _currentUserIsDebtor ? 'Você deve' : '$debtor deve';
 
     return Card(
       elevation: 0,
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
-          crossAxisAlignment:
-              CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _SettlementStatusHeader(
-              awaitingConfirmation: awaiting,
-            ),
+            _SettlementStatusHeader(awaitingConfirmation: awaiting),
             const SizedBox(height: 20),
-            Text(
-              title,
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium,
-            ),
+            Text(title, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),
             Text(
               _formatCurrency(settlement.amount),
-              style: Theme.of(context)
-                  .textTheme
-                  .headlineMedium
-                  ?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+              style: Theme.of(
+                context,
+              ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 4),
             Text(
               'para $creditor',
-              style: Theme.of(context)
-                  .textTheme
-                  .bodyLarge,
+              style: Theme.of(context).textTheme.bodyLarge,
             ),
             const SizedBox(height: 8),
             Text(
               'Criado em ${_formatDate(settlement.createdAt)}',
-              style: Theme.of(context)
-                  .textTheme
-                  .bodySmall,
+              style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 20),
             _buildAction(context),
@@ -652,15 +553,12 @@ class _PendingSettlementCard
         child: FilledButton(
           onPressed: null,
           child: Row(
-            mainAxisAlignment:
-                MainAxisAlignment.center,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               SizedBox(
                 width: 18,
                 height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                ),
+                child: CircularProgressIndicator(strokeWidth: 2),
               ),
               SizedBox(width: 10),
               Text('Processando...'),
@@ -676,9 +574,7 @@ class _PendingSettlementCard
           width: double.infinity,
           child: FilledButton.icon(
             onPressed: onDeclarePayment,
-            icon: const Icon(
-              Icons.payments_outlined,
-            ),
+            icon: const Icon(Icons.payments_outlined),
             label: const Text('Já paguei'),
           ),
         );
@@ -698,9 +594,7 @@ class _PendingSettlementCard
           width: double.infinity,
           child: FilledButton.icon(
             onPressed: onConfirmReceipt,
-            icon: const Icon(
-              Icons.check_circle_outline,
-            ),
+            icon: const Icon(Icons.check_circle_outline),
             label: const Text('Recebi'),
           ),
         );
@@ -708,23 +602,17 @@ class _PendingSettlementCard
 
       if (_currentUserIsDebtor) {
         return Column(
-          crossAxisAlignment:
-              CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const _InformativeAction(
               icon: Icons.hourglass_top_outlined,
-              text:
-                  'Aguardando confirmação de quem recebeu',
+              text: 'Aguardando confirmação de quem recebeu',
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(
               onPressed: onCancelDeclaration,
-              icon: const Icon(
-                Icons.undo_outlined,
-              ),
-              label: const Text(
-                'Cancelar aviso de pagamento',
-              ),
+              icon: const Icon(Icons.undo_outlined),
+              label: const Text('Cancelar aviso de pagamento'),
             ),
           ],
         );
@@ -743,56 +631,35 @@ class _PendingSettlementCard
   }
 }
 
-class _SettlementStatusHeader
-    extends StatelessWidget {
+class _SettlementStatusHeader extends StatelessWidget {
   final bool awaitingConfirmation;
 
-  const _SettlementStatusHeader({
-    required this.awaitingConfirmation,
-  });
+  const _SettlementStatusHeader({required this.awaitingConfirmation});
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme =
-        Theme.of(context).colorScheme;
-
-    final backgroundColor =
-        awaitingConfirmation
-            ? colorScheme.tertiaryContainer
-            : colorScheme.errorContainer;
-
-    final foregroundColor =
-        awaitingConfirmation
-            ? colorScheme.onTertiaryContainer
-            : colorScheme.onErrorContainer;
+    final backgroundColor = OrbitHomeTokens.amber.withValues(alpha: .12);
+    const foregroundColor = OrbitHomeTokens.amber;
 
     final icon = awaitingConfirmation
         ? Icons.hourglass_top_outlined
         : Icons.schedule_outlined;
 
-    final label = awaitingConfirmation
-        ? 'Aguardando confirmação'
-        : 'Pendente';
+    final label = awaitingConfirmation ? 'Aguardando confirmação' : 'Pendente';
 
     return Row(
       children: [
         CircleAvatar(
           backgroundColor: backgroundColor,
-          child: Icon(
-            icon,
-            color: foregroundColor,
-          ),
+          child: Icon(icon, color: foregroundColor),
         ),
         const SizedBox(width: 12),
         Expanded(
           child: Text(
             label,
-            style: Theme.of(context)
-                .textTheme
-                .labelLarge
-                ?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.bold),
           ),
         ),
       ],
@@ -804,10 +671,7 @@ class _InformativeAction extends StatelessWidget {
   final IconData icon;
   final String text;
 
-  const _InformativeAction({
-    required this.icon,
-    required this.text,
-  });
+  const _InformativeAction({required this.icon, required this.text});
 
   @override
   Widget build(BuildContext context) {
@@ -815,9 +679,7 @@ class _InformativeAction extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Theme.of(context)
-            .colorScheme
-            .surfaceContainerHighest,
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -831,11 +693,9 @@ class _InformativeAction extends StatelessWidget {
   }
 }
 
-class _CompletedSettlementCard
-    extends StatelessWidget {
+class _CompletedSettlementCard extends StatelessWidget {
   final BalanceSettlementModel settlement;
-  final String Function(String memberId)
-      memberNameBuilder;
+  final String Function(String memberId) memberNameBuilder;
 
   const _CompletedSettlementCard({
     required this.settlement,
@@ -844,77 +704,50 @@ class _CompletedSettlementCard
 
   @override
   Widget build(BuildContext context) {
-    final debtor =
-        memberNameBuilder(settlement.fromMemberId);
-    final creditor =
-        memberNameBuilder(settlement.toMemberId);
+    final debtor = memberNameBuilder(settlement.fromMemberId);
+    final creditor = memberNameBuilder(settlement.toMemberId);
 
-    final paymentDate =
-        settlement.settledAt ?? settlement.createdAt;
+    final paymentDate = settlement.settledAt ?? settlement.createdAt;
 
     return Card(
       elevation: 0,
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Row(
-          crossAxisAlignment:
-              CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             CircleAvatar(
-              backgroundColor: Theme.of(context)
-                  .colorScheme
-                  .primaryContainer,
-              child: Icon(
-                Icons.check,
-                color: Theme.of(context)
-                    .colorScheme
-                    .onPrimaryContainer,
-              ),
+              backgroundColor: OrbitHomeTokens.green.withValues(alpha: .12),
+              child: const Icon(Icons.check, color: OrbitHomeTokens.green),
             ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
-                crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     '$debtor pagou $creditor',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(
-                          fontWeight:
-                              FontWeight.bold,
-                        ),
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     _formatCurrency(settlement.amount),
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleLarge
-                        ?.copyWith(
-                          fontWeight:
-                              FontWeight.bold,
-                        ),
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     _formatDateTime(paymentDate),
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodySmall,
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
-                  if (settlement.notes
-                          ?.trim()
-                          .isNotEmpty ==
-                      true) ...[
+                  if (settlement.notes?.trim().isNotEmpty == true) ...[
                     const SizedBox(height: 8),
                     Text(
                       settlement.notes!,
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodyMedium,
+                      style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ],
                 ],
@@ -931,35 +764,27 @@ class _InlineErrorCard extends StatelessWidget {
   final String message;
   final VoidCallback onDismiss;
 
-  const _InlineErrorCard({
-    required this.message,
-    required this.onDismiss,
-  });
+  const _InlineErrorCard({required this.message, required this.onDismiss});
 
   @override
   Widget build(BuildContext context) {
     return Card(
       elevation: 0,
-      color:
-          Theme.of(context).colorScheme.errorContainer,
+      color: Theme.of(context).colorScheme.errorContainer,
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Row(
           children: [
             Icon(
               Icons.error_outline,
-              color: Theme.of(context)
-                  .colorScheme
-                  .onErrorContainer,
+              color: Theme.of(context).colorScheme.onErrorContainer,
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
                 message,
                 style: TextStyle(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onErrorContainer,
+                  color: Theme.of(context).colorScheme.onErrorContainer,
                 ),
               ),
             ),
@@ -988,14 +813,11 @@ class _EmptyPendingCard extends StatelessWidget {
           children: [
             Icon(
               Icons.check_circle_outline,
-              color:
-                  Theme.of(context).colorScheme.primary,
+              color: Theme.of(context).colorScheme.primary,
             ),
             const SizedBox(width: 14),
             const Expanded(
-              child: Text(
-                'Nenhum acerto pendente. Está tudo certo por aqui!',
-              ),
+              child: Text('Nenhum acerto pendente. Está tudo certo por aqui!'),
             ),
           ],
         ),
@@ -1017,11 +839,7 @@ class _EmptyHistoryCard extends StatelessWidget {
           children: [
             Icon(Icons.history),
             SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                'Os pagamentos concluídos aparecerão aqui.',
-              ),
-            ),
+            Expanded(child: Text('Os pagamentos concluídos aparecerão aqui.')),
           ],
         ),
       ),
@@ -1033,10 +851,7 @@ class _ErrorState extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
 
-  const _ErrorState({
-    required this.message,
-    required this.onRetry,
-  });
+  const _ErrorState({required this.message, required this.onRetry});
 
   @override
   Widget build(BuildContext context) {
@@ -1049,14 +864,10 @@ class _ErrorState extends StatelessWidget {
             Icon(
               Icons.error_outline,
               size: 48,
-              color:
-                  Theme.of(context).colorScheme.error,
+              color: Theme.of(context).colorScheme.error,
             ),
             const SizedBox(height: 16),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-            ),
+            Text(message, textAlign: TextAlign.center),
             const SizedBox(height: 20),
             FilledButton.icon(
               onPressed: onRetry,
@@ -1076,9 +887,7 @@ String _formatCurrency(double value) {
   final decimalPart = parts.last;
   final buffer = StringBuffer();
 
-  for (var index = 0;
-      index < integerPart.length;
-      index++) {
+  for (var index = 0; index < integerPart.length; index++) {
     final remaining = integerPart.length - index;
 
     buffer.write(integerPart[index]);

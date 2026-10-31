@@ -21,8 +21,26 @@ void main() {
     expect(provider.supports(otherStateQr), isFalse);
   });
 
-  test('consulta PR sem API estruturada preserva fallback OCR/manual',
-      () async {
-    expect(await provider.lookup(prQr), isNull);
+  test('provider PR habilita consulta estruturada', () {
+    expect(provider.canResolveStructuredReceipt, isTrue);
+  });
+
+  test('aceita QR PR v2 com token e hash hexadecimal de 40 caracteres', () {
+    final uri = Uri.parse(
+      'https://www.fazenda.pr.gov.br/nfce/qrcode?'
+      'p=41261040789271000192651230002640871004981130%7C2%7C1%7C1%7C'
+      '8F5279EC8DE7CCF42CD9DBE4C7816B425B89602E',
+    );
+    expect(provider.supports(uri), isTrue);
+  });
+
+  test('rejeita QR v2 com hash de 41 caracteres antes da rede', () {
+    final diagnostic = provider.diagnoseRaw(
+      'https://www.fazenda.pr.gov.br/nfce/qrcode?'
+      'p=41261040789271000192651230002640871004981130|2|1|1|'
+      'BF5279EC8DE7CCF42CD9DBEE4C7816B425B89602E',
+    );
+    expect(diagnostic.providerAccepts, isFalse);
+    expect(diagnostic.rejectionReason, contains('Aponte novamente'));
   });
 }

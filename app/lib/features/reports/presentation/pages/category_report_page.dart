@@ -3,8 +3,9 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/design_system/duo_card.dart';
 import '../../../../core/design_system/duo_colors.dart';
+import '../../../home/presentation/widgets/orbit_home_primitives.dart';
 import '../../../transactions/data/models/transaction_model.dart';
-import '../../../transactions/presentation/pages/transaction_detail_page.dart';
+import '../../../transactions/presentation/navigation/open_transaction_detail.dart';
 
 class CategoryReportPage extends StatelessWidget {
   final String category;
@@ -26,10 +27,8 @@ class CategoryReportPage extends StatelessWidget {
           ? 'Sem categoria'
           : transaction.category.trim();
 
-      return transaction.type == 'expense' &&
-          normalizedCategory == category;
-    }).toList()
-      ..sort((first, second) => second.date.compareTo(first.date));
+      return transaction.type == 'expense' && normalizedCategory == category;
+    }).toList()..sort((first, second) => second.date.compareTo(first.date));
 
     return List.unmodifiable(filtered);
   }
@@ -60,14 +59,7 @@ class CategoryReportPage extends StatelessWidget {
     BuildContext context,
     TransactionModel transaction,
   ) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => TransactionDetailPage(
-          transaction: transaction,
-        ),
-      ),
-    );
+    await openTransactionDetail(context, transaction: transaction);
   }
 
   @override
@@ -124,7 +116,7 @@ class CategoryReportPage extends StatelessWidget {
                   Text(
                     _formatMoney(_total),
                     style: const TextStyle(
-                      color: DuoColors.error,
+                      color: OrbitHomeTokens.red,
                       fontSize: 28,
                       fontWeight: FontWeight.w900,
                       letterSpacing: -1,
@@ -162,9 +154,11 @@ class CategoryReportPage extends StatelessWidget {
                 padding: EdgeInsets.zero,
                 child: Column(
                   children: [
-                    for (var index = 0;
-                        index < categoryTransactions.length;
-                        index++) ...[
+                    for (
+                      var index = 0;
+                      index < categoryTransactions.length;
+                      index++
+                    ) ...[
                       _CategoryTransactionRow(
                         transaction: categoryTransactions[index],
                         formattedValue: _formatMoney(
@@ -210,22 +204,19 @@ class _CategoryTransactionRow extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 14,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
               Container(
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: DuoColors.error.withValues(alpha: .13),
+                  color: OrbitHomeTokens.red.withValues(alpha: .13),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(
                   Icons.north_east_rounded,
-                  color: DuoColors.error,
+                  color: OrbitHomeTokens.red,
                   size: 19,
                 ),
               ),
@@ -262,7 +253,7 @@ class _CategoryTransactionRow extends StatelessWidget {
               Text(
                 '- $formattedValue',
                 style: const TextStyle(
-                  color: DuoColors.error,
+                  color: OrbitHomeTokens.red,
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
                 ),

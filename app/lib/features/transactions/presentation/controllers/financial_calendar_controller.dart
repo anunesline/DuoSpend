@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../home/data/models/credit_card_invoice_model.dart';
+import '../../../home/data/models/credit_card_model.dart';
 import '../../../home/data/models/wallet_model.dart';
 import '../../../home/data/repositories/credit_card_repository.dart';
 import '../../../home/data/repositories/wallet_repository.dart';
@@ -18,21 +19,16 @@ class FinancialCalendarController extends ChangeNotifier {
 
   FinancialCalendarController({
     CreditCardRepository? creditCardRepository,
-    FinancialCalendarService calendarService =
-        const FinancialCalendarService(),
+    FinancialCalendarService calendarService = const FinancialCalendarService(),
     TransactionRepository? transactionRepository,
     WalletRepository? walletRepository,
-  }) : _creditCardRepository =
-           creditCardRepository ?? CreditCardRepository(),
+  }) : _creditCardRepository = creditCardRepository ?? CreditCardRepository(),
        _calendarService = calendarService,
        _transactionRepository =
            transactionRepository ?? TransactionRepository(),
        _walletRepository = walletRepository ?? WalletRepository();
 
-  DateTime selectedMonth = DateTime(
-    DateTime.now().year,
-    DateTime.now().month,
-  );
+  DateTime selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
   DateTime? selectedDay;
   bool isLoading = false;
   String? errorMessage;
@@ -46,6 +42,7 @@ class FinancialCalendarController extends ChangeNotifier {
   Future<void> load({
     required WalletModel wallet,
     required List<TransactionModel> transactions,
+    bool reloadTransactions = false,
   }) async {
     isLoading = true;
     errorMessage = null;
@@ -53,7 +50,17 @@ class FinancialCalendarController extends ChangeNotifier {
 
     try {
       _currentBalance = wallet.balance;
-      _transactions = List<TransactionModel>.unmodifiable(transactions);
+      final loadedTransactions = reloadTransactions
+          ? await _transactionRepository.getTransactionsByWallet(
+              wallet.id,
+              wallet: wallet,
+            )
+          : transactions;
+      _transactions = List<TransactionModel>.unmodifiable(
+        loadedTransactions.where(
+          (transaction) => transaction.walletId.trim() == wallet.id.trim(),
+        ),
+      );
       _invoices = await _loadWalletInvoices(wallet);
       _recalculate(wallet: wallet);
     } catch (error, stackTrace) {
@@ -68,25 +75,15 @@ class FinancialCalendarController extends ChangeNotifier {
     }
   }
 
-  void previousMonth({
-    required WalletModel wallet,
-  }) {
-    selectedMonth = DateTime(
-      selectedMonth.year,
-      selectedMonth.month - 1,
-    );
+  void previousMonth({required WalletModel wallet}) {
+    selectedMonth = DateTime(selectedMonth.year, selectedMonth.month - 1);
     selectedDay = null;
     _recalculate(wallet: wallet);
     notifyListeners();
   }
 
-  void nextMonth({
-    required WalletModel wallet,
-  }) {
-    selectedMonth = DateTime(
-      selectedMonth.year,
-      selectedMonth.month + 1,
-    );
+  void nextMonth({required WalletModel wallet}) {
+    selectedMonth = DateTime(selectedMonth.year, selectedMonth.month + 1);
     selectedDay = null;
     _recalculate(wallet: wallet);
     notifyListeners();
@@ -102,15 +99,35 @@ class FinancialCalendarController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<List<CreditCardModel>> eligibleBalanceCards(
+    WalletModel transactionWallet,
+  ) async {
+    final userId = _creditCardRepository.currentUserId;
+    if (userId == null) return const [];
+    final cards = await _creditCardRepository.getEligibleCards(
+      wallet: transactionWallet,
+      currentUserId: userId,
+    );
+    return List.unmodifiable(cards.where((card) => card.isBalance));
+  }
+
   Future<bool> settleEntry({
     required FinancialCalendarEntry entry,
     required WalletModel transactionWallet,
+    CreditCardModel? balanceCard,
   }) async {
     final obligation = entry.transaction;
+    final isRecurringOccurrence =
+        entry.kind == FinancialCalendarEntryKind.recurring &&
+        obligation?.isRecurring == true &&
+        entry.isProjected;
+    final isOriginalRecurringOccurrence =
+        isRecurringOccurrence &&
+        _isOriginalRecurringOccurrence(entry: entry, template: obligation!);
 
     if (isSettling ||
         obligation == null ||
-        !obligation.isFinanciallyPending) {
+        (!isRecurringOccurrence && !obligation.isFinanciallyPending)) {
       return false;
     }
 
@@ -119,13 +136,38 @@ class FinancialCalendarController extends ChangeNotifier {
     notifyListeners();
 
     try {
+      if (balanceCard != null) {
+        if (isRecurringOccurrence && !isOriginalRecurringOccurrence) {
+          throw StateError(
+            'Ocorrências projetadas ainda não podem ser pagas com cartão de saldo.',
+          );
+        }
+        final settledAt = DateTime.now();
+        final settled = obligation.copyWith(
+          paidByMemberId: balanceCard.ownerMemberId,
+          paymentMethod: 'creditCard',
+          paymentSourceId: balanceCard.id,
+          financialStatus: 'settled',
+          financialSettledAt: settledAt,
+        );
+        await _creditCardRepository.registerBalancePurchase(
+          cardId: balanceCard.id,
+          transactionModel: settled,
+          transactionWallet: transactionWallet,
+        );
+        _transactions = List<TransactionModel>.unmodifiable(
+          _replaceOrAddTransaction(settled),
+        );
+        _recalculate(wallet: transactionWallet);
+        return true;
+      }
       final sourceWalletId = obligation.paymentSourceId?.trim();
       final financialWalletId =
           sourceWalletId != null && sourceWalletId.isNotEmpty
-              ? sourceWalletId
-              : transactionWallet.isIndividual
-                  ? transactionWallet.id
-                  : null;
+          ? sourceWalletId
+          : transactionWallet.isIndividual
+          ? transactionWallet.id
+          : null;
 
       if (financialWalletId == null) {
         throw StateError(
@@ -133,25 +175,30 @@ class FinancialCalendarController extends ChangeNotifier {
         );
       }
 
-      final financialWallet =
-          await _walletRepository.getWalletById(financialWalletId);
+      final financialWallet = await _walletRepository.getWalletById(
+        financialWalletId,
+      );
 
       if (financialWallet == null) {
         throw StateError('Carteira financeira não encontrada.');
       }
 
-      final settled = await _transactionRepository
-          .settleFinancialObligation(
-        obligation: obligation,
-        transactionWallet: transactionWallet,
-        financialWallet: financialWallet,
-      );
+      final settled = isRecurringOccurrence && !isOriginalRecurringOccurrence
+          ? await _transactionRepository.settleRecurringOccurrence(
+              recurringTemplate: obligation,
+              occurrenceId: entry.id,
+              occurrenceDate: entry.date,
+              transactionWallet: transactionWallet,
+              financialWallet: financialWallet,
+            )
+          : await _transactionRepository.settleFinancialObligation(
+              obligation: obligation,
+              transactionWallet: transactionWallet,
+              financialWallet: financialWallet,
+            );
 
       _transactions = List<TransactionModel>.unmodifiable(
-        _transactions.map(
-          (transaction) =>
-              transaction.id == settled.id ? settled : transaction,
-        ),
+        _replaceOrAddTransaction(settled),
       );
 
       if (financialWallet.id == transactionWallet.id) {
@@ -173,6 +220,30 @@ class FinancialCalendarController extends ChangeNotifier {
     }
   }
 
+  bool _isOriginalRecurringOccurrence({
+    required FinancialCalendarEntry entry,
+    required TransactionModel template,
+  }) {
+    final original = template.recurringStartDate ?? template.date;
+    return entry.date.year == original.year &&
+        entry.date.month == original.month &&
+        entry.date.day == original.day;
+  }
+
+  List<TransactionModel> _replaceOrAddTransaction(TransactionModel settled) {
+    final index = _transactions.indexWhere(
+      (transaction) => transaction.id == settled.id,
+    );
+    if (index == -1) {
+      return [..._transactions, settled];
+    }
+    return _transactions
+        .map(
+          (transaction) => transaction.id == settled.id ? settled : transaction,
+        )
+        .toList(growable: false);
+  }
+
   List<FinancialCalendarEntry> get visibleEntries {
     final day = selectedDay;
     if (day == null) {
@@ -189,9 +260,7 @@ class FinancialCalendarController extends ChangeNotifier {
     );
   }
 
-  void _recalculate({
-    required WalletModel wallet,
-  }) {
+  void _recalculate({required WalletModel wallet}) {
     final monthStart = DateTime(selectedMonth.year, selectedMonth.month);
     final monthEnd = DateTime(
       selectedMonth.year,
@@ -212,7 +281,12 @@ class FinancialCalendarController extends ChangeNotifier {
       rangeEnd: monthEnd,
       now: today,
     );
-    monthEntries = monthProjection.entries;
+    monthEntries = List.unmodifiable(
+      monthProjection.entries.where(
+        (entry) =>
+            !entry.date.isBefore(monthStart) && !entry.date.isAfter(monthEnd),
+      ),
+    );
 
     if (monthEnd.isBefore(todayOnly)) {
       projection = FinancialProjection(
@@ -258,8 +332,14 @@ class FinancialCalendarController extends ChangeNotifier {
     final invoices = <CreditCardInvoiceModel>[];
 
     for (final card in linkedCards) {
+      final cardInvoices = await _creditCardRepository.getInvoices(
+        cardId: card.id,
+      );
       invoices.addAll(
-        await _creditCardRepository.getInvoices(cardId: card.id),
+        cardInvoices.where(
+          (invoice) =>
+              !invoice.isPaid || invoice.paymentWalletId?.trim() == wallet.id,
+        ),
       );
     }
 

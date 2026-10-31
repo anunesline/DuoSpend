@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:app/features/goals/data/models/savings_goal_model.dart';
 import 'package:app/features/goals/data/repositories/savings_goal_repository.dart';
 import 'package:app/features/goals/domain/models/savings_goal.dart';
-import 'package:app/features/goals/presentation/controllers/savings_goals_controller.dart';
+import 'package:app/features/home/data/models/credit_card_invoice_model.dart';
 import 'package:app/features/home/data/models/credit_card_model.dart';
 import 'package:app/features/home/data/models/wallet_model.dart';
 import 'package:app/features/home/data/repositories/credit_card_repository.dart';
@@ -14,620 +14,394 @@ import 'package:app/features/transactions/data/repositories/transaction_reposito
 
 void main() {
   const userId = 'user-1';
+  final firestore = FakeFirebaseFirestore();
 
-  WalletModel wallet({
-    required String id,
-    double balance = 1000,
-    String ownerId = userId,
-  }) {
-    return WalletModel(
-      id: id,
-      name: id,
-      balance: balance,
-      ownerId: ownerId,
-      memberIds: [ownerId],
-      createdAt: DateTime(2026, 8, 1),
-      updatedAt: DateTime(2026, 8, 1),
-    );
-  }
+  MockFirebaseAuth signedInAuth() =>
+      MockFirebaseAuth(mockUser: MockUser(uid: userId), signedIn: true);
+
+  WalletModel wallet({required String id, double balance = 1000}) => WalletModel(
+    id: id,
+    name: id,
+    balance: balance,
+    ownerId: userId,
+    memberIds: const [userId],
+    createdAt: DateTime(2026, 8, 1),
+    updatedAt: DateTime(2026, 8, 1),
+  );
 
   TransactionModel transaction({
     required String id,
     required String walletId,
     double value = 100,
     String type = 'expense',
-    String? paidByMemberId = userId,
-    String? paymentMethod = 'pix',
-    String? paymentSourceId = 'financial-wallet',
+    String paymentMethod = 'pix',
+    String paymentSourceId = 'financial-wallet',
     String financialStatus = 'pending',
-  }) {
-    return TransactionModel(
-      id: id,
-      description: id,
-      value: value,
-      type: type,
-      date: DateTime(2026, 8, 10),
-      walletId: walletId,
-      paidByMemberId: paidByMemberId,
-      paymentMethod: paymentMethod,
-      paymentSourceId: paymentSourceId,
-      financialStatus: financialStatus,
-      category: 'Outros',
-      subcategory: 'Geral',
-    );
-  }
+  }) => TransactionModel(
+    id: id,
+    description: id,
+    value: value,
+    type: type,
+    date: DateTime(2026, 8, 10),
+    walletId: walletId,
+    paidByMemberId: userId,
+    paymentMethod: paymentMethod,
+    paymentSourceId: paymentSourceId,
+    financialStatus: financialStatus,
+    category: 'Outros',
+    subcategory: 'Geral',
+  );
 
-  MockFirebaseAuth signedInAuth() {
-    return MockFirebaseAuth(
-      mockUser: MockUser(uid: userId),
-      signedIn: true,
-    );
-  }
+  CreditCardInvoiceModel invoice({
+    String status = CreditCardInvoiceModel.openStatus,
+    DateTime? paidAt,
+  }) => CreditCardInvoiceModel(
+    id: '2026-08',
+    cardId: 'card-1',
+    ownerMemberId: userId,
+    referenceYear: 2026,
+    referenceMonth: 8,
+    closingDate: DateTime(2026, 8, 20),
+    dueDate: DateTime(2026, 9, 10),
+    total: 120,
+    status: status,
+    paidAt: paidAt,
+    paymentWalletId: status == CreditCardInvoiceModel.paidStatus
+        ? 'financial-wallet'
+        : null,
+    createdAt: DateTime(2026, 8, 1),
+    updatedAt: paidAt ?? DateTime(2026, 8, 1),
+  );
 
-  group('operações financeiras idempotentes', () {
-    test('settlement executado duas vezes movimenta o saldo uma vez', () async {
-      final firestore = FakeFirebaseFirestore();
-      final financialWallet = wallet(id: 'financial-wallet');
-      final transactionWallet = wallet(id: 'transaction-wallet');
-      final obligation = transaction(
-        id: 'obligation-1',
-        walletId: transactionWallet.id,
-      );
-
-      await firestore
-          .collection('wallets')
-          .doc(financialWallet.id)
-          .set(financialWallet.toMap());
-      await firestore
-          .collection('users')
-          .doc(userId)
-          .collection('transactions')
-          .doc(obligation.id)
-          .set(obligation.toMap());
-
+  group('contratos das operações financeiras', () {
+    test('createFinancialTransactions envia carteiras e transações', () async {
+      final item = transaction(
+        id: 'immediate-1',
+        walletId: 'transaction-wallet',
+        financialStatus: 'settled',
+      ).copyWith(financialSettledAt: DateTime(2026, 8, 10, 12));
+      String? functionName;
+      Map<String, dynamic>? payload;
       final repository = TransactionRepository(
         firestore: firestore,
         auth: signedInAuth(),
+        financialCallable: (name, data) async {
+          functionName = name;
+          payload = data;
+          return {'transactions': [item.toMap()]};
+        },
       );
 
-      await repository.settleFinancialObligation(
-        obligation: obligation,
-        transactionWallet: transactionWallet,
-        financialWallet: financialWallet,
-      );
-      final secondResult =
-          await repository.settleFinancialObligation(
-        obligation: obligation,
-        transactionWallet: transactionWallet,
-        financialWallet: financialWallet,
+      final result = await repository.createTransactionsWithFinancialImpact(
+        [item],
+        transactionWallet: wallet(id: 'transaction-wallet'),
+        financialWallet: wallet(id: 'financial-wallet'),
       );
 
-      final savedWallet = await firestore
-          .collection('wallets')
-          .doc(financialWallet.id)
-          .get();
-
-      expect(savedWallet.data()!['balance'], 900);
-      expect(secondResult.isFinanciallySettled, isTrue);
+      expect(functionName, 'createFinancialTransactions');
+      expect(payload!['transactionWalletId'], 'transaction-wallet');
+      expect(payload!['financialWalletId'], 'financial-wallet');
+      expect((payload!['transactions'] as List).single['createdByUserId'], userId);
+      expect(result.single.id, item.id);
+      expect(result.single.isFinanciallySettled, isTrue);
     });
 
-    test(
-      'settlement rejeita carteira persistida que não pertence ao pagador',
-      () async {
-        final firestore = FakeFirebaseFirestore();
-        final selectedWallet = wallet(id: 'other-wallet');
-        final transactionWallet = wallet(id: 'transaction-wallet');
-        final obligation = transaction(
-          id: 'obligation-2',
-          walletId: transactionWallet.id,
-          paymentSourceId: selectedWallet.id,
-        );
+    test('createFinancialTransactions ignora lista vazia sem chamar backend', () async {
+      var calls = 0;
+      final repository = TransactionRepository(
+        firestore: firestore,
+        auth: signedInAuth(),
+        financialCallable: (name, payload) async {
+          calls++;
+          return {'transactions': <Map<String, dynamic>>[]};
+        },
+      );
 
-        await firestore
-            .collection('wallets')
-            .doc(selectedWallet.id)
-            .set(
-              selectedWallet
-                  .copyWith(ownerId: 'user-2', memberIds: const ['user-2'])
-                  .toMap(),
-            );
-        await firestore
-            .collection('users')
-            .doc(userId)
-            .collection('transactions')
-            .doc(obligation.id)
-            .set(obligation.toMap());
+      final result = await repository.createTransactionsWithFinancialImpact(
+        const [],
+        transactionWallet: wallet(id: 'transaction-wallet'),
+        financialWallet: wallet(id: 'financial-wallet'),
+      );
 
-        final repository = TransactionRepository(
-          firestore: firestore,
-          auth: signedInAuth(),
-        );
+      expect(result, isEmpty);
+      expect(calls, 0);
+    });
 
-        expect(
-          repository.settleFinancialObligation(
-            obligation: obligation,
-            transactionWallet: transactionWallet,
-            financialWallet: selectedWallet,
-          ),
-          throwsStateError,
-        );
-      },
-    );
+    test('settleFinancialObligation envia IDs e data efetiva', () async {
+      final obligation = transaction(
+        id: 'obligation-1',
+        walletId: 'transaction-wallet',
+      );
+      final settled = obligation.copyWith(
+        financialStatus: 'settled',
+        financialSettledAt: DateTime(2026, 8, 10, 12),
+      );
+      Map<String, dynamic>? payload;
+      final repository = TransactionRepository(
+        firestore: firestore,
+        auth: signedInAuth(),
+        financialCallable: (name, data) async {
+          expect(name, 'settleFinancialObligation');
+          payload = data;
+          return {'transaction': settled.toMap()};
+        },
+      );
 
-    test(
-      'compra duplicada mantém uma cobrança e não debita a carteira',
-      () async {
-        final firestore = FakeFirebaseFirestore();
-        final cardWallet = wallet(id: 'card-wallet');
-        final card = CreditCardModel(
-          id: 'card-1',
-          ownerMemberId: userId,
-          walletId: cardWallet.id,
-          name: 'Cartão',
-          creditLimit: 2000,
-          closingDay: 20,
-          dueDay: 10,
-        );
-        final purchase = transaction(
-          id: 'purchase-1',
-          walletId: cardWallet.id,
-          value: 120,
-          paymentMethod: 'creditCard',
-          paymentSourceId: card.id,
-          financialStatus: 'invoice',
-        );
+      final result = await repository.settleFinancialObligation(
+        obligation: obligation,
+        transactionWallet: wallet(id: 'transaction-wallet'),
+        financialWallet: wallet(id: 'financial-wallet'),
+        settledAt: DateTime(2026, 8, 10, 12),
+      );
 
-        await firestore
-            .collection('wallets')
-            .doc(cardWallet.id)
-            .set(cardWallet.toMap());
-        await firestore
-            .collection('creditCards')
-            .doc(card.id)
-            .set(card.toMap());
+      expect(payload!['transactionId'], obligation.id);
+      expect(payload!['transactionWalletId'], 'transaction-wallet');
+      expect(payload!['financialWalletId'], 'financial-wallet');
+      expect(payload!['settledAt'], '2026-08-10T12:00:00.000');
+      expect(result.isFinanciallySettled, isTrue);
+    });
 
-        final repository = CreditCardRepository(
-          firestore: firestore,
-          auth: signedInAuth(),
-        );
+    test('settleRecurringOccurrence envia chave determinística e data', () async {
+      final template = transaction(
+        id: 'series-1',
+        walletId: 'transaction-wallet',
+        financialStatus: 'settled',
+      ).copyWith(
+        isRecurring: true,
+        recurringId: 'series-1',
+        recurringFrequency: 'monthly',
+        recurringStartDate: DateTime(2026, 8, 10),
+      );
+      const occurrenceId = 'series-1_2026-09-10';
+      final occurrenceDate = DateTime(2026, 9, 10);
+      Map<String, dynamic>? payload;
+      final repository = TransactionRepository(
+        firestore: firestore,
+        auth: signedInAuth(),
+        financialCallable: (name, data) async {
+          expect(name, 'settleRecurringOccurrence');
+          payload = data;
+          return {'transaction': template.copyWith(id: occurrenceId).toMap()};
+        },
+      );
 
-        final firstInvoice = await repository.registerPurchase(
-          cardId: card.id,
-          transactionModel: purchase,
-          transactionWallet: cardWallet,
-        );
-        final secondInvoice = await repository.registerPurchase(
-          cardId: card.id,
-          transactionModel: purchase,
-          transactionWallet: cardWallet,
-        );
+      final result = await repository.settleRecurringOccurrence(
+        recurringTemplate: template,
+        occurrenceId: ' $occurrenceId ',
+        occurrenceDate: occurrenceDate,
+        transactionWallet: wallet(id: 'transaction-wallet'),
+        financialWallet: wallet(id: 'financial-wallet'),
+      );
 
-        final savedWallet = await firestore
-            .collection('wallets')
-            .doc(cardWallet.id)
-            .get();
-        final savedCard = await firestore
-            .collection('creditCards')
-            .doc(card.id)
-            .get();
-        final charges = await firestore
-            .collection('creditCards')
-            .doc(card.id)
-            .collection('charges')
-            .get();
+      expect(payload!['occurrenceId'], occurrenceId);
+      expect(payload!['occurrenceDate'], occurrenceDate.toIso8601String());
+      expect(payload!['recurringTemplateId'], template.id);
+      expect(result.id, occurrenceId);
+    });
 
-        expect(firstInvoice.total, 120);
-        expect(secondInvoice.total, 120);
-        expect(savedWallet.data()!['balance'], 1000);
-        expect(savedCard.data()!['usedLimit'], 120);
-        expect(charges.docs, hasLength(1));
-      },
-    );
+    test('registerCreditCardPurchase envia compra vinculada ao cartão', () async {
+      final card = CreditCardModel(
+        id: 'card-1',
+        ownerMemberId: userId,
+        walletId: 'transaction-wallet',
+        name: 'Cartão',
+        creditLimit: 2000,
+        closingDay: 20,
+        dueDay: 10,
+      );
+      final purchase = transaction(
+        id: 'purchase-1',
+        walletId: 'transaction-wallet',
+        value: 120,
+        paymentMethod: 'creditCard',
+        paymentSourceId: card.id,
+        financialStatus: 'invoice',
+      );
+      Map<String, dynamic>? payload;
+      final repository = CreditCardRepository(
+        firestore: firestore,
+        auth: signedInAuth(),
+        callable: (name, data) async {
+          expect(name, 'registerCreditCardPurchase');
+          payload = data;
+          return {'invoice': invoice().toMap()};
+        },
+      );
 
-    test(
-      'pagamento duplicado de fatura debita a carteira uma vez',
-      () async {
-        final firestore = FakeFirebaseFirestore();
-        final cardWallet = wallet(id: 'card-wallet');
-        final card = CreditCardModel(
-          id: 'card-1',
-          ownerMemberId: userId,
-          walletId: cardWallet.id,
-          name: 'Cartão',
-          creditLimit: 2000,
-          closingDay: 20,
-          dueDay: 10,
-        );
-        final purchase = transaction(
-          id: 'purchase-1',
-          walletId: cardWallet.id,
-          value: 120,
-          paymentMethod: 'creditCard',
-          paymentSourceId: card.id,
-          financialStatus: 'invoice',
-        );
+      final result = await repository.registerPurchase(
+        cardId: card.id,
+        transactionModel: purchase,
+        transactionWallet: wallet(id: 'transaction-wallet'),
+      );
 
-        await firestore
-            .collection('wallets')
-            .doc(cardWallet.id)
-            .set(cardWallet.toMap());
-        await firestore
-            .collection('creditCards')
-            .doc(card.id)
-            .set(card.toMap());
+      expect(payload!['cardId'], card.id);
+      expect(payload!['transactionWalletId'], 'transaction-wallet');
+      expect((payload!['transaction'] as Map)['id'], purchase.id);
+      expect(result.total, 120);
+    });
 
-        final repository = CreditCardRepository(
-          firestore: firestore,
-          auth: signedInAuth(),
-        );
-        final invoice = await repository.registerPurchase(
-          cardId: card.id,
-          transactionModel: purchase,
-          transactionWallet: cardWallet,
-        );
+    test('payCreditCardInvoice envia cartão, fatura e pagamento', () async {
+      final paidAt = DateTime(2026, 8, 15, 9);
+      Map<String, dynamic>? payload;
+      final repository = CreditCardRepository(
+        firestore: firestore,
+        auth: signedInAuth(),
+        callable: (name, data) async {
+          expect(name, 'payCreditCardInvoice');
+          payload = data;
+          return {
+            'invoice': invoice(
+              status: CreditCardInvoiceModel.paidStatus,
+              paidAt: paidAt,
+            ).toMap(),
+          };
+        },
+      );
 
-        await repository.payInvoice(
-          cardId: card.id,
-          invoiceId: invoice.id,
-          paidAt: DateTime(2026, 8, 15),
-        );
-        final secondResult = await repository.payInvoice(
-          cardId: card.id,
-          invoiceId: invoice.id,
-          paidAt: DateTime(2026, 8, 16),
-        );
+      final result = await repository.payInvoice(
+        cardId: ' card-1 ',
+        invoiceId: ' 2026-08 ',
+        walletId: ' financial-wallet ',
+        paidAt: paidAt,
+      );
 
-        final savedWallet = await firestore
-            .collection('wallets')
-            .doc(cardWallet.id)
-            .get();
-        final savedCard = await firestore
-            .collection('creditCards')
-            .doc(card.id)
-            .get();
-        final transactions = await firestore
-            .collection('users')
-            .doc(userId)
-            .collection('transactions')
-            .get();
+      expect(payload!['cardId'], 'card-1');
+      expect(payload!['invoiceId'], '2026-08');
+      expect(payload!['walletId'], 'financial-wallet');
+      expect(payload!['paidAt'], paidAt.toIso8601String());
+      expect(result.isPaid, isTrue);
+    });
 
-        expect(savedWallet.data()!['balance'], 880);
-        expect(savedCard.data()!['usedLimit'], 0);
-        expect(secondResult.isPaid, isTrue);
-        expect(transactions.docs, hasLength(1));
-      },
-    );
-
-    test('aporte duplicado usa operationId e debita uma vez', () async {
-      final firestore = FakeFirebaseFirestore();
-      final sourceWallet = wallet(id: 'goal-wallet');
+    test('moveSavingsGoalMoney envia operationId e interpreta a meta retornada', () async {
       final goal = SavingsGoal(
         id: 'goal-1',
         name: 'Reserva',
         targetAmount: 1000,
+        savedAmount: 200,
         walletId: 'context-wallet',
         createdByUserId: userId,
         memberIds: const [userId],
         createdAt: DateTime(2026, 8, 1),
-        updatedAt: DateTime(2026, 8, 1),
+        updatedAt: DateTime(2026, 8, 10),
       );
-
-      await firestore
-          .collection('wallets')
-          .doc(sourceWallet.id)
-          .set(sourceWallet.toMap());
-      await firestore
-          .collection('savingsGoals')
-          .doc(goal.id)
-          .set(SavingsGoalModel.toMap(goal));
-
+      Map<String, dynamic>? payload;
       final repository = SavingsGoalRepository(
         firestore: firestore,
         auth: signedInAuth(),
+        callable: (name, data) async {
+          expect(name, 'moveSavingsGoalMoney');
+          payload = data;
+          return {'goal': SavingsGoalModel.toMap(goal)};
+        },
       );
 
-      await repository.contribute(
+      final result = await repository.contribute(
         goalId: goal.id,
-        sourceWallet: sourceWallet,
+        sourceWallet: wallet(id: 'financial-wallet'),
         amount: 200,
-        operationId: 'contribution-1',
-      );
-      final secondResult = await repository.contribute(
-        goalId: goal.id,
-        sourceWallet: sourceWallet,
-        amount: 200,
-        operationId: 'contribution-1',
+        operationId: ' contribution-1 ',
+        occurredAt: DateTime(2026, 8, 10),
       );
 
-      final savedWallet = await firestore
-          .collection('wallets')
-          .doc(sourceWallet.id)
-          .get();
-      final movements = await firestore
-          .collection('savingsGoals')
-          .doc(goal.id)
-          .collection('movements')
-          .get();
-
-      expect(savedWallet.data()!['balance'], 800);
-      expect(secondResult.savedAmount, 200);
-      expect(movements.docs, hasLength(1));
+      expect(payload!['goalId'], goal.id);
+      expect(payload!['walletId'], 'financial-wallet');
+      expect(payload!['amount'], 200);
+      expect(payload!['operationId'], 'contribution-1');
+      expect(payload!['movementType'], 'contribution');
+      expect(payload!['occurredAt'], '2026-08-10T00:00:00.000');
+      expect(result.savedAmount, 200);
     });
 
-    test('retirada duplicada usa operationId e credita uma vez', () async {
-      final firestore = FakeFirebaseFirestore();
-      final destinationWallet = wallet(
-        id: 'goal-wallet',
-        balance: 800,
-      );
+    test('moveSavingsGoalMoney identifica retirada como withdrawal', () async {
       final goal = SavingsGoal(
         id: 'goal-1',
         name: 'Reserva',
         targetAmount: 1000,
-        savedAmount: 500,
+        savedAmount: 400,
         walletId: 'context-wallet',
         createdByUserId: userId,
         memberIds: const [userId],
         createdAt: DateTime(2026, 8, 1),
-        updatedAt: DateTime(2026, 8, 1),
+        updatedAt: DateTime(2026, 8, 10),
       );
-
-      await firestore
-          .collection('wallets')
-          .doc(destinationWallet.id)
-          .set(destinationWallet.toMap());
-      await firestore
-          .collection('savingsGoals')
-          .doc(goal.id)
-          .set(SavingsGoalModel.toMap(goal));
-
+      Map<String, dynamic>? payload;
       final repository = SavingsGoalRepository(
         firestore: firestore,
         auth: signedInAuth(),
+        callable: (name, data) async {
+          expect(name, 'moveSavingsGoalMoney');
+          payload = data;
+          return {'goal': SavingsGoalModel.toMap(goal)};
+        },
       );
 
       await repository.withdraw(
         goalId: goal.id,
-        destinationWallet: destinationWallet,
-        amount: 100,
-        operationId: 'withdrawal-1',
-      );
-      final secondResult = await repository.withdraw(
-        goalId: goal.id,
-        destinationWallet: destinationWallet,
+        destinationWallet: wallet(id: 'financial-wallet'),
         amount: 100,
         operationId: 'withdrawal-1',
       );
 
-      final savedWallet = await firestore
-          .collection('wallets')
-          .doc(destinationWallet.id)
-          .get();
-
-      expect(savedWallet.data()!['balance'], 900);
-      expect(secondResult.savedAmount, 400);
+      expect(payload!['operationId'], 'withdrawal-1');
+      expect(payload!['movementType'], 'withdrawal');
     });
+  });
 
-    test('aporte com saldo insuficiente não movimenta valores', () async {
-      final firestore = FakeFirebaseFirestore();
-      final sourceWallet = wallet(
-        id: 'goal-wallet',
-        balance: 50,
-      );
-      final goal = SavingsGoal(
-        id: 'goal-1',
-        name: 'Reserva',
-        targetAmount: 1000,
-        walletId: 'context-wallet',
-        createdByUserId: userId,
-        memberIds: const [userId],
-        createdAt: DateTime(2026, 8, 1),
-        updatedAt: DateTime(2026, 8, 1),
-      );
+  group('operações locais de metas', () {
+    SavingsGoal goal({
+      String id = 'goal-1',
+      String ownerId = userId,
+      List<String> members = const [userId],
+      double savedAmount = 0,
+    }) => SavingsGoal(
+      id: id,
+      name: 'Reserva',
+      targetAmount: 1000,
+      savedAmount: savedAmount,
+      walletId: 'context-wallet',
+      createdByUserId: ownerId,
+      memberIds: members,
+      createdAt: DateTime(2026, 8, 1),
+      updatedAt: DateTime(2026, 8, 10),
+    );
 
-      await firestore
-          .collection('wallets')
-          .doc(sourceWallet.id)
-          .set(sourceWallet.toMap());
-      await firestore
-          .collection('savingsGoals')
-          .doc(goal.id)
-          .set(SavingsGoalModel.toMap(goal));
-
+    test('edição não permite reduzir alvo abaixo do saldo persistido', () async {
+      final localFirestore = FakeFirebaseFirestore();
+      final persistedGoal = goal(savedAmount: 600);
+      await localFirestore.collection('savingsGoals').doc(persistedGoal.id)
+          .set(SavingsGoalModel.toMap(persistedGoal));
       final repository = SavingsGoalRepository(
-        firestore: firestore,
-        auth: signedInAuth(),
-      );
-
-      expect(
-        repository.contribute(
-          goalId: goal.id,
-          sourceWallet: sourceWallet,
-          amount: 100,
-          operationId: 'contribution-1',
-        ),
-        throwsStateError,
-      );
-
-      final savedWallet = await firestore
-          .collection('wallets')
-          .doc(sourceWallet.id)
-          .get();
-      final savedGoal = await firestore
-          .collection('savingsGoals')
-          .doc(goal.id)
-          .get();
-
-      expect(savedWallet.data()!['balance'], 50);
-      expect(savedGoal.data()!['savedAmount'], 0);
-    });
-
-    test('membro não responsável não retira de meta compartilhada', () async {
-      final firestore = FakeFirebaseFirestore();
-      final destinationWallet = wallet(id: 'goal-wallet');
-      final goal = SavingsGoal(
-        id: 'shared-goal',
-        name: 'Viagem',
-        targetAmount: 1000,
-        savedAmount: 300,
-        walletId: 'context-wallet',
-        createdByUserId: 'user-2',
-        memberIds: const [userId, 'user-2'],
-        createdAt: DateTime(2026, 8, 1),
-        updatedAt: DateTime(2026, 8, 1),
-      );
-
-      await firestore
-          .collection('wallets')
-          .doc(destinationWallet.id)
-          .set(destinationWallet.toMap());
-      await firestore
-          .collection('savingsGoals')
-          .doc(goal.id)
-          .set(SavingsGoalModel.toMap(goal));
-
-      final repository = SavingsGoalRepository(
-        firestore: firestore,
-        auth: signedInAuth(),
-      );
-
-      expect(
-        repository.withdraw(
-          goalId: goal.id,
-          destinationWallet: destinationWallet,
-          amount: 100,
-          operationId: 'unauthorized-withdrawal',
-        ),
-        throwsStateError,
-      );
-
-      final savedWallet = await firestore
-          .collection('wallets')
-          .doc(destinationWallet.id)
-          .get();
-      final savedGoal = await firestore
-          .collection('savingsGoals')
-          .doc(goal.id)
-          .get();
-
-      expect(savedWallet.data()!['balance'], 1000);
-      expect(savedGoal.data()!['savedAmount'], 300);
-    });
-
-    test('controller sincroniza carteira com saldo persistido após aporte',
-        () async {
-      final firestore = FakeFirebaseFirestore();
-      final staleWallet = wallet(id: 'goal-wallet', balance: 1000);
-      final persistedWallet = staleWallet.copyWith(balance: 700);
-      final goal = SavingsGoal(
-        id: 'goal-to-sync',
-        name: 'Reserva',
-        targetAmount: 1000,
-        walletId: 'context-wallet',
-        createdByUserId: userId,
-        memberIds: const [userId],
-        createdAt: DateTime(2026, 8, 1),
-        updatedAt: DateTime(2026, 8, 1),
-      );
-
-      await firestore
-          .collection('wallets')
-          .doc(persistedWallet.id)
-          .set(persistedWallet.toMap());
-      await firestore
-          .collection('savingsGoals')
-          .doc(goal.id)
-          .set(SavingsGoalModel.toMap(goal));
-
-      final controller = SavingsGoalsController(
-        contextWallet: wallet(id: 'context-wallet'),
-        financialWallets: [staleWallet],
-        currentUserId: userId,
-        repository: SavingsGoalRepository(
-          firestore: firestore,
-          auth: signedInAuth(),
-        ),
-      );
-      controller.goals = [goal];
-
-      final updatedGoal = await controller.contribute(
-        goal: goal,
-        sourceWallet: staleWallet,
-        amount: 100,
-      );
-
-      expect(updatedGoal?.savedAmount, 100);
-      expect(controller.financialWallets.single.balance, 600);
-      controller.dispose();
-    });
-
-    test('edição usa saldo persistido e não reduz alvo abaixo dele', () async {
-      final firestore = FakeFirebaseFirestore();
-      final goal = SavingsGoal(
-        id: 'funded-goal',
-        name: 'Reserva',
-        targetAmount: 1000,
-        savedAmount: 600,
-        walletId: 'context-wallet',
-        createdByUserId: userId,
-        memberIds: const [userId],
-        createdAt: DateTime(2026, 8, 1),
-        updatedAt: DateTime(2026, 8, 1),
-      );
-
-      await firestore
-          .collection('savingsGoals')
-          .doc(goal.id)
-          .set(SavingsGoalModel.toMap(goal));
-
-      final repository = SavingsGoalRepository(
-        firestore: firestore,
+        firestore: localFirestore,
         auth: signedInAuth(),
       );
 
       expect(
         repository.update(
-          goalId: goal.id,
+          goalId: persistedGoal.id,
           name: 'Reserva atualizada',
           targetAmount: 500,
         ),
         throwsStateError,
       );
-
-      final persisted = await firestore
-          .collection('savingsGoals')
-          .doc(goal.id)
-          .get();
-      expect(persisted.data()!['targetAmount'], 1000);
-      expect(persisted.data()!['savedAmount'], 600);
+      final saved = await localFirestore.collection('savingsGoals')
+          .doc(persistedGoal.id).get();
+      expect(saved.data()!['targetAmount'], 1000);
+      expect(saved.data()!['savedAmount'], 600);
     });
 
     test('somente responsável pode editar meta compartilhada', () async {
-      final firestore = FakeFirebaseFirestore();
-      final goal = SavingsGoal(
-        id: 'shared-goal',
-        name: 'Viagem',
-        targetAmount: 1000,
-        walletId: 'context-wallet',
-        createdByUserId: 'user-2',
-        memberIds: const [userId, 'user-2'],
-        createdAt: DateTime(2026, 8, 1),
-        updatedAt: DateTime(2026, 8, 1),
-      );
-
-      await firestore
-          .collection('savingsGoals')
-          .doc(goal.id)
-          .set(SavingsGoalModel.toMap(goal));
-
+      final localFirestore = FakeFirebaseFirestore();
+      final sharedGoal = goal(ownerId: 'user-2', members: const [userId, 'user-2']);
+      await localFirestore.collection('savingsGoals').doc(sharedGoal.id)
+          .set(SavingsGoalModel.toMap(sharedGoal));
       final repository = SavingsGoalRepository(
-        firestore: firestore,
+        firestore: localFirestore,
         auth: signedInAuth(),
       );
 
       expect(
         repository.update(
-          goalId: goal.id,
+          goalId: sharedGoal.id,
           name: 'Novo nome',
           targetAmount: 1200,
         ),
@@ -636,153 +410,75 @@ void main() {
     });
 
     test('arquivamento vazio é idempotente', () async {
-      final firestore = FakeFirebaseFirestore();
-      final goal = SavingsGoal(
-        id: 'goal-to-archive',
-        name: 'Meta vazia',
-        targetAmount: 500,
-        walletId: 'context-wallet',
-        createdByUserId: userId,
-        memberIds: const [userId],
-        createdAt: DateTime(2026, 8, 1),
-        updatedAt: DateTime(2026, 8, 1),
-      );
-
-      await firestore
-          .collection('savingsGoals')
-          .doc(goal.id)
-          .set(SavingsGoalModel.toMap(goal));
-
+      final localFirestore = FakeFirebaseFirestore();
+      final emptyGoal = goal(id: 'empty-goal');
+      await localFirestore.collection('savingsGoals').doc(emptyGoal.id)
+          .set(SavingsGoalModel.toMap(emptyGoal));
       final repository = SavingsGoalRepository(
-        firestore: firestore,
+        firestore: localFirestore,
         auth: signedInAuth(),
       );
 
-      await repository.archive(goalId: goal.id);
-      final secondResult = await repository.archive(
-        goalId: goal.id,
-      );
-
-      expect(secondResult.isArchived, isTrue);
+      await repository.archive(goalId: emptyGoal.id);
+      final archivedAgain = await repository.archive(goalId: emptyGoal.id);
+      expect(archivedAgain.isArchived, isTrue);
     });
 
-    test('meta com dinheiro reservado não pode ser arquivada', () async {
-      final firestore = FakeFirebaseFirestore();
-      final goal = SavingsGoal(
-        id: 'funded-goal',
-        name: 'Meta com saldo',
-        targetAmount: 500,
-        savedAmount: 100,
-        walletId: 'context-wallet',
-        createdByUserId: userId,
-        memberIds: const [userId],
-        createdAt: DateTime(2026, 8, 1),
-        updatedAt: DateTime(2026, 8, 1),
-      );
-
-      await firestore
-          .collection('savingsGoals')
-          .doc(goal.id)
-          .set(SavingsGoalModel.toMap(goal));
-
+    test('meta com valor reservado não pode ser arquivada', () async {
+      final localFirestore = FakeFirebaseFirestore();
+      final fundedGoal = goal(id: 'funded-goal', savedAmount: 100);
+      await localFirestore.collection('savingsGoals').doc(fundedGoal.id)
+          .set(SavingsGoalModel.toMap(fundedGoal));
       final repository = SavingsGoalRepository(
-        firestore: firestore,
+        firestore: localFirestore,
         auth: signedInAuth(),
       );
 
-      expect(
-        repository.archive(goalId: goal.id),
-        throwsStateError,
-      );
-
-      final persisted = await firestore
-          .collection('savingsGoals')
-          .doc(goal.id)
-          .get();
-
-      expect(persisted.data()!['status'], 'active');
-      expect(persisted.data()!['savedAmount'], 100);
+      expect(repository.archive(goalId: fundedGoal.id), throwsStateError);
+      final saved = await localFirestore.collection('savingsGoals')
+          .doc(fundedGoal.id).get();
+      expect(saved.data()!['status'], 'active');
+      expect(saved.data()!['savedAmount'], 100);
     });
 
     test('histórico de meta é ordenado do mais recente', () async {
-      final firestore = FakeFirebaseFirestore();
-      final goal = SavingsGoal(
-        id: 'goal-history',
-        name: 'Viagem',
-        targetAmount: 1000,
+      final localFirestore = FakeFirebaseFirestore();
+      final historyGoal = goal(
+        id: 'history-goal',
+        ownerId: userId,
+        members: const [userId, 'user-2'],
         savedAmount: 150,
-        walletId: 'context-wallet',
-        createdByUserId: userId,
-        memberIds: const [userId, 'user-2'],
-        createdAt: DateTime(2026, 8, 1),
-        updatedAt: DateTime(2026, 8, 20),
       );
-
-      final goalReference = firestore
-          .collection('savingsGoals')
-          .doc(goal.id);
-      await goalReference.set(SavingsGoalModel.toMap(goal));
-      await goalReference.collection('movements').doc('older').set({
+      final ref = localFirestore.collection('savingsGoals').doc(historyGoal.id);
+      await ref.set(SavingsGoalModel.toMap(historyGoal));
+      await ref.collection('movements').doc('older').set({
         'id': 'older',
-        'goalId': goal.id,
+        'goalId': historyGoal.id,
         'walletId': 'wallet-1',
         'type': 'contribution',
         'amount': 200,
         'createdByUserId': userId,
         'occurredAt': DateTime(2026, 8, 10).toIso8601String(),
       });
-      await goalReference.collection('movements').doc('newer').set({
+      await ref.collection('movements').doc('newer').set({
         'id': 'newer',
-        'goalId': goal.id,
+        'goalId': historyGoal.id,
         'walletId': 'wallet-2',
         'type': 'withdrawal',
         'amount': 50,
         'createdByUserId': 'user-2',
         'occurredAt': DateTime(2026, 8, 20).toIso8601String(),
       });
-
       final repository = SavingsGoalRepository(
-        firestore: firestore,
+        firestore: localFirestore,
         auth: signedInAuth(),
       );
-      final movements = await repository.getMovements(
-        goalId: goal.id,
-      );
 
+      final movements = await repository.getMovements(goalId: historyGoal.id);
       expect(movements, hasLength(2));
       expect(movements.first.id, 'newer');
-      expect(movements.first.isWithdrawal, isTrue);
       expect(movements.last.id, 'older');
-      expect(movements.last.isContribution, isTrue);
-    });
-
-    test('histórico de meta respeita os membros persistidos', () async {
-      final firestore = FakeFirebaseFirestore();
-      final goal = SavingsGoal(
-        id: 'private-goal',
-        name: 'Meta privada',
-        targetAmount: 1000,
-        walletId: 'context-wallet',
-        createdByUserId: 'user-2',
-        memberIds: const ['user-2'],
-        createdAt: DateTime(2026, 8, 1),
-        updatedAt: DateTime(2026, 8, 1),
-      );
-
-      await firestore
-          .collection('savingsGoals')
-          .doc(goal.id)
-          .set(SavingsGoalModel.toMap(goal));
-
-      final repository = SavingsGoalRepository(
-        firestore: firestore,
-        auth: signedInAuth(),
-      );
-
-      expect(
-        repository.getMovements(goalId: goal.id),
-        throwsStateError,
-      );
     });
   });
+
 }

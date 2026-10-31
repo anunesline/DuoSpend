@@ -7,6 +7,8 @@ class BudgetModel {
     'month': budget.month.toIso8601String(), 'limitAmount': budget.limitAmount,
     'createdByUserId': budget.createdByUserId, 'status': budget.status.name,
     'createdAt': budget.createdAt.toIso8601String(), 'updatedAt': budget.updatedAt.toIso8601String(),
+    'isRecurring': budget.isRecurring,
+    'recurrenceEndMonth': budget.recurrenceEndMonth?.toIso8601String(),
   };
   static Budget fromMap(Map<String, dynamic> map, {String? documentId}) => Budget(
     id: (map['id']?.toString().trim().isNotEmpty ?? false) ? map['id'].toString() : documentId ?? '',
@@ -15,6 +17,8 @@ class BudgetModel {
     createdByUserId: map['createdByUserId']?.toString() ?? '',
     status: _status(map['status']),
     createdAt: _date(map['createdAt']) ?? DateTime.now(), updatedAt: _date(map['updatedAt']) ?? DateTime.now(),
+    isRecurring: map['isRecurring'] == true,
+    recurrenceEndMonth: _date(map['recurrenceEndMonth']),
   );
   static double _double(dynamic value) => value is num ? value.toDouble() : double.tryParse(value?.toString() ?? '') ?? 0;
   static DateTime? _date(dynamic value) => value == null ? null : DateTime.tryParse(value.toString());

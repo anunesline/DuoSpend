@@ -1,6 +1,7 @@
 import '../../../data/models/balance_settlement_model.dart';
 import '../../../data/repositories/balance_settlement_repository.dart';
 import '../../../data/repositories/transaction_repository.dart';
+import '../../../../home/data/models/wallet_model.dart';
 import 'balance_engine.dart';
 
 /// Mantém os acertos pendentes sincronizados com o saldo
@@ -24,6 +25,7 @@ class BalanceSettlementSynchronizer {
 
   Future<void> synchronize({
     required String walletId,
+    WalletModel? wallet,
   }) async {
     final normalizedWalletId = walletId.trim();
 
@@ -34,6 +36,7 @@ class BalanceSettlementSynchronizer {
     final transactions =
         await _transactionRepository.getTransactionsByWallet(
           normalizedWalletId,
+          wallet: wallet,
         );
 
     final balanceResult = _balanceEngine.calculate(

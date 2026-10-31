@@ -6,8 +6,18 @@ class TransactionModel {
   final String description;
   final double value;
   final String type; // income | expense
+
+  /// Data de competência ou vencimento escolhida para a transação.
   final DateTime date;
+
+  /// Optional contractual due date. It is distinct from competence [date]
+  /// and from the real cash movement [financialSettledAt].
+  final DateTime? dueDate;
+
+  /// Momento real em que a transação foi incluída.
+  final DateTime createdAt;
   final String walletId;
+  final String? createdByUserId;
 
   /// Consumidor relacionado à compra.
   ///
@@ -22,6 +32,7 @@ class TransactionModel {
   ///
   /// Pode ser nulo em transações antigas.
   final String? paidByMemberId;
+  final String? plannedPayerMemberId;
 
   /// Indica para quem a compra foi realizada.
   ///
@@ -174,6 +185,10 @@ class TransactionModel {
   /// Momento em que a obrigação movimentou o saldo real.
   final DateTime? financialSettledAt;
 
+  /// Moment when a previously settled wallet impact was reversed. The original
+  /// transaction remains immutable evidence of the movement.
+  final DateTime? financialReversedAt;
+
   final String category;
   final String subcategory;
 
@@ -188,14 +203,17 @@ class TransactionModel {
     required this.value,
     required this.type,
     required this.date,
+    this.dueDate,
+    DateTime? createdAt,
     required this.walletId,
+    this.createdByUserId,
     this.consumerId,
     this.paidByMemberId,
+    this.plannedPayerMemberId,
     this.purchaseFor = 'self',
     this.splitType = 'none',
     this.memberShares = const {},
-    this.confirmationStatus =
-        SharedTransactionConfirmationStatus.accepted,
+    this.confirmationStatus = SharedTransactionConfirmationStatus.accepted,
     this.confirmationRequestedAt,
     this.confirmationResolvedAt,
     this.confirmationRespondedByMemberId,
@@ -215,17 +233,28 @@ class TransactionModel {
     this.paymentSourceId,
     this.financialStatus = 'settled',
     this.financialSettledAt,
+    this.financialReversedAt,
     required this.category,
     required this.subcategory,
     this.notes,
     this.items = const [],
-  });
+  }) : createdAt = createdAt ?? DateTime.now();
 
   bool get isFinanciallySettled => financialStatus == 'settled';
 
   bool get isFinanciallyPending => financialStatus == 'pending';
 
   bool get isSettledByInvoice => financialStatus == 'invoice';
+
+  bool get isFinanciallyReversed => financialStatus == 'reversed';
+
+  String get financialStatusLabel => isFinanciallySettled
+      ? 'Efetivada'
+      : isFinanciallyPending
+      ? 'Prevista'
+      : isFinanciallyReversed
+      ? 'Estornada'
+      : 'Em fatura';
 
   /// Retorna verdadeiro quando a transação possui
   /// algum tipo de divisão entre membros.
@@ -242,10 +271,7 @@ class TransactionModel {
   /// Retorna verdadeiro quando a transação representa
   /// uma despesa compartilhada entre membros.
   bool get isSharedExpense {
-    return type == 'expense' &&
-        !isSettlement &&
-        hasFinancialSplit &&
-        isForBoth;
+    return type == 'expense' && !isSettlement && hasFinancialSplit && isForBoth;
   }
 
   /// Indica que a despesa compartilhada ainda aguarda
@@ -325,28 +351,27 @@ class TransactionModel {
       'value': value,
       'type': type,
       'date': date.toIso8601String(),
+      if (dueDate != null) 'dueDate': dueDate!.toIso8601String(),
+      'createdAt': createdAt.toIso8601String(),
       'walletId': walletId,
+      'createdByUserId': createdByUserId,
       'consumerId': consumerId,
       'paidByMemberId': paidByMemberId,
+      'plannedPayerMemberId': plannedPayerMemberId,
       'purchaseFor': purchaseFor,
       'splitType': splitType,
       'memberShares': memberShares,
       'confirmationStatus': confirmationStatus.value,
-      'confirmationRequestedAt':
-          confirmationRequestedAt?.toIso8601String(),
-      'confirmationResolvedAt':
-          confirmationResolvedAt?.toIso8601String(),
-      'confirmationRespondedByMemberId':
-          confirmationRespondedByMemberId,
+      'confirmationRequestedAt': confirmationRequestedAt?.toIso8601String(),
+      'confirmationResolvedAt': confirmationResolvedAt?.toIso8601String(),
+      'confirmationRespondedByMemberId': confirmationRespondedByMemberId,
       'isSettlement': isSettlement,
       'settlementId': settlementId,
       'isRecurring': isRecurring,
       'recurringId': recurringId,
       'recurringFrequency': recurringFrequency,
-      'recurringStartDate':
-          recurringStartDate?.toIso8601String(),
-      'recurringEndDate':
-          recurringEndDate?.toIso8601String(),
+      'recurringStartDate': recurringStartDate?.toIso8601String(),
+      'recurringEndDate': recurringEndDate?.toIso8601String(),
       'recurringNeverEnds': recurringNeverEnds,
       'paymentMethod': paymentMethod,
       'isInstallment': isInstallment,
@@ -356,6 +381,7 @@ class TransactionModel {
       'paymentSourceId': paymentSourceId,
       'financialStatus': financialStatus,
       'financialSettledAt': financialSettledAt?.toIso8601String(),
+      'financialReversedAt': financialReversedAt?.toIso8601String(),
       'category': category,
       'subcategory': subcategory,
       'notes': notes,
@@ -363,9 +389,7 @@ class TransactionModel {
     };
   }
 
-  factory TransactionModel.fromMap(
-    Map<String, dynamic> map,
-  ) {
+  factory TransactionModel.fromMap(Map<String, dynamic> map) {
     final rawItems = map['items'];
     final rawMemberShares = map['memberShares'];
 
@@ -375,59 +399,53 @@ class TransactionModel {
       value: _parseDouble(map['value']),
       type: map['type']?.toString() ?? 'expense',
       date: _parseDateTime(map['date']) ?? DateTime.now(),
+      dueDate: _parseDateTime(map['dueDate']),
+      createdAt:
+          _parseDateTime(map['createdAt']) ??
+          _parseDateTime(map['date']) ??
+          DateTime.now(),
       walletId: map['walletId']?.toString() ?? 'principal',
+      createdByUserId: _parseNullableString(map['createdByUserId']),
       consumerId: map['consumerId']?.toString(),
       paidByMemberId: map['paidByMemberId']?.toString(),
+      plannedPayerMemberId: _parseNullableString(map['plannedPayerMemberId']),
       purchaseFor: map['purchaseFor']?.toString() ?? 'self',
       splitType: map['splitType']?.toString() ?? 'none',
       memberShares: _parseMemberShares(rawMemberShares),
-      confirmationStatus:
-          SharedTransactionConfirmationStatus.fromValue(
+      confirmationStatus: SharedTransactionConfirmationStatus.fromValue(
         map['confirmationStatus'],
       ),
-      confirmationRequestedAt:
-          _parseDateTime(map['confirmationRequestedAt']),
-      confirmationResolvedAt:
-          _parseDateTime(map['confirmationResolvedAt']),
-      confirmationRespondedByMemberId:
-          map['confirmationRespondedByMemberId']?.toString(),
+      confirmationRequestedAt: _parseDateTime(map['confirmationRequestedAt']),
+      confirmationResolvedAt: _parseDateTime(map['confirmationResolvedAt']),
+      confirmationRespondedByMemberId: map['confirmationRespondedByMemberId']
+          ?.toString(),
       isSettlement: _parseBool(map['isSettlement']),
       settlementId: map['settlementId']?.toString(),
       isRecurring: _parseBool(map['isRecurring']),
       recurringId: map['recurringId']?.toString(),
-      recurringFrequency:
-          map['recurringFrequency']?.toString(),
-      recurringStartDate:
-          _parseDateTime(map['recurringStartDate']),
-      recurringEndDate:
-          _parseDateTime(map['recurringEndDate']),
-      recurringNeverEnds:
-          map['recurringNeverEnds'] == null
-              ? true
-              : _parseBool(map['recurringNeverEnds']),
-      paymentMethod:
-          _parseNullableString(map['paymentMethod']),
+      recurringFrequency: map['recurringFrequency']?.toString(),
+      recurringStartDate: _parseDateTime(map['recurringStartDate']),
+      recurringEndDate: _parseDateTime(map['recurringEndDate']),
+      recurringNeverEnds: map['recurringNeverEnds'] == null
+          ? true
+          : _parseBool(map['recurringNeverEnds']),
+      paymentMethod: _parseNullableString(map['paymentMethod']),
       isInstallment: _parseBool(map['isInstallment']),
-      installmentCount:
-          _parseNullableInt(map['installmentCount']),
-      installmentNumber:
-          _parseNullableInt(map['installmentNumber']),
-      installmentGroupId:
-          _parseNullableString(map['installmentGroupId']),
-      paymentSourceId:
-          _parseNullableString(map['paymentSourceId']),
+      installmentCount: _parseNullableInt(map['installmentCount']),
+      installmentNumber: _parseNullableInt(map['installmentNumber']),
+      installmentGroupId: _parseNullableString(map['installmentGroupId']),
+      paymentSourceId: _parseNullableString(map['paymentSourceId']),
       financialStatus: _parseFinancialStatus(map),
-      financialSettledAt:
-          _parseDateTime(map['financialSettledAt']),
+      financialSettledAt: _parseDateTime(map['financialSettledAt']),
+      financialReversedAt: _parseDateTime(map['financialReversedAt']),
       category: map['category']?.toString() ?? 'Sem categoria',
-      subcategory:
-          map['subcategory']?.toString() ?? 'Sem subcategoria',
+      subcategory: map['subcategory']?.toString() ?? 'Sem subcategoria',
       notes: _parseNullableString(map['notes']),
       items: rawItems is List
           ? rawItems
-              .whereType<Map<String, dynamic>>()
-              .map(TransactionItemModel.fromMap)
-              .toList()
+                .whereType<Map<String, dynamic>>()
+                .map(TransactionItemModel.fromMap)
+                .toList()
           : const [],
     );
   }
@@ -438,9 +456,13 @@ class TransactionModel {
     double? value,
     String? type,
     DateTime? date,
+    DateTime? dueDate,
+    DateTime? createdAt,
     String? walletId,
+    String? createdByUserId,
     String? consumerId,
     String? paidByMemberId,
+    String? plannedPayerMemberId,
     String? purchaseFor,
     String? splitType,
     Map<String, double>? memberShares,
@@ -471,6 +493,8 @@ class TransactionModel {
     String? financialStatus,
     DateTime? financialSettledAt,
     bool clearFinancialSettledAt = false,
+    DateTime? financialReversedAt,
+    bool clearFinancialReversedAt = false,
     String? category,
     String? subcategory,
     String? notes,
@@ -483,39 +507,38 @@ class TransactionModel {
       value: value ?? this.value,
       type: type ?? this.type,
       date: date ?? this.date,
+      dueDate: dueDate ?? this.dueDate,
+      createdAt: createdAt ?? this.createdAt,
       walletId: walletId ?? this.walletId,
+      createdByUserId: createdByUserId ?? this.createdByUserId,
       consumerId: consumerId ?? this.consumerId,
       paidByMemberId: paidByMemberId ?? this.paidByMemberId,
+      plannedPayerMemberId: plannedPayerMemberId ?? this.plannedPayerMemberId,
       purchaseFor: purchaseFor ?? this.purchaseFor,
       splitType: splitType ?? this.splitType,
       memberShares: memberShares ?? this.memberShares,
-      confirmationStatus:
-          confirmationStatus ?? this.confirmationStatus,
+      confirmationStatus: confirmationStatus ?? this.confirmationStatus,
       confirmationRequestedAt:
           confirmationRequestedAt ?? this.confirmationRequestedAt,
       confirmationResolvedAt:
           confirmationResolvedAt ?? this.confirmationResolvedAt,
       confirmationRespondedByMemberId:
           confirmationRespondedByMemberId ??
-              this.confirmationRespondedByMemberId,
+          this.confirmationRespondedByMemberId,
       isSettlement: isSettlement ?? this.isSettlement,
       settlementId: settlementId ?? this.settlementId,
       isRecurring: isRecurring ?? this.isRecurring,
       recurringId: recurringId ?? this.recurringId,
-      recurringFrequency:
-          recurringFrequency ?? this.recurringFrequency,
-      recurringStartDate:
-          recurringStartDate ?? this.recurringStartDate,
+      recurringFrequency: recurringFrequency ?? this.recurringFrequency,
+      recurringStartDate: recurringStartDate ?? this.recurringStartDate,
       recurringEndDate: clearRecurringEndDate
           ? null
           : recurringEndDate ?? this.recurringEndDate,
-      recurringNeverEnds:
-          recurringNeverEnds ?? this.recurringNeverEnds,
+      recurringNeverEnds: recurringNeverEnds ?? this.recurringNeverEnds,
       paymentMethod: clearPaymentMethod
           ? null
           : paymentMethod ?? this.paymentMethod,
-      isInstallment:
-          isInstallment ?? this.isInstallment,
+      isInstallment: isInstallment ?? this.isInstallment,
       installmentCount: clearInstallmentCount
           ? null
           : installmentCount ?? this.installmentCount,
@@ -532,6 +555,9 @@ class TransactionModel {
       financialSettledAt: clearFinancialSettledAt
           ? null
           : financialSettledAt ?? this.financialSettledAt,
+      financialReversedAt: clearFinancialReversedAt
+          ? null
+          : financialReversedAt ?? this.financialReversedAt,
       category: category ?? this.category,
       subcategory: subcategory ?? this.subcategory,
       notes: clearNotes ? null : notes ?? this.notes,
@@ -542,16 +568,13 @@ class TransactionModel {
   static String _parseFinancialStatus(Map<String, dynamic> map) {
     final status = map['financialStatus']?.toString().trim();
 
-    if (status == 'pending' ||
-        status == 'settled' ||
-        status == 'invoice') {
+    if (status == 'pending' || status == 'settled' || status == 'invoice' ||
+        status == 'reversed') {
       return status!;
     }
 
     final paymentMethod = map['paymentMethod']?.toString();
-    final installmentNumber = _parseNullableInt(
-      map['installmentNumber'],
-    );
+    final installmentNumber = _parseNullableInt(map['installmentNumber']);
 
     if (paymentMethod == 'creditCard') {
       return 'invoice';
@@ -559,8 +582,7 @@ class TransactionModel {
 
     if (paymentMethod == 'boleto' ||
         paymentMethod == 'carne' ||
-        ((_parseBool(map['isInstallment'])) &&
-            (installmentNumber ?? 1) > 1)) {
+        ((_parseBool(map['isInstallment'])) && (installmentNumber ?? 1) > 1)) {
       return 'pending';
     }
 

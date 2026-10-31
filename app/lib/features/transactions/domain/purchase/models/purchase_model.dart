@@ -5,6 +5,9 @@ class PurchaseModel {
   final String userId;
   final String walletId;
 
+  /// Contexto de consumo da compra. Compras antigas podem não ter escopo.
+  final String? scopeId;
+
   final String? merchantId;
   final String merchantName;
 
@@ -25,6 +28,7 @@ class PurchaseModel {
     required this.id,
     required this.userId,
     required this.walletId,
+    this.scopeId,
     this.merchantId,
     required this.merchantName,
     required this.financialCategory,
@@ -42,6 +46,7 @@ class PurchaseModel {
     String? id,
     String? userId,
     String? walletId,
+    String? scopeId,
     String? merchantId,
     String? merchantName,
     String? financialCategory,
@@ -58,11 +63,11 @@ class PurchaseModel {
       id: id ?? this.id,
       userId: userId ?? this.userId,
       walletId: walletId ?? this.walletId,
+      scopeId: scopeId ?? this.scopeId,
       merchantId: merchantId ?? this.merchantId,
       merchantName: merchantName ?? this.merchantName,
       financialCategory: financialCategory ?? this.financialCategory,
-      financialSubcategory:
-          financialSubcategory ?? this.financialSubcategory,
+      financialSubcategory: financialSubcategory ?? this.financialSubcategory,
       items: items ?? this.items,
       subtotal: subtotal ?? this.subtotal,
       discount: discount ?? this.discount,
@@ -78,6 +83,7 @@ class PurchaseModel {
       'id': id,
       'userId': userId,
       'walletId': walletId,
+      'scopeId': scopeId,
       'merchantId': merchantId,
       'merchantName': merchantName,
       'financialCategory': financialCategory,
@@ -97,28 +103,40 @@ class PurchaseModel {
       id: map['id'] ?? '',
       userId: map['userId'] ?? '',
       walletId: map['walletId'] ?? '',
+      scopeId: _optionalText(map['scopeId']),
       merchantId: map['merchantId'],
       merchantName: map['merchantName'] ?? '',
       financialCategory: map['financialCategory'] ?? 'Sem categoria',
-      financialSubcategory:
-          map['financialSubcategory'] ?? 'Sem subcategoria',
+      financialSubcategory: map['financialSubcategory'] ?? 'Sem subcategoria',
       items: (map['items'] as List<dynamic>? ?? [])
           .map(
-            (item) => PurchaseItemModel.fromMap(
-              Map<String, dynamic>.from(item),
-            ),
+            (item) =>
+                PurchaseItemModel.fromMap(Map<String, dynamic>.from(item)),
           )
           .toList(),
       subtotal: (map['subtotal'] ?? 0).toDouble(),
       discount: (map['discount'] ?? 0).toDouble(),
       total: (map['total'] ?? 0).toDouble(),
-      purchaseDate: DateTime.parse(map['purchaseDate']),
-      createdAt: DateTime.parse(map['createdAt']),
-      updatedAt: DateTime.parse(map['updatedAt']),
+      purchaseDate: _dateTime(map['purchaseDate']),
+      createdAt: _dateTime(map['createdAt']),
+      updatedAt: _dateTime(map['updatedAt']),
     );
   }
 
   bool get hasItems => items.isNotEmpty;
 
   int get itemCount => items.length;
+
+  static String? _optionalText(dynamic value) {
+    final text = value?.toString().trim();
+    return text == null || text.isEmpty ? null : text;
+  }
+
+  static DateTime _dateTime(dynamic value) {
+    if (value is DateTime) {
+      return value;
+    }
+    return DateTime.tryParse(value?.toString() ?? '') ??
+        DateTime.fromMillisecondsSinceEpoch(0);
+  }
 }

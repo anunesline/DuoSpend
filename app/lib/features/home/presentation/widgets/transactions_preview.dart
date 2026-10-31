@@ -26,10 +26,7 @@ class TransactionsPreview extends StatelessWidget {
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Text(
               'Nenhuma movimentação encontrada.',
-              style: TextStyle(
-                color: DuoColors.textSecondary,
-                fontSize: 13,
-              ),
+              style: TextStyle(color: DuoColors.textSecondary, fontSize: 13),
             ),
           ),
         ),
@@ -42,9 +39,7 @@ class TransactionsPreview extends StatelessWidget {
       child: Column(
         children: [
           for (var i = 0; i < previewTransactions.length; i++) ...[
-            _TransactionPreviewTile(
-              transaction: previewTransactions[i],
-            ),
+            _TransactionPreviewTile(transaction: previewTransactions[i]),
             if (i != previewTransactions.length - 1)
               Container(
                 height: 1,
@@ -61,9 +56,7 @@ class TransactionsPreview extends StatelessWidget {
 class _TransactionPreviewTile extends StatelessWidget {
   final TransactionModel transaction;
 
-  const _TransactionPreviewTile({
-    required this.transaction,
-  });
+  const _TransactionPreviewTile({required this.transaction});
 
   @override
   Widget build(BuildContext context) {
@@ -71,25 +64,18 @@ class _TransactionPreviewTile extends StatelessWidget {
     final visual = _resolveCategoryVisual(transaction);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: 13,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
-            width: 44,
-            height: 44,
+            width: 46,
+            height: 46,
             decoration: BoxDecoration(
               color: visual.color.withValues(alpha: .14),
               shape: BoxShape.circle,
             ),
-            child: Icon(
-              visual.icon,
-              color: visual.color,
-              size: 20,
-            ),
+            child: Icon(visual.icon, color: visual.color, size: 21),
           ),
           const SizedBox(width: 13),
           Expanded(
@@ -101,7 +87,7 @@ class _TransactionPreviewTile extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 14,
+                    fontSize: 15,
                     fontWeight: FontWeight.w700,
                     color: DuoColors.textPrimary,
                   ),
@@ -115,7 +101,7 @@ class _TransactionPreviewTile extends StatelessWidget {
                     Text(
                       _formatDate(transaction.date),
                       style: const TextStyle(
-                        fontSize: 11.5,
+                        fontSize: 12,
                         color: DuoColors.textSecondary,
                       ),
                     ),
@@ -124,9 +110,7 @@ class _TransactionPreviewTile extends StatelessWidget {
                       color: visual.color,
                     ),
                     if (transaction.isSharedExpense)
-                      _ConfirmationStatusChip(
-                        transaction: transaction,
-                      ),
+                      _ConfirmationStatusChip(transaction: transaction),
                   ],
                 ),
               ],
@@ -137,11 +121,9 @@ class _TransactionPreviewTile extends StatelessWidget {
             '${isIncome ? '+' : '-'} '
             'R\$ ${transaction.value.toStringAsFixed(2).replaceAll('.', ',')}',
             style: TextStyle(
-              color: isIncome
-                  ? DuoColors.success
-                  : DuoColors.error,
+              color: isIncome ? DuoColors.success : DuoColors.error,
               fontWeight: FontWeight.w800,
-              fontSize: 13.5,
+              fontSize: 14,
             ),
           ),
         ],
@@ -178,18 +160,12 @@ class _CategoryChip extends StatelessWidget {
   final String label;
   final Color color;
 
-  const _CategoryChip({
-    required this.label,
-    required this.color,
-  });
+  const _CategoryChip({required this.label, required this.color});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 8,
-        vertical: 3,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: color.withValues(alpha: .14),
         borderRadius: BorderRadius.circular(999),
@@ -211,19 +187,14 @@ class _CategoryChip extends StatelessWidget {
 class _ConfirmationStatusChip extends StatelessWidget {
   final TransactionModel transaction;
 
-  const _ConfirmationStatusChip({
-    required this.transaction,
-  });
+  const _ConfirmationStatusChip({required this.transaction});
 
   @override
   Widget build(BuildContext context) {
     final status = _resolveStatus();
 
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 8,
-        vertical: 3,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: status.color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(999),
@@ -231,11 +202,7 @@ class _ConfirmationStatusChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            status.icon,
-            size: 12,
-            color: status.color,
-          ),
+          Icon(status.icon, size: 12, color: status.color),
           const SizedBox(width: 4),
           Text(
             status.label,
@@ -296,10 +263,7 @@ class _CategoryVisual {
 
 _CategoryVisual _resolveCategoryVisual(TransactionModel transaction) {
   if (transaction.type == 'income') {
-    return const _CategoryVisual(
-      Icons.attach_money_rounded,
-      DuoColors.success,
-    );
+    return const _CategoryVisual(Icons.attach_money_rounded, DuoColors.success);
   }
 
   final haystack = [
@@ -321,10 +285,7 @@ _CategoryVisual _resolveCategoryVisual(TransactionModel transaction) {
       haystack.contains('lanchonete') ||
       haystack.contains('padaria') ||
       haystack.contains('delivery')) {
-    return const _CategoryVisual(
-      Icons.restaurant_rounded,
-      DuoColors.warning,
-    );
+    return const _CategoryVisual(Icons.restaurant_rounded, DuoColors.warning);
   }
 
   if (haystack.contains('combust') ||
@@ -343,10 +304,7 @@ _CategoryVisual _resolveCategoryVisual(TransactionModel transaction) {
   if (haystack.contains('saúde') ||
       haystack.contains('farmácia') ||
       haystack.contains('médico')) {
-    return const _CategoryVisual(
-      Icons.local_hospital_rounded,
-      DuoColors.error,
-    );
+    return const _CategoryVisual(Icons.local_hospital_rounded, DuoColors.error);
   }
 
   if (haystack.contains('lazer') ||

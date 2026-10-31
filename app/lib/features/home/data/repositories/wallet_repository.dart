@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/wallet_model.dart';
@@ -35,21 +36,38 @@ class WalletRepository {
     return _getLegacyMainWallet(userId);
   }
 
-  Future<List<WalletModel>> getUserWallets() async {
+  Future<List<WalletModel>> getUserWallets() async =>
+      (await getAllUserWallets())
+          .where((wallet) => !wallet.isArchived)
+          .toList();
+
+  /// Includes archived records for history and account management.
+  Future<List<WalletModel>> getAllUserWallets() async {
     final userId = currentUserId;
 
     if (userId == null) {
       return [];
     }
 
-    final walletsSnapshot = await _firestore
+    // Firestore rules are not filters. Keep each query aligned with one
+    // persisted authorization predicate instead of issuing a broad query and
+    // filtering private wallets in Dart.
+    final ownedSnapshot = await _firestore
         .collection(_walletsCollection)
+        .where('type', isEqualTo: WalletType.individual.value)
+        .where('ownerId', isEqualTo: userId)
+        .get();
+    final memberSnapshot = await _firestore
+        .collection(_walletsCollection)
+        .where('type', isEqualTo: WalletType.shared.value)
         .where('memberIds', arrayContains: userId)
         .get();
 
-    final wallets = walletsSnapshot.docs
-        .map(_walletFromDocument)
-        .toList(growable: true);
+    final walletsById = <String, WalletModel>{};
+    for (final document in [...ownedSnapshot.docs, ...memberSnapshot.docs]) {
+      walletsById[document.id] = _walletFromDocument(document);
+    }
+    final wallets = walletsById.values.toList(growable: true);
 
     final legacyMainWallet = await _getLegacyMainWallet(userId);
 
@@ -61,6 +79,28 @@ class WalletRepository {
     wallets.sort(_compareWallets);
 
     return List<WalletModel>.unmodifiable(wallets);
+  }
+
+  /// Home preference must never change the meaning of the legacy ID principal.
+  Future<WalletModel?> getHomeWallet() async {
+    final userId = currentUserId;
+    if (userId == null) return null;
+    final wallets = await getUserWallets();
+    final profile = await _firestore
+        .collection(_usersCollection)
+        .doc(userId)
+        .get();
+    return resolveHomeWallet(
+      wallets.where((w) => w.isOwner(userId)).toList(),
+      profile.data()?['primaryWalletId']?.toString(),
+    );
+  }
+
+  static WalletModel? resolveHomeWallet(
+    List<WalletModel> wallets,
+    String? preferredId,
+  ) {
+    return resolvePrimaryAccount(wallets, preferredId);
   }
 
   Future<List<WalletModel>> getIndividualWallets() async {
@@ -88,7 +128,8 @@ class WalletRepository {
     }
 
     if (normalizedWalletId == _mainWalletId) {
-      final mainWallet = await getMainWallet();
+      final mainWallet =
+          await _getLegacyMainWallet(userId) ?? await getMainWallet();
 
       if (mainWallet != null && mainWallet.hasMember(userId)) {
         return mainWallet;
@@ -115,9 +156,7 @@ class WalletRepository {
     return wallet;
   }
 
-  Future<WalletModel?> getFinancialWalletForMember(
-    String memberId,
-  ) async {
+  Future<WalletModel?> getFinancialWalletForMember(String memberId) async {
     _requireAuthenticatedUserId();
 
     final normalizedMemberId = memberId.trim();
@@ -130,9 +169,7 @@ class WalletRepository {
       );
     }
 
-    final modernWallet = await _getModernMainWallet(
-      normalizedMemberId,
-    );
+    final modernWallet = await _getModernMainWallet(normalizedMemberId);
 
     if (modernWallet != null) {
       return modernWallet;
@@ -208,9 +245,8 @@ class WalletRepository {
     );
 
     if (_isLegacyMainWallet(normalizedWallet)) {
-      await _legacyMainWalletReference(
-        userId,
-      ).set(normalizedWallet.toMap(), SetOptions(merge: true));
+      await _legacyMainWalletReference(userId)
+          .set(normalizedWallet.toMap(), SetOptions(merge: true));
 
       return;
     }
@@ -229,53 +265,9 @@ class WalletRepository {
     double balance, {
     String walletId = _mainWalletId,
   }) async {
-    final userId = _requireAuthenticatedUserId();
-    final normalizedWalletId = _normalizeWalletId(walletId);
-    final walletReference = await _resolveWalletReference(
-      userId: userId,
-      walletId: normalizedWalletId,
-    );
-
-    await _firestore.runTransaction((transaction) async {
-      final walletDocument = await transaction.get(walletReference);
-
-      _validateWalletAccess(
-        document: walletDocument,
-        userId: userId,
-        isLegacyMainWallet: _isLegacyMainWalletReference(
-          reference: walletReference,
-          userId: userId,
-        ),
-      );
-
-      transaction.update(walletReference, {
-        'balance': balance,
-        'updatedAt': DateTime.now().toIso8601String(),
-      });
-    });
-  }
-
-  Future<void> incrementBalance(
-    double amount, {
-    String walletId = _mainWalletId,
-  }) async {
-    _validateBalanceAmount(amount);
-
-    await _changeBalanceAtomically(
-      amount: amount,
-      walletId: walletId,
-    );
-  }
-
-  Future<void> decrementBalance(
-    double amount, {
-    String walletId = _mainWalletId,
-  }) async {
-    _validateBalanceAmount(amount);
-
-    await _changeBalanceAtomically(
-      amount: -amount,
-      walletId: walletId,
+    throw UnsupportedError(
+      'Ajustes diretos de saldo foram desativados. '
+      'Use uma operação financeira auditável.',
     );
   }
 
@@ -353,39 +345,19 @@ class WalletRepository {
       );
     }
 
-    await _firestore.collection(_walletsCollection).doc(wallet.id).update({
-      'memberIds': FieldValue.arrayRemove([normalizedMemberId]),
-      'updatedAt': DateTime.now().toIso8601String(),
+    await FirebaseFunctions.instance.httpsCallable('removeSharedMember').call({
+      'walletId': wallet.id,
+      'memberId': normalizedMemberId,
     });
   }
 
-  Future<void> _changeBalanceAtomically({
-    required double amount,
-    required String walletId,
-  }) async {
-    final userId = _requireAuthenticatedUserId();
-    final normalizedWalletId = _normalizeWalletId(walletId);
-    final walletReference = await _resolveWalletReference(
-      userId: userId,
-      walletId: normalizedWalletId,
-    );
-
-    await _firestore.runTransaction((transaction) async {
-      final walletDocument = await transaction.get(walletReference);
-
-      _validateWalletAccess(
-        document: walletDocument,
-        userId: userId,
-        isLegacyMainWallet: _isLegacyMainWalletReference(
-          reference: walletReference,
-          userId: userId,
-        ),
-      );
-
-      transaction.update(walletReference, {
-        'balance': FieldValue.increment(amount),
-        'updatedAt': DateTime.now().toIso8601String(),
-      });
+  Future<void> leaveSharedWallet({required String walletId}) async {
+    final normalizedWalletId = walletId.trim();
+    if (normalizedWalletId.isEmpty) {
+      throw ArgumentError.value(walletId, 'walletId');
+    }
+    await FirebaseFunctions.instance.httpsCallable('leaveSharedWallet').call({
+      'walletId': normalizedWalletId,
     });
   }
 
@@ -395,6 +367,11 @@ class WalletRepository {
   }) async {
     if (walletId != _mainWalletId) {
       return _firestore.collection(_walletsCollection).doc(walletId);
+    }
+
+    // principal is an actual legacy account when that document exists.
+    if (await _getLegacyMainWallet(userId) != null) {
+      return _legacyMainWalletReference(userId);
     }
 
     final modernWallet = await _getModernMainWallet(userId);
@@ -451,16 +428,6 @@ class WalletRepository {
     return normalizedWalletId;
   }
 
-  void _validateBalanceAmount(double amount) {
-    if (!amount.isFinite || amount < 0) {
-      throw ArgumentError.value(
-        amount,
-        'amount',
-        'O valor precisa ser finito e maior ou igual a zero.',
-      );
-    }
-  }
-
   Future<WalletModel?> _getModernMainWallet(String userId) async {
     final snapshot = await _firestore
         .collection(_walletsCollection)
@@ -489,6 +456,8 @@ class WalletRepository {
         ? data['id']
         : _mainWalletId;
 
+    data['createdAt'] ??= DateTime.fromMillisecondsSinceEpoch(0)
+        .toIso8601String();
     data['type'] = WalletType.individual.value;
     data['ownerId'] = data['ownerId']?.toString().trim().isNotEmpty == true
         ? data['ownerId']
@@ -521,6 +490,8 @@ class WalletRepository {
       data['id'] = document.id;
     }
 
+    data['createdAt'] ??= DateTime.fromMillisecondsSinceEpoch(0)
+        .toIso8601String();
     return WalletModel.fromMap(data);
   }
 

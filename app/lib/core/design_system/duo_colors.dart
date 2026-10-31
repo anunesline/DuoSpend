@@ -3,6 +3,19 @@ import 'package:flutter/material.dart';
 class DuoColors {
   DuoColors._();
 
+  // Orbit V3.2
+  static const orbitBackground = Color(0xFF010210);
+  static const orbitSurface = Color(0xFF060B1B);
+  static const orbitCardSurface = Color(0xE8060B1B);
+  static const orbitBorder = Color(0xFF20283A);
+  static const orbitTextPrimary = Color(0xFFF9F5FD);
+  static const orbitTextSecondary = Color(0xFFF5F3FC);
+  static const orbitAccent = Color(0xFFA16FF0);
+
+  static const orbitCardShadow = [
+    BoxShadow(color: Color(0x33000000), blurRadius: 16, offset: Offset(0, 8)),
+  ];
+
   // Backgrounds
   static const background = Color(0xFF0D0F14);
   static const surface = Color(0xFF171A22);
@@ -40,28 +53,19 @@ class DuoColors {
   static const primaryGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [
-      Color(0xFF8B6BFF),
-      Color(0xFF6A4CFF),
-    ],
+    colors: [Color(0xFF8B6BFF), Color(0xFF6A4CFF)],
   );
 
   static const successGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [
-      Color(0xFF4BE7A6),
-      Color(0xFF2ECF86),
-    ],
+    colors: [Color(0xFF4BE7A6), Color(0xFF2ECF86)],
   );
 
   static const cardGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [
-      Color(0xFF1C2030),
-      Color(0xFF141821),
-    ],
+    colors: [Color(0xFF1C2030), Color(0xFF141821)],
   );
 
   // Hero card (balance) — deeper, more saturated purple than
@@ -69,34 +73,31 @@ class DuoColors {
   static const heroGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [
-      Color(0xFF2E2358),
-      Color(0xFF15111F),
-    ],
+    colors: [Color(0xFF2E2358), Color(0xFF15111F)],
   );
 
   // Shadows
   static List<BoxShadow> get softShadow => [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: 0.22),
-          blurRadius: 24,
-          offset: const Offset(0, 12),
-        ),
-      ];
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.22),
+      blurRadius: 24,
+      offset: const Offset(0, 12),
+    ),
+  ];
 
   static List<BoxShadow> get primaryGlow => [
-        BoxShadow(
-          color: primary.withValues(alpha: 0.28),
-          blurRadius: 26,
-          spreadRadius: 1,
-        ),
-      ];
+    BoxShadow(
+      color: primary.withValues(alpha: 0.28),
+      blurRadius: 26,
+      spreadRadius: 1,
+    ),
+  ];
 
   static List<BoxShadow> get successGlow => [
-        BoxShadow(
-          color: success.withValues(alpha: 0.28),
-          blurRadius: 24,
-          spreadRadius: 1,
-        ),
-      ];
+    BoxShadow(
+      color: success.withValues(alpha: 0.28),
+      blurRadius: 24,
+      spreadRadius: 1,
+    ),
+  ];
 }

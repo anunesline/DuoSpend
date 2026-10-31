@@ -3,11 +3,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../domain/models/household_routine.dart';
 import '../../domain/repositories/household_routine_repository.dart';
 
-class FirestoreHouseholdRoutineRepository implements HouseholdRoutineRepository {
+class FirestoreHouseholdRoutineRepository
+    implements HouseholdRoutineRepository {
   final FirebaseFirestore firestore;
 
   FirestoreHouseholdRoutineRepository({FirebaseFirestore? firestore})
-      : firestore = firestore ?? FirebaseFirestore.instance;
+    : firestore = firestore ?? FirebaseFirestore.instance;
 
   CollectionReference<Map<String, dynamic>> get _collection =>
       firestore.collection('household_routines');
@@ -16,6 +17,10 @@ class FirestoreHouseholdRoutineRepository implements HouseholdRoutineRepository 
   Future<void> saveRoutine(HouseholdRoutine routine) async {
     await _collection.doc(routine.id).set(routine.toMap());
   }
+
+  @override
+  Future<void> deleteRoutine(String routineId) =>
+      _collection.doc(routineId).delete();
 
   @override
   Future<HouseholdRoutine?> getRoutineById(String routineId) async {
@@ -31,12 +36,16 @@ class FirestoreHouseholdRoutineRepository implements HouseholdRoutineRepository 
 
   @override
   Future<List<HouseholdRoutine>> getRoutinesByScope(String scopeId) async {
-    final snapshot = await _collection.where('scopeId', isEqualTo: scopeId).get();
+    final snapshot = await _collection
+        .where('scopeId', isEqualTo: scopeId)
+        .get();
     final routines = snapshot.docs
         .map((doc) => HouseholdRoutine.fromMap(doc.data()))
         .toList();
 
-    routines.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    routines.sort(
+      (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    );
     return routines;
   }
 }

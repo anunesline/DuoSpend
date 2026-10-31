@@ -1,4 +1,7 @@
+enum CardModality { credit, balance }
+
 class CreditCardModel {
+  static const _unset = Object();
   final String id;
 
   /// Identificador do membro proprietário/responsável pelo cartão.
@@ -8,7 +11,7 @@ class CreditCardModel {
   ///
   /// Serve como vínculo com a instituição financeira, mas NÃO significa
   /// que compras no crédito devam movimentar o saldo desta conta.
-  final String walletId;
+  final String? walletId;
 
   /// Nome exibido para o usuário.
   ///
@@ -18,17 +21,30 @@ class CreditCardModel {
   /// Últimos dígitos do cartão, quando informados.
   final String? lastFourDigits;
 
-  /// Limite total concedido ao cartão.
-  final double creditLimit;
+  /// Modalidade financeira do instrumento. Documentos antigos são crédito.
+  final CardModality modality;
+
+  /// Modalidades financeiras suportadas by this instrument. Older documents
+  /// only have [modality] and are promoted to the corresponding capability.
+  final Set<CardModality> supportedModalities;
+
+  /// Whether this card can be selected from the shared household context.
+  final bool sharedWithHousehold;
+
+  /// Limite total concedido ao cartão de crédito.
+  final double? creditLimit;
 
   /// Valor atualmente comprometido por compras/faturas.
   final double usedLimit;
 
   /// Dia de fechamento da fatura.
-  final int closingDay;
+  final int? closingDay;
 
   /// Dia de vencimento da fatura.
-  final int dueDay;
+  final int? dueDay;
+
+  /// Saldo disponível de cartões de benefício, VR/VA e pré-pagos.
+  final double? balanceAmount;
 
   /// Permite desativar um cartão sem perder seu histórico.
   final bool isActive;
@@ -36,18 +52,22 @@ class CreditCardModel {
   const CreditCardModel({
     required this.id,
     required this.ownerMemberId,
-    required this.walletId,
+    this.walletId,
     required this.name,
     this.lastFourDigits,
-    required this.creditLimit,
+    this.modality = CardModality.credit,
+    this.supportedModalities = const {},
+    this.sharedWithHousehold = false,
+    this.creditLimit,
     this.usedLimit = 0,
-    required this.closingDay,
-    required this.dueDay,
+    this.closingDay,
+    this.dueDay,
+    this.balanceAmount,
     this.isActive = true,
   });
 
   double get availableLimit {
-    final available = creditLimit - usedLimit;
+    final available = (creditLimit ?? 0) - usedLimit;
 
     if (available <= 0) {
       return 0;
@@ -59,6 +79,16 @@ class CreditCardModel {
   bool get hasAvailableLimit {
     return availableLimit > 0;
   }
+
+  bool get isCredit => modality == CardModality.credit;
+  bool get isBalance => modality == CardModality.balance;
+  bool supports(CardModality value) => supportedModalities.isEmpty
+      ? value == modality
+      : supportedModalities.contains(value);
+
+  double get availableBalance => balanceAmount ?? 0;
+
+  bool canSpendBalance(double value) => value > 0 && value <= availableBalance;
 
   bool canPurchase(double value) {
     return value > 0 && value <= availableLimit;
@@ -75,57 +105,79 @@ class CreditCardModel {
       'usedLimit': usedLimit,
       'closingDay': closingDay,
       'dueDay': dueDay,
+      'modality': modality.name,
+      'supportedModalities': supportedModalities
+          .map((item) => item.name)
+          .toList(),
+      'sharedWithHousehold': sharedWithHousehold,
+      'balanceAmount': balanceAmount,
       'isActive': isActive,
     };
   }
 
-  factory CreditCardModel.fromMap(
-    Map<String, dynamic> map,
-  ) {
+  factory CreditCardModel.fromMap(Map<String, dynamic> map) {
     return CreditCardModel(
       id: map['id']?.toString() ?? '',
-      ownerMemberId:
-          map['ownerMemberId']?.toString() ?? '',
-      walletId: map['walletId']?.toString() ?? '',
+      ownerMemberId: map['ownerMemberId']?.toString() ?? '',
+      walletId: _parseNullableString(map['walletId']),
       name: map['name']?.toString() ?? 'Cartão',
-      lastFourDigits:
-          _parseNullableString(map['lastFourDigits']),
-      creditLimit: _parseDouble(map['creditLimit']),
+      lastFourDigits: _parseNullableString(map['lastFourDigits']),
+      modality: _modality(map['modality']),
+      supportedModalities: _modalities(
+        map['supportedModalities'],
+        map['modality'],
+      ),
+      sharedWithHousehold: map['sharedWithHousehold'] == true,
+      creditLimit: _parseNullableDouble(map['creditLimit']),
       usedLimit: _parseDouble(map['usedLimit']),
-      closingDay: _parseInt(map['closingDay']),
-      dueDay: _parseInt(map['dueDay']),
-      isActive: map['isActive'] == null
-          ? true
-          : _parseBool(map['isActive']),
+      closingDay: _parseNullableInt(map['closingDay']),
+      dueDay: _parseNullableInt(map['dueDay']),
+      balanceAmount: _parseNullableDouble(map['balanceAmount']),
+      isActive: map['isActive'] == null ? true : _parseBool(map['isActive']),
     );
   }
 
   CreditCardModel copyWith({
     String? id,
     String? ownerMemberId,
-    String? walletId,
+    Object? walletId = _unset,
     String? name,
     String? lastFourDigits,
     bool clearLastFourDigits = false,
-    double? creditLimit,
+    Object? creditLimit = _unset,
     double? usedLimit,
-    int? closingDay,
-    int? dueDay,
+    Object? closingDay = _unset,
+    Object? dueDay = _unset,
+    CardModality? modality,
+    Set<CardModality>? supportedModalities,
+    bool? sharedWithHousehold,
+    Object? balanceAmount = _unset,
     bool? isActive,
   }) {
     return CreditCardModel(
       id: id ?? this.id,
-      ownerMemberId:
-          ownerMemberId ?? this.ownerMemberId,
-      walletId: walletId ?? this.walletId,
+      ownerMemberId: ownerMemberId ?? this.ownerMemberId,
+      walletId: identical(walletId, _unset)
+          ? this.walletId
+          : walletId as String?,
       name: name ?? this.name,
       lastFourDigits: clearLastFourDigits
           ? null
           : lastFourDigits ?? this.lastFourDigits,
-      creditLimit: creditLimit ?? this.creditLimit,
+      modality: modality ?? this.modality,
+      supportedModalities: supportedModalities ?? this.supportedModalities,
+      sharedWithHousehold: sharedWithHousehold ?? this.sharedWithHousehold,
+      creditLimit: identical(creditLimit, _unset)
+          ? this.creditLimit
+          : _asNullableDouble(creditLimit),
       usedLimit: usedLimit ?? this.usedLimit,
-      closingDay: closingDay ?? this.closingDay,
-      dueDay: dueDay ?? this.dueDay,
+      closingDay: identical(closingDay, _unset)
+          ? this.closingDay
+          : closingDay as int?,
+      dueDay: identical(dueDay, _unset) ? this.dueDay : dueDay as int?,
+      balanceAmount: identical(balanceAmount, _unset)
+          ? this.balanceAmount
+          : _asNullableDouble(balanceAmount),
       isActive: isActive ?? this.isActive,
     );
   }
@@ -133,8 +185,7 @@ class CreditCardModel {
   static String? _parseNullableString(dynamic value) {
     final normalizedValue = value?.toString().trim();
 
-    if (normalizedValue == null ||
-        normalizedValue.isEmpty) {
+    if (normalizedValue == null || normalizedValue.isEmpty) {
       return null;
     }
 
@@ -149,7 +200,19 @@ class CreditCardModel {
     return double.tryParse(value?.toString() ?? '') ?? 0;
   }
 
-  static int _parseInt(dynamic value) {
+  static double? _parseNullableDouble(dynamic value) {
+    if (value == null || value.toString().trim().isEmpty) return null;
+    return _parseDouble(value);
+  }
+
+  static double? _asNullableDouble(Object? value) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    return double.tryParse(value.toString());
+  }
+
+  static int? _parseNullableInt(dynamic value) {
+    if (value == null || value.toString().trim().isEmpty) return null;
     if (value is int) {
       return value;
     }
@@ -158,7 +221,25 @@ class CreditCardModel {
       return value.toInt();
     }
 
-    return int.tryParse(value?.toString() ?? '') ?? 0;
+    return int.tryParse(value.toString());
+  }
+
+  static CardModality _modality(dynamic value) {
+    final raw = value?.toString().trim();
+    for (final item in CardModality.values) {
+      if (item.name == raw) return item;
+    }
+    return CardModality.credit;
+  }
+
+  static Set<CardModality> _modalities(dynamic value, dynamic legacy) {
+    final raw = value is List ? value : const [];
+    final parsed = <CardModality>{
+      for (final item in raw)
+        for (final modality in CardModality.values)
+          if (modality.name == item.toString()) modality,
+    };
+    return parsed.isEmpty ? {_modality(legacy)} : parsed;
   }
 
   static bool _parseBool(dynamic value) {

@@ -1,0 +1,323 @@
+// TEST-ONLY RULES for the local Orbit security Emulator.
+// This file is not a production policy and must never be deployed.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isUser(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function isWalletAuthorized(walletId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/wallets/$(walletId))
+        && (
+          get(/databases/$(database)/documents/wallets/$(walletId)).data.type == 'individual'
+            ? get(/databases/$(database)/documents/wallets/$(walletId)).data.ownerId == request.auth.uid
+            : request.auth.uid in get(/databases/$(database)/documents/wallets/$(walletId)).data.memberIds
+        );
+    }
+
+    function isCardOwner(cardId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/creditCards/$(cardId))
+        && get(/databases/$(database)/documents/creditCards/$(cardId)).data.ownerMemberId == request.auth.uid;
+    }
+
+    function hasActiveCardAccess(cardId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/creditCardAccess/$(request.auth.uid)/cards/$(cardId))
+        && get(/databases/$(database)/documents/creditCardAccess/$(request.auth.uid)/cards/$(cardId)).data.authorizedUid == request.auth.uid
+        && get(/databases/$(database)/documents/creditCardAccess/$(request.auth.uid)/cards/$(cardId)).data.cardId == cardId
+        && get(/databases/$(database)/documents/creditCardAccess/$(request.auth.uid)/cards/$(cardId)).data.status == 'active';
+    }
+
+    function isValidHouseholdCardAccess(cardId) {
+      return hasActiveCardAccess(cardId)
+        && get(/databases/$(database)/documents/creditCardAccess/$(request.auth.uid)/cards/$(cardId)).data.accessKind == 'household'
+        && exists(/databases/$(database)/documents/creditCards/$(cardId))
+        && get(/databases/$(database)/documents/creditCards/$(cardId)).data.ownerMemberId == get(/databases/$(database)/documents/creditCardAccess/$(request.auth.uid)/cards/$(cardId)).data.ownerMemberId
+        && get(/databases/$(database)/documents/creditCards/$(cardId)).data.sharedWithHousehold == true
+        && exists(/databases/$(database)/documents/wallets/$(get(/databases/$(database)/documents/creditCardAccess/$(request.auth.uid)/cards/$(cardId)).data.householdWalletId))
+        && get(/databases/$(database)/documents/wallets/$(get(/databases/$(database)/documents/creditCardAccess/$(request.auth.uid)/cards/$(cardId)).data.householdWalletId)).data.type == 'shared'
+        && get(/databases/$(database)/documents/wallets/$(get(/databases/$(database)/documents/creditCardAccess/$(request.auth.uid)/cards/$(cardId)).data.householdWalletId)).data.ownerId == get(/databases/$(database)/documents/creditCardAccess/$(request.auth.uid)/cards/$(cardId)).data.ownerMemberId
+        && request.auth.uid in get(/databases/$(database)/documents/wallets/$(get(/databases/$(database)/documents/creditCardAccess/$(request.auth.uid)/cards/$(cardId)).data.householdWalletId)).data.memberIds
+        && get(/databases/$(database)/documents/creditCardAccess/$(request.auth.uid)/cards/$(cardId)).data.ownerMemberId in get(/databases/$(database)/documents/wallets/$(get(/databases/$(database)/documents/creditCardAccess/$(request.auth.uid)/cards/$(cardId)).data.householdWalletId)).data.memberIds;
+    }
+
+    function canReadCard(cardId) {
+      return isCardOwner(cardId) || isValidHouseholdCardAccess(cardId);
+    }
+    function householdMember(scopeId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/households/$(scopeId))
+        && get(/databases/$(database)/documents/households/$(scopeId)).data.status == 'active'
+        && request.auth.uid in get(/databases/$(database)/documents/households/$(scopeId)).data.memberIds;
+    }
+
+    match /users/{uid} {
+      allow read, write: if isUser(uid);
+      match /customCategories/{categoryId} {
+        allow read: if isUser(uid);
+        allow create: if isUser(uid)
+          && request.resource.data.scopeId == 'user:' + uid
+          && request.resource.data.id == categoryId
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.keys().hasOnly([
+            'id', 'name', 'scopeId', 'parentId', 'icon', 'isArchived',
+            'createdAt', 'updatedAt'
+          ]);
+        allow update: if isUser(uid)
+          && resource.data.scopeId == 'user:' + uid
+          && request.resource.data.scopeId == resource.data.scopeId
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.keys().hasOnly([
+            'id', 'name', 'scopeId', 'parentId', 'icon', 'isArchived',
+            'createdAt', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      // Solo metadata collections. Financial documents remain denied here;
+      // their privileged mutations must use authenticated Functions.
+      match /wallets/{walletId} {
+        allow read: if isUser(uid);
+        allow create: if isUser(uid)
+          && request.resource.data.ownerId == uid
+          && request.resource.data.memberIds == [uid];
+        allow update: if isUser(uid)
+          && resource.data.ownerId == uid
+          && request.resource.data.ownerId == resource.data.ownerId
+          && request.resource.data.memberIds == resource.data.memberIds
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name', 'accountKind', 'bank', 'holder', 'pix', 'isArchived',
+            'divideExpensesEnabled', 'updatedAt'
+          ]);
+        allow delete: if isUser(uid) && resource.data.ownerId == uid;
+        match /customCategories/{categoryId} {
+          allow read: if isUser(uid);
+          allow create, update: if false;
+          allow delete: if false;
+        }
+        match /transactions/{transactionId} { allow read: if isUser(uid); allow write: if false; }
+        match /budgets/{budgetId} { allow read: if isUser(uid); allow write: if false; }
+        match /settlements/{settlementId} { allow read, write: if false; }
+        match /purchases/{purchaseId} { allow read, write: if false; }
+      }
+      match /products/{productId} {
+        allow read, write: if isUser(uid);
+        match /priceHistory/{observationId} { allow read, write: if isUser(uid); }
+      }
+      match /merchant_memory/{merchantId} { allow read, write: if isUser(uid); }
+      match /catalogCandidates/{candidateId} {
+        allow read, create: if isUser(uid);
+        allow update, delete: if isUser(uid);
+      }
+      match /accountTransfers/{transferId} { allow read, write: if false; }
+      match /household_tasks/{taskId} { allow read, write: if false; }
+      match /household_lists/{listId} { allow read, write: if false; }
+      match /consumption_events/{eventId} { allow read, write: if false; }
+      match /{documentId} {
+        allow read, update: if isUser(uid)
+          && documentId == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'displayName', 'photoUrl', 'email', 'updatedAt', 'appearance'
+          ]);
+        allow create: if isUser(uid) && documentId == uid;
+        allow delete: if false;
+      }
+    }
+
+    match /wallets/{walletId} {
+      allow read: if isWalletAuthorized(walletId);
+      // Query authorization must be expressible from each candidate document;
+      // get() on the same document is not sufficient for list queries.
+      allow list: if signedIn()
+        && resource.data.type == 'individual'
+        && resource.data.ownerId == request.auth.uid;
+      allow list: if signedIn()
+        && resource.data.type == 'shared'
+        && request.auth.uid in resource.data.memberIds;
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.auth.uid in request.resource.data.memberIds
+        && (
+          request.resource.data.type == 'shared'
+          || request.resource.data.memberIds == [request.auth.uid]
+        );
+      allow update: if isWalletAuthorized(walletId)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.memberIds == resource.data.memberIds
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'accountKind', 'bank', 'holder', 'pix', 'isArchived',
+          'divideExpensesEnabled', 'updatedAt'
+        ]);
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+
+      match /customCategories/{categoryId} {
+        allow read: if isWalletAuthorized(walletId);
+        allow create: if isWalletAuthorized(walletId)
+          && request.resource.data.scopeId == 'wallet:' + walletId
+          && request.resource.data.id == categoryId
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.keys().hasOnly([
+            'id', 'name', 'scopeId', 'parentId', 'icon', 'isArchived',
+            'createdAt', 'updatedAt'
+          ]);
+        allow update: if isWalletAuthorized(walletId)
+          && resource.data.scopeId == 'wallet:' + walletId
+          && request.resource.data.scopeId == resource.data.scopeId
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.keys().hasOnly([
+            'id', 'name', 'scopeId', 'parentId', 'icon', 'isArchived',
+            'createdAt', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      // Lote 0 covers the wallet document only. Do not add a recursive
+      // wildcard here: it would also match wallet updates and bypass the
+      // ownerId/memberIds invariants above.
+    }
+
+    match /creditCardAccess/{uid}/cards/{cardId} {
+      allow read: if isUser(uid)
+        && resource.data.authorizedUid == uid
+        && resource.data.cardId == cardId
+        && resource.data.status == 'active';
+      allow write: if false;
+    }
+
+    match /creditCards/{cardId} {
+      allow get: if canReadCard(cardId);
+      allow list: if signedIn() && resource.data.ownerMemberId == request.auth.uid;
+      allow create, update, delete: if false;
+
+      match /invoices/{invoiceId} {
+        allow read: if canReadCard(cardId);
+        allow write: if false;
+      }
+
+      match /charges/{chargeId} {
+        allow read: if canReadCard(cardId);
+        allow write: if false;
+      }
+    }
+
+    match /catalogProducts/{productId} {
+      allow read: if signedIn() && resource.data.reviewStatus == 'published';
+      allow write: if false;
+      match /variants/{variantId} {
+        allow read: if signedIn() && resource.data.reviewStatus == 'published';
+        allow write: if false;
+      }
+    }
+
+    match /catalogReviewQueue/{reviewId} {
+      allow read, write: if false;
+    }
+
+    match /catalogModerationAudit/{auditId} {
+      allow read, write: if false;
+    }
+
+    match /partnerInvites/{inviteId} {
+      allow create: if signedIn()
+        && request.resource.data.inviterUserId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.invitedUserId == ''
+        && exists(/databases/$(database)/documents/wallets/$(request.resource.data.walletId))
+        && get(/databases/$(database)/documents/wallets/$(request.resource.data.walletId)).data.ownerId == request.auth.uid
+        && get(/databases/$(database)/documents/wallets/$(request.resource.data.walletId)).data.type == 'shared';
+      allow read: if signedIn()
+        && (
+          resource.data.inviterUserId == request.auth.uid
+          || resource.data.invitedUserId == request.auth.uid
+          || (
+            request.auth.token.email_verified == true
+            && request.auth.token.email == resource.data.invitedEmail
+          )
+        );
+      allow update: if signedIn()
+        && resource.data.status == 'pending'
+        && request.resource.data.walletId == resource.data.walletId
+        && request.resource.data.inviterUserId == resource.data.inviterUserId
+        && request.resource.data.invitedEmail == resource.data.invitedEmail
+        && request.resource.data.invitedUserId == resource.data.invitedUserId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (
+          (
+            request.auth.uid == resource.data.inviterUserId
+            && request.resource.data.status == 'cancelled'
+          )
+          || (
+            request.resource.data.status == 'declined'
+            && (
+              request.auth.uid == resource.data.invitedUserId
+              || (
+                request.auth.token.email_verified == true
+                && request.auth.token.email == resource.data.invitedEmail
+              )
+            )
+          )
+        );
+      allow delete: if false;
+    }
+    match /households/{householdId} {
+      allow read: if signedIn() && resource.data.status == 'active'
+        && request.auth.uid in resource.data.memberIds;
+      allow write: if false;
+    }
+    match /household_routines/{routineId} {
+      allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
+      allow update: if (householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid) && request.resource.data.scopeId == resource.data.scopeId;
+      allow delete: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+    }
+    match /household_tasks/{taskId} {
+      allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
+      allow update: if (householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid) && request.resource.data.scopeId == resource.data.scopeId;
+      allow delete: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+    }
+    match /household_lists/{listId} {
+      allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
+      allow update: if (householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid) && request.resource.data.scopeId == resource.data.scopeId;
+      allow delete: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+    }
+    match /household_list_items/{itemId} {
+      allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create, update: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
+      allow delete: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+    }
+    match /household_list_purchase_events/{eventId} {
+      allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
+      allow update, delete: if false;
+    }
+    match /consumption_events/{eventId} {
+      allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
+      allow update: if (householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid) && request.resource.data.scopeId == resource.data.scopeId;
+      allow delete: if false;
+    }
+    match /consumers/{consumerId} {
+      allow read: if isWalletAuthorized(resource.data.walletId);
+      allow create: if isWalletAuthorized(request.resource.data.walletId);
+      allow update: if isWalletAuthorized(resource.data.walletId) && request.resource.data.walletId == resource.data.walletId;
+      allow delete: if isWalletAuthorized(resource.data.walletId);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

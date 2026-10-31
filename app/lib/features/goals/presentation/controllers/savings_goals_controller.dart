@@ -10,6 +10,7 @@ class SavingsGoalsController extends ChangeNotifier {
   final SavingsGoalRepository _repository;
   final SavingsGoalService _service;
   final WalletModel contextWallet;
+  final List<WalletModel> scopeWallets;
   final String currentUserId;
 
   List<SavingsGoal> goals = const [];
@@ -21,16 +22,18 @@ class SavingsGoalsController extends ChangeNotifier {
   bool isProcessing = false;
   String? processingGoalId;
   String? errorMessage;
+  bool _disposed = false;
 
   SavingsGoalsController({
     required this.contextWallet,
+    this.scopeWallets = const [],
     required List<WalletModel> financialWallets,
     required this.currentUserId,
     SavingsGoalRepository? repository,
     SavingsGoalService? service,
-  })  : financialWallets = List.from(financialWallets),
-        _repository = repository ?? SavingsGoalRepository(),
-        _service = service ?? const SavingsGoalService();
+  }) : financialWallets = List.from(financialWallets),
+       _repository = repository ?? SavingsGoalRepository(),
+       _service = service ?? const SavingsGoalService();
 
   double get totalSaved {
     return goals
@@ -51,10 +54,10 @@ class SavingsGoalsController extends ChangeNotifier {
   Future<void> loadGoals() async {
     isLoading = true;
     errorMessage = null;
-    notifyListeners();
+    _notifyListeners();
 
     try {
-      goals = await _repository.getGoalsByWallet(contextWallet.id);
+      goals = await _repository.getGoalsForWallets(_visibleWalletIds);
     } catch (error, stackTrace) {
       debugPrint('Erro ao carregar metas: $error');
       debugPrintStack(stackTrace: stackTrace);
@@ -62,29 +65,29 @@ class SavingsGoalsController extends ChangeNotifier {
       goals = const [];
     } finally {
       isLoading = false;
-      notifyListeners();
+      _notifyListeners();
     }
   }
+
+  Iterable<String> get _visibleWalletIds => contextWallet.isShared
+      ? [contextWallet.id]
+      : [contextWallet.id, ...scopeWallets.where((wallet) => wallet.isShared).map((wallet) => wallet.id)];
 
   bool isLoadingHistoryFor(String goalId) {
     return _loadingHistoryGoalIds.contains(goalId);
   }
 
-  Future<List<SavingsGoalMovement>?> loadMovements(
-    SavingsGoal goal,
-  ) async {
+  Future<List<SavingsGoalMovement>?> loadMovements(SavingsGoal goal) async {
     if (_loadingHistoryGoalIds.contains(goal.id)) {
       return movementsByGoal[goal.id];
     }
 
     _loadingHistoryGoalIds.add(goal.id);
     errorMessage = null;
-    notifyListeners();
+    _notifyListeners();
 
     try {
-      final movements = await _repository.getMovements(
-        goalId: goal.id,
-      );
+      final movements = await _repository.getMovements(goalId: goal.id);
       movementsByGoal = Map.unmodifiable({
         ...movementsByGoal,
         goal.id: movements,
@@ -102,14 +105,16 @@ class SavingsGoalsController extends ChangeNotifier {
       return null;
     } finally {
       _loadingHistoryGoalIds.remove(goal.id);
-      notifyListeners();
+      _notifyListeners();
     }
   }
 
   Future<SavingsGoal?> createGoal({
     required String name,
     required double targetAmount,
+    SavingsGoalCategory category = SavingsGoalCategory.others,
     DateTime? deadline,
+    WalletModel? targetWallet,
   }) async {
     if (isProcessing) {
       return null;
@@ -117,23 +122,21 @@ class SavingsGoalsController extends ChangeNotifier {
 
     isProcessing = true;
     errorMessage = null;
-    notifyListeners();
+    _notifyListeners();
 
     try {
       final goal = _service.create(
         id: _repository.createGoalId(),
         name: name,
         targetAmount: targetAmount,
-        walletId: contextWallet.id,
+        category: category,
+        walletId: (targetWallet ?? contextWallet).id,
         createdByUserId: currentUserId,
-        memberIds: contextWallet.memberIds,
+        memberIds: (targetWallet ?? contextWallet).memberIds,
         deadline: deadline,
       );
 
-      await _repository.createGoal(
-        goal: goal,
-        contextWallet: contextWallet,
-      );
+      await _repository.createGoal(goal: goal, contextWallet: targetWallet ?? contextWallet);
 
       goals = List.unmodifiable([goal, ...goals]);
 
@@ -149,7 +152,26 @@ class SavingsGoalsController extends ChangeNotifier {
       return null;
     } finally {
       isProcessing = false;
-      notifyListeners();
+      _notifyListeners();
+    }
+  }
+
+  Future<SavingsGoal?> shareGoal(SavingsGoal goal, WalletModel sharedWallet) async {
+    if (isProcessing) return null;
+    isProcessing = true;
+    processingGoalId = goal.id;
+    _notifyListeners();
+    try {
+      final shared = await _repository.shareWithWallet(goalId: goal.id, sharedWallet: sharedWallet);
+      goals = List.unmodifiable(goals.map((item) => item.id == shared.id ? shared : item));
+      return shared;
+    } catch (error) {
+      errorMessage = _friendlyError(error, fallback: 'Não foi possível compartilhar a meta.');
+      return null;
+    } finally {
+      isProcessing = false;
+      processingGoalId = null;
+      _notifyListeners();
     }
   }
 
@@ -183,6 +205,7 @@ class SavingsGoalsController extends ChangeNotifier {
     required SavingsGoal goal,
     required String name,
     required double targetAmount,
+    SavingsGoalCategory? category,
     DateTime? deadline,
   }) async {
     if (isProcessing) {
@@ -192,13 +215,14 @@ class SavingsGoalsController extends ChangeNotifier {
     isProcessing = true;
     processingGoalId = goal.id;
     errorMessage = null;
-    notifyListeners();
+    _notifyListeners();
 
     try {
       _service.update(
         goal: goal,
         name: name,
         targetAmount: targetAmount,
+        category: category,
         deadline: deadline,
       );
 
@@ -206,20 +230,24 @@ class SavingsGoalsController extends ChangeNotifier {
         goalId: goal.id,
         name: name,
         targetAmount: targetAmount,
+        category: category,
         deadline: deadline,
       );
-      final updatedGoals = goals.map(
-        (currentGoal) => currentGoal.id == updatedGoal.id
-            ? updatedGoal
-            : currentGoal,
-      ).toList()
-        ..sort((first, second) {
-          if (first.isArchived != second.isArchived) {
-            return first.isArchived ? 1 : -1;
-          }
+      final updatedGoals =
+          goals
+              .map(
+                (currentGoal) => currentGoal.id == updatedGoal.id
+                    ? updatedGoal
+                    : currentGoal,
+              )
+              .toList()
+            ..sort((first, second) {
+              if (first.isArchived != second.isArchived) {
+                return first.isArchived ? 1 : -1;
+              }
 
-          return second.updatedAt.compareTo(first.updatedAt);
-        });
+              return second.updatedAt.compareTo(first.updatedAt);
+            });
 
       goals = List.unmodifiable(updatedGoals);
 
@@ -236,7 +264,7 @@ class SavingsGoalsController extends ChangeNotifier {
     } finally {
       isProcessing = false;
       processingGoalId = null;
-      notifyListeners();
+      _notifyListeners();
     }
   }
 
@@ -248,24 +276,25 @@ class SavingsGoalsController extends ChangeNotifier {
     isProcessing = true;
     processingGoalId = goal.id;
     errorMessage = null;
-    notifyListeners();
+    _notifyListeners();
 
     try {
-      final archivedGoal = await _repository.archive(
-        goalId: goal.id,
-      );
-      final updatedGoals = goals.map(
-        (currentGoal) => currentGoal.id == archivedGoal.id
-            ? archivedGoal
-            : currentGoal,
-      ).toList()
-        ..sort((first, second) {
-          if (first.isArchived != second.isArchived) {
-            return first.isArchived ? 1 : -1;
-          }
+      final archivedGoal = await _repository.archive(goalId: goal.id);
+      final updatedGoals =
+          goals
+              .map(
+                (currentGoal) => currentGoal.id == archivedGoal.id
+                    ? archivedGoal
+                    : currentGoal,
+              )
+              .toList()
+            ..sort((first, second) {
+              if (first.isArchived != second.isArchived) {
+                return first.isArchived ? 1 : -1;
+              }
 
-          return second.updatedAt.compareTo(first.updatedAt);
-        });
+              return second.updatedAt.compareTo(first.updatedAt);
+            });
 
       goals = List.unmodifiable(updatedGoals);
 
@@ -282,7 +311,7 @@ class SavingsGoalsController extends ChangeNotifier {
     } finally {
       isProcessing = false;
       processingGoalId = null;
-      notifyListeners();
+      _notifyListeners();
     }
   }
 
@@ -299,7 +328,7 @@ class SavingsGoalsController extends ChangeNotifier {
     isProcessing = true;
     processingGoalId = goal.id;
     errorMessage = null;
-    notifyListeners();
+    _notifyListeners();
 
     try {
       final operationId = _repository.createMovementId(goal.id);
@@ -320,9 +349,7 @@ class SavingsGoalsController extends ChangeNotifier {
       goals = List.unmodifiable(
         goals.map(
           (currentGoal) =>
-              currentGoal.id == updatedGoal.id
-                  ? updatedGoal
-                  : currentGoal,
+              currentGoal.id == updatedGoal.id ? updatedGoal : currentGoal,
         ),
       );
 
@@ -346,14 +373,11 @@ class SavingsGoalsController extends ChangeNotifier {
     } finally {
       isProcessing = false;
       processingGoalId = null;
-      notifyListeners();
+      _notifyListeners();
     }
   }
 
-  String _friendlyError(
-    Object error, {
-    required String fallback,
-  }) {
+  String _friendlyError(Object error, {required String fallback}) {
     final message = error.toString();
 
     if (message.contains('Saldo insuficiente')) {
@@ -383,5 +407,15 @@ class SavingsGoalsController extends ChangeNotifier {
     }
 
     return fallback;
+  }
+
+  void _notifyListeners() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 }

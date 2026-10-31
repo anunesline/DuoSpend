@@ -4,6 +4,11 @@ class PurchaseItemModel {
   final String id;
   final String purchaseId;
   final String? productId;
+  /// Optional identity from the published universal catalog.
+  ///
+  /// It complements, and never replaces, the user's private [productId].
+  final String? canonicalProductId;
+  final String? variantId;
   final String? merchantId;
 
   final String name;
@@ -12,6 +17,9 @@ class PurchaseItemModel {
   final String unit;
   final double unitPrice;
   final double totalPrice;
+  final String? barcode;
+  final String? printedCode;
+  final double? discount;
 
   final String taxonomyId;
 
@@ -29,6 +37,8 @@ class PurchaseItemModel {
     required this.id,
     required this.purchaseId,
     this.productId,
+    this.canonicalProductId,
+    this.variantId,
     this.merchantId,
     required this.name,
     required this.brand,
@@ -36,6 +46,9 @@ class PurchaseItemModel {
     required this.unit,
     required this.unitPrice,
     required this.totalPrice,
+    this.barcode,
+    this.printedCode,
+    this.discount,
     required this.taxonomyId,
     required this.financialCategory,
     required this.financialSubcategory,
@@ -59,6 +72,8 @@ class PurchaseItemModel {
     String? id,
     String? purchaseId,
     String? productId,
+    String? canonicalProductId,
+    String? variantId,
     String? merchantId,
     String? name,
     String? brand,
@@ -66,6 +81,10 @@ class PurchaseItemModel {
     String? unit,
     double? unitPrice,
     double? totalPrice,
+    String? barcode,
+    bool clearBarcode = false,
+    String? printedCode,
+    double? discount,
     String? taxonomyId,
     String? financialCategory,
     String? financialSubcategory,
@@ -78,6 +97,8 @@ class PurchaseItemModel {
       id: id ?? this.id,
       purchaseId: purchaseId ?? this.purchaseId,
       productId: productId ?? this.productId,
+      canonicalProductId: canonicalProductId ?? this.canonicalProductId,
+      variantId: variantId ?? this.variantId,
       merchantId: merchantId ?? this.merchantId,
       name: name ?? this.name,
       brand: brand ?? this.brand,
@@ -85,13 +106,14 @@ class PurchaseItemModel {
       unit: unit ?? this.unit,
       unitPrice: unitPrice ?? this.unitPrice,
       totalPrice: totalPrice ?? this.totalPrice,
+      barcode: clearBarcode ? null : barcode ?? this.barcode,
+      printedCode: printedCode ?? this.printedCode,
+      discount: discount ?? this.discount,
       taxonomyId: taxonomyId ?? this.taxonomyId,
       financialCategory: financialCategory ?? this.financialCategory,
-      financialSubcategory:
-          financialSubcategory ?? this.financialSubcategory,
+      financialSubcategory: financialSubcategory ?? this.financialSubcategory,
       productCategoryId: productCategoryId ?? this.productCategoryId,
-      productCategoryName:
-          productCategoryName ?? this.productCategoryName,
+      productCategoryName: productCategoryName ?? this.productCategoryName,
       consumptions: consumptions ?? this.consumptions,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -102,6 +124,8 @@ class PurchaseItemModel {
       'id': id,
       'purchaseId': purchaseId,
       'productId': productId,
+      'canonicalProductId': canonicalProductId,
+      'variantId': variantId,
       'merchantId': merchantId,
       'name': name,
       'brand': brand,
@@ -109,6 +133,9 @@ class PurchaseItemModel {
       'unit': unit,
       'unitPrice': unitPrice,
       'totalPrice': totalPrice,
+      'barcode': barcode,
+      'printedCode': printedCode,
+      'discount': discount,
       'taxonomyId': taxonomyId,
       'financialCategory': financialCategory,
       'financialSubcategory': financialSubcategory,
@@ -126,6 +153,8 @@ class PurchaseItemModel {
       id: map['id'] ?? '',
       purchaseId: map['purchaseId'] ?? '',
       productId: map['productId'],
+      canonicalProductId: map['canonicalProductId']?.toString(),
+      variantId: map['variantId']?.toString(),
       merchantId: map['merchantId'],
       name: map['name'] ?? '',
       brand: map['brand'] ?? '',
@@ -133,14 +162,16 @@ class PurchaseItemModel {
       unit: map['unit'] ?? 'un',
       unitPrice: (map['unitPrice'] ?? 0).toDouble(),
       totalPrice: (map['totalPrice'] ?? 0).toDouble(),
+      barcode: map['barcode']?.toString(),
+      printedCode: map['printedCode']?.toString(),
+      discount: (map['discount'] as num?)?.toDouble(),
       taxonomyId: map['taxonomyId'] ?? '',
-      financialCategory:
-          map['financialCategory'] ?? 'Sem categoria',
-      financialSubcategory:
-          map['financialSubcategory'] ?? 'Sem subcategoria',
+      financialCategory: map['financialCategory'] ?? 'Sem categoria',
+      financialSubcategory: map['financialSubcategory'] ?? 'Sem subcategoria',
       productCategoryId: map['productCategoryId'] ?? '',
       productCategoryName: map['productCategoryName'] ?? '',
-      consumptions: (map['consumptions'] as List<dynamic>?)
+      consumptions:
+          (map['consumptions'] as List<dynamic>?)
               ?.whereType<Map>()
               .map(
                 (consumption) => ItemConsumption.fromMap(
@@ -149,10 +180,9 @@ class PurchaseItemModel {
               )
               .toList() ??
           const [],
-      createdAt: DateTime.tryParse(
-            map['createdAt']?.toString() ?? '',
-          ) ??
-          DateTime.now(),
+      createdAt:
+          DateTime.tryParse(map['createdAt']?.toString() ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0),
     );
   }
 }

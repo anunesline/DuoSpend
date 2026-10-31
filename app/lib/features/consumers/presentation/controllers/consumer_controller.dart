@@ -16,10 +16,15 @@ class ConsumerController extends ChangeNotifier {
     _walletContext.addListener(_handleWalletContextChanged);
   }
 
+  /// Shares persistence while keeping a route's selected consumer independent.
+  ConsumerController forContext(WalletContext walletContext) =>
+      ConsumerController(_consumerFlowService, walletContext);
+
   List<ConsumerProfileEntity> _consumers = [];
   ConsumerProfileEntity? _selectedConsumer;
 
   bool _isLoading = false;
+  bool _disposed = false;
   String? _errorMessage;
   String? _activeWalletId;
   String? _initializingWalletId;
@@ -39,6 +44,7 @@ class ConsumerController extends ChangeNotifier {
   Future<void> initializeWallet({
     required String walletId,
   }) async {
+    if (_disposed) return;
     final normalizedWalletId = walletId.trim();
 
     if (normalizedWalletId.isEmpty) {
@@ -64,17 +70,19 @@ class ConsumerController extends ChangeNotifier {
       await _consumerFlowService.initializeWalletConsumers(
         walletId: normalizedWalletId,
       );
+      if (_disposed) return;
 
       final loadedConsumers =
           await _consumerFlowService.getWalletConsumers(
         walletId: normalizedWalletId,
       );
+      if (_disposed) return;
 
       final defaultConsumer = await _consumerFlowService.getDefault(
         walletId: normalizedWalletId,
       );
 
-      if (_walletContext.walletId != normalizedWalletId) {
+      if (_disposed || _walletContext.walletId != normalizedWalletId) {
         return;
       }
 
@@ -84,6 +92,7 @@ class ConsumerController extends ChangeNotifier {
 
       notifyListeners();
     } catch (error, stackTrace) {
+      if (_disposed) return;
       debugPrint(
         'Erro ao inicializar consumidores da carteira '
         '$normalizedWalletId: $error',
@@ -344,7 +353,7 @@ class ConsumerController extends ChangeNotifier {
   }
 
   void _setLoading(bool value) {
-    if (_isLoading == value) {
+    if (_disposed || _isLoading == value) {
       return;
     }
 
@@ -353,12 +362,13 @@ class ConsumerController extends ChangeNotifier {
   }
 
   void _setError(String message) {
+    if (_disposed) return;
     _errorMessage = message;
     notifyListeners();
   }
 
   void _clearError() {
-    if (_errorMessage == null) {
+    if (_disposed || _errorMessage == null) {
       return;
     }
 
@@ -368,6 +378,7 @@ class ConsumerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _walletContext.removeListener(
       _handleWalletContextChanged,
     );

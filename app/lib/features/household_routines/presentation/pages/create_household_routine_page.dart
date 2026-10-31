@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/design_system/duo_colors.dart';
 import '../../domain/models/household_routine.dart';
 import '../../domain/models/household_task.dart';
 import '../controllers/household_routines_controller.dart';
@@ -34,12 +35,14 @@ class _CreateHouseholdRoutinePageState
   final List<_RoutineStepDraft> _steps = [];
   bool _saving = false;
   bool _recurring = false;
+  late DateTime _firstExecutionAt;
 
   bool get _isEditing => widget.routine != null;
 
   @override
   void initState() {
     super.initState();
+    _firstExecutionAt = DateTime.now();
     final routine = widget.routine;
     if (routine == null) {
       _steps.add(_RoutineStepDraft(assigneeId: widget.currentUserId));
@@ -51,9 +54,7 @@ class _CreateHouseholdRoutinePageState
     if (routine.repeatEveryDays != null) {
       _repeatDaysController.text = routine.repeatEveryDays.toString();
     }
-    _steps.addAll(
-      routine.steps.map(_RoutineStepDraft.fromStep),
-    );
+    _steps.addAll(routine.steps.map(_RoutineStepDraft.fromStep));
   }
 
   @override
@@ -77,6 +78,38 @@ class _CreateHouseholdRoutinePageState
     final removed = _steps.removeAt(index);
     removed.dispose();
     setState(() {});
+  }
+
+  String _formatDateTime(DateTime value) {
+    final day = value.day.toString().padLeft(2, '0');
+    final month = value.month.toString().padLeft(2, '0');
+    final hour = value.hour.toString().padLeft(2, '0');
+    final minute = value.minute.toString().padLeft(2, '0');
+    return '$day/$month/${value.year} às $hour:$minute';
+  }
+
+  Future<void> _pickFirstExecution() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _firstExecutionAt,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_firstExecutionAt),
+    );
+    if (time == null || !mounted) return;
+    setState(() {
+      _firstExecutionAt = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
+    });
   }
 
   Future<void> _save() async {
@@ -123,7 +156,7 @@ class _CreateHouseholdRoutinePageState
             scope: widget.scope,
             name: _nameController.text,
             steps: steps,
-            startsAt: DateTime.now(),
+            startsAt: _firstExecutionAt,
             repeatEveryDays: repeatDays,
           )
         : await widget.controller.updateRoutine(
@@ -155,11 +188,20 @@ class _CreateHouseholdRoutinePageState
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_isEditing ? 'Editar rotina' : 'Nova rotina'),
-      ),
-      body: ListView(
+    return Theme(
+      data: _routineFormTheme(context),
+      child: Scaffold(
+        backgroundColor: DuoColors.orbitBackground,
+        appBar: AppBar(
+          backgroundColor: DuoColors.orbitBackground,
+          foregroundColor: DuoColors.orbitTextPrimary,
+          surfaceTintColor: Colors.transparent,
+          title: Text(
+            _isEditing ? 'Editar rotina' : 'Nova rotina',
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+        ),
+        body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
         children: [
           TextField(
@@ -192,6 +234,17 @@ class _CreateHouseholdRoutinePageState
               ),
             ),
           ],
+          if (!_isEditing) ...[
+            const SizedBox(height: 16),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.schedule_rounded),
+              title: const Text('Primeira execução e lembrete'),
+              subtitle: Text(_formatDateTime(_firstExecutionAt)),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: _pickFirstExecution,
+            ),
+          ],
           const SizedBox(height: 24),
           Text(
             'Etapas',
@@ -212,7 +265,7 @@ class _CreateHouseholdRoutinePageState
               draft: _steps[i],
               isFirst: i == 0,
               canRemove: _steps.length > 1,
-              isShared: widget.scope == HouseholdTaskScope.shared,
+              controller: widget.controller,
               memberIds: widget.memberIds,
               currentUserId: widget.currentUserId,
               onAssigneeChanged: (value) =>
@@ -227,11 +280,19 @@ class _CreateHouseholdRoutinePageState
             label: const Text('Adicionar etapa'),
           ),
         ],
-      ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.all(16),
-        child: FilledButton.icon(
+        ),
+        bottomNavigationBar: SafeArea(
+          minimum: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+          child: FilledButton.icon(
           onPressed: _saving ? null : _save,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(52),
+            backgroundColor: DuoColors.orbitAccent,
+            foregroundColor: DuoColors.orbitBackground,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(15),
+            ),
+          ),
           icon: _saving
               ? const SizedBox(
                   width: 18,
@@ -248,7 +309,8 @@ class _CreateHouseholdRoutinePageState
                 ? 'Salvando...'
                 : _isEditing
                     ? 'Salvar alterações'
-                    : 'Criar e iniciar rotina',
+                    : 'Criar primeira tarefa',
+          ),
           ),
         ),
       ),
@@ -261,7 +323,7 @@ class _StepEditor extends StatelessWidget {
   final _RoutineStepDraft draft;
   final bool isFirst;
   final bool canRemove;
-  final bool isShared;
+  final HouseholdRoutinesController controller;
   final List<String> memberIds;
   final String currentUserId;
   final ValueChanged<String?> onAssigneeChanged;
@@ -272,7 +334,7 @@ class _StepEditor extends StatelessWidget {
     required this.draft,
     required this.isFirst,
     required this.canRemove,
-    required this.isShared,
+    required this.controller,
     required this.memberIds,
     required this.currentUserId,
     required this.onAssigneeChanged,
@@ -281,9 +343,15 @@ class _StepEditor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
+    return Container(
+      decoration: BoxDecoration(
+        color: DuoColors.orbitCardSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: DuoColors.orbitBorder.withValues(alpha: .55)),
+        boxShadow: DuoColors.orbitCardShadow,
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(15),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -292,7 +360,10 @@ class _StepEditor extends StatelessWidget {
                 Expanded(
                   child: Text(
                     'Etapa ${index + 1}',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                    style: const TextStyle(
+                      color: DuoColors.orbitTextPrimary,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
                 if (canRemove)
@@ -329,23 +400,28 @@ class _StepEditor extends StatelessWidget {
                 ),
               ),
             ],
-            if (isShared && memberIds.isNotEmpty) ...[
+            if (memberIds.isNotEmpty) ...[
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: memberIds.contains(draft.assigneeId)
                     ? draft.assigneeId
                     : null,
-                decoration: const InputDecoration(labelText: 'Responsável'),
+                decoration: const InputDecoration(
+                  labelText: 'Responsável pela etapa',
+                ),
                 items: memberIds
                     .map(
-                      (memberId) => DropdownMenuItem(
+                      (memberId) => DropdownMenuItem<String>(
                         value: memberId,
                         child: Text(
-                          memberId == currentUserId ? 'Eu' : 'Outro membro',
+                          controller.memberName(
+                            memberId,
+                            currentUserId: currentUserId,
+                          ),
                         ),
                       ),
                     )
-                    .toList(),
+                    .toList(growable: false),
                 onChanged: onAssigneeChanged,
               ),
             ],
@@ -354,6 +430,31 @@ class _StepEditor extends StatelessWidget {
       ),
     );
   }
+}
+
+ThemeData _routineFormTheme(BuildContext context) {
+  final theme = Theme.of(context);
+  OutlineInputBorder border(Color color) => OutlineInputBorder(
+        borderRadius: BorderRadius.circular(13),
+        borderSide: BorderSide(color: color),
+      );
+  return theme.copyWith(
+    colorScheme: theme.colorScheme.copyWith(
+      primary: DuoColors.orbitAccent,
+      surface: DuoColors.orbitCardSurface,
+      onSurface: DuoColors.orbitTextPrimary,
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: DuoColors.orbitBackground.withValues(alpha: .55),
+      labelStyle: const TextStyle(color: DuoColors.orbitTextSecondary),
+      hintStyle: TextStyle(color: DuoColors.orbitTextSecondary.withValues(alpha: .7)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: border(DuoColors.orbitBorder.withValues(alpha: .65)),
+      enabledBorder: border(DuoColors.orbitBorder.withValues(alpha: .65)),
+      focusedBorder: border(DuoColors.orbitAccent),
+    ),
+  );
 }
 
 class _RoutineStepDraft {
@@ -370,8 +471,9 @@ class _RoutineStepDraft {
   _RoutineStepDraft.fromStep(HouseholdRoutineStep step)
       : titleController = TextEditingController(text: step.title),
         notesController = TextEditingController(text: step.notes ?? ''),
-        delayHoursController =
-            TextEditingController(text: step.delayAfterPrevious.inHours.toString()),
+        delayHoursController = TextEditingController(
+          text: step.delayAfterPrevious.inHours.toString(),
+        ),
         assigneeId = step.assigneeId;
 
   void dispose() {

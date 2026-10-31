@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../auth/data/repositories/user_repository.dart';
@@ -6,7 +7,6 @@ import '../models/partner_invite_model.dart';
 
 class PartnerInviteRepository {
   static const String _collection = 'partnerInvites';
-  static const String _walletsCollection = 'wallets';
 
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
@@ -125,17 +125,7 @@ class PartnerInviteRepository {
   Future<void> acceptInvite(
     PartnerInviteModel invite,
   ) async {
-    final user = _requireAuthenticatedUser();
-    final normalizedUserEmail =
-        user.email?.trim().toLowerCase() ?? '';
     final normalizedInviteId = invite.id.trim();
-    final normalizedWalletId = invite.walletId.trim();
-
-    if (normalizedUserEmail.isEmpty) {
-      throw StateError(
-        'A conta autenticada não possui um e-mail válido.',
-      );
-    }
 
     if (normalizedInviteId.isEmpty) {
       throw ArgumentError.value(
@@ -145,97 +135,8 @@ class PartnerInviteRepository {
       );
     }
 
-    if (normalizedWalletId.isEmpty) {
-      throw ArgumentError.value(
-        invite.walletId,
-        'invite.walletId',
-        'O convite não possui uma carteira válida.',
-      );
-    }
-
-    final inviteReference = _firestore
-        .collection(_collection)
-        .doc(normalizedInviteId);
-
-    final walletReference = _firestore
-        .collection(_walletsCollection)
-        .doc(normalizedWalletId);
-
-    await _firestore.runTransaction((transaction) async {
-      final inviteDocument = await transaction.get(inviteReference);
-
-      if (!inviteDocument.exists || inviteDocument.data() == null) {
-        throw StateError('Convite não encontrado.');
-      }
-
-      final storedInvite = _inviteFromDocument(inviteDocument);
-      final storedInvitedEmail =
-          storedInvite.invitedEmail.trim().toLowerCase();
-
-      if (storedInvite.status != PartnerInviteStatus.pending) {
-        throw StateError(
-          'Este convite não está mais disponível para aceite.',
-        );
-      }
-
-      if (storedInvite.isExpired) {
-        throw StateError('Este convite expirou.');
-      }
-
-      if (storedInvitedEmail != normalizedUserEmail) {
-        throw StateError(
-          'Este convite foi enviado para outra conta.',
-        );
-      }
-
-      if (storedInvite.walletId.trim() != normalizedWalletId) {
-        throw StateError(
-          'O convite não corresponde à carteira informada.',
-        );
-      }
-
-      final walletDocument = await transaction.get(walletReference);
-
-      if (!walletDocument.exists || walletDocument.data() == null) {
-        throw StateError(
-          'A carteira compartilhada não foi encontrada.',
-        );
-      }
-
-      final walletData = walletDocument.data()!;
-      final walletType =
-          walletData['type']?.toString().trim().toLowerCase() ?? '';
-      final ownerId =
-          walletData['ownerId']?.toString().trim() ?? '';
-
-      if (walletType != 'shared') {
-        throw StateError(
-          'O convite não pertence a uma carteira compartilhada.',
-        );
-      }
-
-      if (ownerId.isEmpty ||
-          ownerId != storedInvite.inviterUserId.trim()) {
-        throw StateError(
-          'O responsável pelo convite não corresponde '
-          'ao responsável pela carteira.',
-        );
-      }
-
-      final acceptedInvite = storedInvite.accept(
-        userId: user.uid,
-      );
-
-      transaction.update(walletReference, {
-        'memberIds': FieldValue.arrayUnion([user.uid]),
-        'updatedAt': DateTime.now().toIso8601String(),
-      });
-
-      transaction.set(
-        inviteReference,
-        acceptedInvite.toMap(),
-        SetOptions(merge: true),
-      );
+    await FirebaseFunctions.instance.httpsCallable('acceptPartnerInvite').call({
+      'inviteId': normalizedInviteId,
     });
   }
 

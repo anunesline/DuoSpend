@@ -5,28 +5,46 @@ import '../../../../core/theme/app_spacing.dart';
 import '../../../../shared/knowledge/products/product_repository.dart';
 import '../../../../shared/knowledge/taxonomy/duo_taxonomy.dart';
 import '../../../../shared/knowledge/taxonomy/taxonomy_item.dart';
+import '../../../finances/domain/services/custom_category_taxonomy.dart';
+import '../../../finances/presentation/widgets/custom_category_dialog.dart';
 import '../../../../shared/widgets/product_search_field.dart';
 import '../../../../shared/widgets/product_summary_card.dart';
+import '../../../receipt_scanner/presentation/pages/product_barcode_scanner_page.dart';
 import '../../data/models/product_model.dart';
 import '../../data/models/transaction_item_model.dart';
 import '../../domain/purchase/models/item_consumption.dart';
+import '../../../../shared/knowledge/products/catalog_models.dart';
+import '../../../../shared/knowledge/products/catalog_repository.dart';
+import '../../data/repositories/firestore_catalog_repository.dart';
+import '../widgets/orbit_item_editor_card.dart';
+import '../widgets/shared_item_financial_fields.dart';
 
 class AddTransactionItemPage extends StatefulWidget {
   final TransactionItemModel? initialItem;
+  final ProductModel? initialProduct;
+  final String? initialBarcode;
   final ProductRepository productRepository;
+  final CatalogRepository? catalogRepository;
+  final CatalogCandidateRepository? candidateRepository;
   final String? currentMemberId;
   final String? partnerMemberId;
   final String currentMemberLabel;
   final String partnerMemberLabel;
+  final String? categoryScopeId;
 
   const AddTransactionItemPage({
     super.key,
     this.initialItem,
+    this.initialProduct,
+    this.initialBarcode,
     required this.productRepository,
+    this.catalogRepository,
+    this.candidateRepository,
     this.currentMemberId,
     this.partnerMemberId,
     this.currentMemberLabel = 'Eu',
     this.partnerMemberLabel = 'Parceiro',
+    this.categoryScopeId,
   });
 
   bool get isEditing => initialItem != null;
@@ -44,9 +62,20 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
     return widget.productRepository;
   }
 
+  CatalogRepository get catalogRepository =>
+      widget.catalogRepository ?? FirestoreCatalogRepository();
+
+  CatalogCandidateRepository get candidateRepository =>
+      widget.candidateRepository ?? FirestoreCatalogCandidateRepository();
+
+  final Map<String, _CatalogSelection> _catalogSelections = {};
+  String? _canonicalProductId;
+  String? _variantId;
+
   final TextEditingController nameController = TextEditingController();
 
   final TextEditingController brandController = TextEditingController();
+  final TextEditingController barcodeController = TextEditingController();
 
   final TextEditingController quantityController = TextEditingController(
     text: '1',
@@ -61,6 +90,8 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
   bool _isApplyingSelectedProduct = false;
   bool _showValidationErrors = false;
   bool _isSavingItem = false;
+  bool _creationCardExpanded = true;
+  List<TaxonomyItem> _availableCategories = DuoTaxonomy.items;
 
   String _selectedConsumer = 'me';
 
@@ -177,30 +208,127 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
   @override
   void initState() {
     super.initState();
+    _loadCustomCategories();
 
     _setDefaultProductCategory();
     _populateInitialItem();
+    barcodeController.text =
+        widget.initialItem?.barcode ??
+        widget.initialProduct?.barcode ??
+        widget.initialBarcode ??
+        '';
     _initializeConsumerSelection();
+    if (widget.initialItem == null && widget.initialProduct != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _selectProduct(widget.initialProduct!);
+      });
+    }
 
     nameController.addListener(_handleProductDataChanged);
     brandController.addListener(_handleProductDataChanged);
+    barcodeController.addListener(_handleProductDataChanged);
     quantityController.addListener(_handlePurchaseValuesChanged);
     unitPriceController.addListener(_handlePurchaseValuesChanged);
+  }
+
+  Future<void> _loadCustomCategories() async {
+    final scopeId = widget.categoryScopeId;
+    if (scopeId == null || scopeId.isEmpty) return;
+    try {
+      final categories = await CustomCategoryTaxonomy.load(scopeId: scopeId);
+      if (!mounted) return;
+      setState(() {
+        _availableCategories = categories;
+        final initialItem = widget.initialItem;
+        if (initialItem != null) {
+          // Re-resolve saved classification after custom categories load.
+          _selectTaxonomyFromItemNames(initialItem);
+        }
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _createInlineCategory({String? parentId, String? parentName}) async {
+    final scopeId = widget.categoryScopeId;
+    if (scopeId == null) return;
+    final created = await showCustomCategoryDialog(
+      context: context,
+      scopeId: scopeId,
+      parentId: parentId,
+      parentName: parentName,
+    );
+    if (created == null || !mounted) return;
+    final categories = await CustomCategoryTaxonomy.load(scopeId: scopeId);
+    setState(() {
+      _availableCategories = categories;
+      if (parentId == null) {
+        selectedFinancialCategory = categories.firstWhere((item) => item.id == created.id);
+        selectedFinancialSubcategory = selectedFinancialCategory.children.firstOrNull;
+      } else {
+        selectedFinancialCategory = categories.firstWhere((item) => item.id == parentId);
+        selectedFinancialSubcategory = selectedFinancialCategory.children.firstWhere((item) => item.id == created.id);
+      }
+    });
   }
 
   @override
   void dispose() {
     nameController.removeListener(_handleProductDataChanged);
     brandController.removeListener(_handleProductDataChanged);
+    barcodeController.removeListener(_handleProductDataChanged);
     quantityController.removeListener(_handlePurchaseValuesChanged);
     unitPriceController.removeListener(_handlePurchaseValuesChanged);
 
     nameController.dispose();
     brandController.dispose();
+    barcodeController.dispose();
     quantityController.dispose();
     unitPriceController.dispose();
 
     super.dispose();
+  }
+
+  Future<void> _scanBarcode() async {
+    final value = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const ProductBarcodeScannerPage()),
+    );
+    if (!mounted || value == null) return;
+    barcodeController.text = value;
+    try {
+      final variant = await catalogRepository.findPublishedVariantByBarcode(value);
+      if (!mounted || variant == null) return;
+      final product = await catalogRepository.getPublishedProduct(
+        variant.canonicalProductId,
+      );
+      if (!mounted || product == null) return;
+      final id = 'catalog:${product.id}:${variant.id}';
+      _catalogSelections[id] = _CatalogSelection(
+        product: product,
+        variant: variant,
+      );
+      _selectProduct(
+        ProductModel(
+          id: id,
+          name: product.name,
+          normalizedName: product.normalizedName,
+          brand: variant.brand,
+          barcode: variant.barcode ?? value,
+          defaultUnit: variant.unit,
+          productCategoryId: product.categoryId,
+          productCategoryName: product.categoryName,
+          taxonomyId: product.categoryId,
+          averagePrice: 0,
+          lastPrice: 0,
+          lastMerchantId: '',
+          favorite: false,
+          createdAt: product.createdAt,
+          updatedAt: product.updatedAt,
+        ),
+      );
+    } catch (_) {
+      // Keep the scanned barcode as typed when catalog lookup is unavailable.
+    }
   }
 
   void _populateInitialItem() {
@@ -256,7 +384,7 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
   }
 
   void _selectTaxonomyFromItemNames(TransactionItemModel item) {
-    for (final category in DuoTaxonomy.items) {
+    for (final category in _availableCategories) {
       if (category.name != item.category) {
         continue;
       }
@@ -307,11 +435,9 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
       return providedMemberId;
     }
 
-    final authenticatedMemberId =
-        FirebaseAuth.instance.currentUser?.uid.trim();
+    final authenticatedMemberId = FirebaseAuth.instance.currentUser?.uid.trim();
 
-    if (authenticatedMemberId == null ||
-        authenticatedMemberId.isEmpty) {
+    if (authenticatedMemberId == null || authenticatedMemberId.isEmpty) {
       return null;
     }
 
@@ -335,9 +461,7 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
     final currentMemberId = _resolvedCurrentMemberId;
     final partnerMemberId = _resolvedPartnerMemberId;
 
-    if (item == null ||
-        item.consumptions.isEmpty ||
-        currentMemberId == null) {
+    if (item == null || item.consumptions.isEmpty || currentMemberId == null) {
       _selectedConsumer = 'me';
       return;
     }
@@ -348,8 +472,8 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
         .toSet();
 
     final consumedByCurrent = consumerIds.contains(currentMemberId);
-    final consumedByPartner = partnerMemberId != null &&
-        consumerIds.contains(partnerMemberId);
+    final consumedByPartner =
+        partnerMemberId != null && consumerIds.contains(partnerMemberId);
 
     if (consumedByCurrent && consumedByPartner) {
       _selectedConsumer = 'both';
@@ -379,48 +503,19 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
     switch (_selectedConsumer) {
       case 'partner':
         if (partnerMemberId == null) {
-          return [
-            ItemConsumption(
-              consumerId: currentMemberId,
-              percentage: 1,
-            ),
-          ];
+          return [ItemConsumption(consumerId: currentMemberId, percentage: 1)];
         }
 
-        return [
-          ItemConsumption(
-            consumerId: partnerMemberId,
-            percentage: 1,
-          ),
-        ];
+        return [ItemConsumption(consumerId: partnerMemberId, percentage: 1)];
       case 'both':
         if (partnerMemberId == null) {
-          return [
-            ItemConsumption(
-              consumerId: currentMemberId,
-              percentage: 1,
-            ),
-          ];
+          return [ItemConsumption(consumerId: currentMemberId, percentage: 1)];
         }
 
-        return [
-          ItemConsumption(
-            consumerId: currentMemberId,
-            percentage: 0.5,
-          ),
-          ItemConsumption(
-            consumerId: partnerMemberId,
-            percentage: 0.5,
-          ),
-        ];
+        return ItemConsumption.equallyBetween(currentMemberId, partnerMemberId);
       case 'me':
       default:
-        return [
-          ItemConsumption(
-            consumerId: currentMemberId,
-            percentage: 1,
-          ),
-        ];
+        return [ItemConsumption(consumerId: currentMemberId, percentage: 1)];
     }
   }
 
@@ -458,6 +553,18 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
 
   double? _parseNumber(String value) {
     return double.tryParse(value.trim().replaceAll(',', '.'));
+  }
+
+  void _adjustQuantity(double delta) {
+    final current = currentQuantity < 1 ? 1 : currentQuantity;
+    final next = (current + delta).clamp(1, double.infinity).toDouble();
+    quantityController.value = quantityController.value.copyWith(
+      text: _formatEditableNumber(next),
+      selection: TextSelection.collapsed(
+        offset: _formatEditableNumber(next).length,
+      ),
+      composing: TextRange.empty,
+    );
   }
 
   String _formatMoney(double value) {
@@ -511,6 +618,10 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
   }
 
   void _searchProducts(String query) {
+    _loadProductSuggestions(query);
+  }
+
+  Future<void> _loadProductSuggestions(String query) async {
     final normalizedQuery = query.trim();
 
     if (normalizedQuery.isEmpty) {
@@ -521,8 +632,90 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
       return;
     }
 
+    final legacy = productRepository.search(normalizedQuery);
+    List<ProductModel> global = const [];
+    List<ProductModel> mine = const [];
+    try {
+      final products = await catalogRepository.searchPublishedProducts(normalizedQuery);
+      final catalogResults = <ProductModel>[];
+      for (final product in products) {
+        final variants = await catalogRepository.getPublishedVariants(product.id);
+        final choices = variants.isEmpty ? <CatalogVariant?>[null] : variants;
+        for (final variant in choices) {
+          final id = 'catalog:${product.id}:${variant?.id ?? 'product'}';
+          _catalogSelections[id] = _CatalogSelection(product: product, variant: variant);
+          catalogResults.add(ProductModel(
+            id: id,
+            name: product.name,
+            normalizedName: product.normalizedName,
+            brand: variant?.brand ?? '',
+            barcode: variant?.barcode ?? '',
+            defaultUnit: variant?.unit ?? 'un',
+            productCategoryId: product.categoryId,
+            productCategoryName: product.categoryName,
+            taxonomyId: product.categoryId,
+            averagePrice: 0,
+            lastPrice: 0,
+            lastMerchantId: '',
+            favorite: false,
+            createdAt: product.createdAt,
+            updatedAt: product.updatedAt,
+          ));
+        }
+      }
+      global = catalogResults;
+    } catch (_) {
+      // Global catalog is optional; private legacy search remains usable.
+    }
+    final userId = FirebaseAuth.instance.currentUser?.uid;
+    if (userId != null && userId.isNotEmpty) {
+      try {
+        final candidates = await candidateRepository.getMine(userId: userId);
+        final normalized = _normalize(normalizedQuery);
+        final candidateResults = <ProductModel>[];
+        for (final candidate in candidates) {
+          final values = <String>[
+            candidate.product.name,
+            candidate.product.normalizedName,
+            candidate.variant.brand,
+            candidate.variant.presentation,
+            candidate.variant.barcode ?? '',
+            ...candidate.product.aliases.map((alias) => alias.value),
+            ...candidate.variant.aliases.map((alias) => alias.value),
+          ];
+          if (!values.any((value) => _normalize(value).contains(normalized))) continue;
+          final id = 'candidate:${candidate.id}';
+          _catalogSelections[id] = _CatalogSelection(
+            product: candidate.product,
+            variant: candidate.variant,
+            isPublished: false,
+          );
+          candidateResults.add(ProductModel(
+            id: id,
+            name: candidate.product.name,
+            normalizedName: candidate.product.normalizedName,
+            brand: candidate.variant.brand,
+            barcode: candidate.variant.barcode ?? '',
+            defaultUnit: candidate.variant.unit,
+            productCategoryId: candidate.product.categoryId,
+            productCategoryName: candidate.product.categoryName,
+            taxonomyId: candidate.product.categoryId,
+            averagePrice: 0,
+            lastPrice: 0,
+            lastMerchantId: '',
+            favorite: false,
+            createdAt: candidate.product.createdAt,
+            updatedAt: candidate.product.updatedAt,
+          ));
+        }
+        mine = candidateResults;
+      } catch (_) {
+        // Private candidates are optional and never block item creation.
+      }
+    }
+    if (!mounted) return;
     setState(() {
-      productSuggestions = productRepository.search(normalizedQuery);
+      productSuggestions = [...global, ...mine, ...legacy];
     });
   }
 
@@ -535,14 +728,18 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
 
     _isApplyingSelectedProduct = true;
 
+    final catalog = _catalogSelections[product.id];
+    _canonicalProductId = catalog?.isPublished == true ? catalog?.product.id : null;
+    _variantId = catalog?.isPublished == true ? catalog?.variant?.id : null;
+
     setState(() {
       selectedProduct = isGenericOther ? null : product;
 
       if (!isGenericOther) {
-        nameController.text = product.name;
-        brandController.text = product.brand;
+        nameController.text = catalog?.product.name ?? product.name;
+        brandController.text = catalog?.variant?.brand ?? product.brand;
 
-        unit = product.defaultUnit;
+        unit = catalog?.variant?.unit ?? product.defaultUnit;
 
         if (!units.contains(unit)) {
           units.add(unit);
@@ -579,7 +776,7 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
   }
 
   List<TaxonomyItem> _findTaxonomyPath(String id) {
-    for (final item in DuoTaxonomy.items) {
+    for (final item in _availableCategories) {
       final path = _findPathRecursive(item, id);
 
       if (path.isNotEmpty) {
@@ -640,27 +837,14 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
   ProductModel? _findExistingProduct({
     required String name,
     required String brand,
+    String barcode = '',
   }) {
-    final normalizedName = _normalize(name);
-    final normalizedBrand = _normalize(brand);
-
-    final products = productRepository.search(name);
-
-    for (final product in products) {
-      if (_isGenericOtherProduct(product)) {
-        continue;
-      }
-
-      final sameName = _normalize(product.normalizedName) == normalizedName;
-
-      final sameBrand = _normalize(product.brand) == normalizedBrand;
-
-      if (sameName && sameBrand) {
-        return product;
-      }
-    }
-
-    return null;
+    final product = productRepository.findByIdentity(
+      name: name,
+      brand: brand,
+      barcode: barcode,
+    );
+    return product == null || _isGenericOtherProduct(product) ? null : product;
   }
 
   bool _selectedProductMatchesCurrentFields() {
@@ -681,6 +865,7 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
     required String productCategoryId,
     required String productCategoryName,
     required double unitPrice,
+    required String barcode,
   }) async {
     if (_selectedProductMatchesCurrentFields()) {
       return selectedProduct!;
@@ -689,6 +874,7 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
     final existingProduct = _findExistingProduct(
       name: name,
       brand: brand,
+      barcode: barcode,
     );
 
     if (existingProduct != null) {
@@ -710,7 +896,7 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
       name: name,
       normalizedName: _normalize(name),
       brand: brand,
-      barcode: '',
+      barcode: barcode,
       defaultUnit: unit,
       productCategoryId: productCategoryId,
       productCategoryName: productCategoryName,
@@ -723,12 +909,10 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
       updatedAt: now,
     );
 
-    await productRepository.saveLearnedProduct(
+    return productRepository.resolveLearnedProduct(
       userId: user.uid,
-      product: newProduct,
+      candidate: newProduct,
     );
-
-    return newProduct;
   }
 
   String? _validateQuantity(String? value) {
@@ -811,15 +995,20 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
         productCategoryId: productCategoryId,
         productCategoryName: productCategoryName,
         unitPrice: unitPrice,
+        barcode: barcodeController.text.trim(),
       );
 
       final originalItem = widget.initialItem;
       final now = DateTime.now();
 
+      final selectedCatalog = _catalogSelections[selectedProduct?.id];
+      final publishedCatalog = selectedCatalog?.isPublished == true ? selectedCatalog : null;
       final item = TransactionItemModel(
         id: originalItem?.id ?? now.microsecondsSinceEpoch.toString(),
         transactionId: originalItem?.transactionId ?? '',
-        productId: product.id,
+        productId: publishedCatalog == null ? product.id : null,
+        canonicalProductId: publishedCatalog?.product.id ?? _canonicalProductId,
+        variantId: publishedCatalog?.variant?.id ?? _variantId,
         merchantId: originalItem?.merchantId,
         name: product.name,
         brand: product.brand,
@@ -827,10 +1016,14 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
         unit: unit,
         unitPrice: unitPrice,
         totalPrice: totalPrice,
+        barcode: barcodeController.text.trim().isEmpty
+            ? null
+            : barcodeController.text.trim(),
+        printedCode: originalItem?.printedCode,
+        discount: originalItem?.discount,
         taxonomyId: product.taxonomyId,
         category: selectedFinancialCategory.name,
-        subcategory:
-            selectedFinancialSubcategory?.name ?? 'Sem subcategoria',
+        subcategory: selectedFinancialSubcategory?.name ?? 'Sem subcategoria',
         productCategoryId: product.productCategoryId,
         productCategoryName: product.productCategoryName,
         consumptions: _buildConsumptions(),
@@ -851,9 +1044,7 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(
-              'Não foi possível salvar o produto: $error',
-            ),
+            content: Text('Não foi possível salvar o produto: $error'),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -868,6 +1059,10 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
 
   @override
   Widget build(BuildContext context) {
+    return _buildSharedEditor();
+    // Legacy creation surface retained temporarily for comparison and safe
+    // rollback; it is intentionally unreachable at runtime.
+    /*
     final summaryProduct = productForSummary;
 
     return Scaffold(
@@ -885,10 +1080,7 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
               children: [
                 const Text(
                   'Produto *',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 ProductSearchField(
@@ -896,6 +1088,7 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
                   suggestions: productSuggestions,
                   onSearch: _searchProducts,
                   onSelected: _selectProduct,
+                  onCreateRequested: _saveItem,
                 ),
                 if (_showValidationErrors && !hasValidProductName) ...[
                   const SizedBox(height: AppSpacing.sm),
@@ -922,9 +1115,24 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
                   decoration: const InputDecoration(
                     labelText: 'Marca',
                     hintText: 'Ex.: Tirol',
-                    helperText:
-                        'Opcional. O DuoSpend aprenderá essa variação.',
+                    helperText: 'Opcional. O DuoSpend aprenderá essa variação.',
                     border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                TextFormField(
+                  controller: barcodeController,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: 'Código de barras (opcional)',
+                    helperText:
+                        'Usado apenas para reconhecer este produto no seu catálogo.',
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      tooltip: 'Ler código de barras',
+                      icon: const Icon(Icons.barcode_reader),
+                      onPressed: _scanBarcode,
+                    ),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
@@ -947,10 +1155,7 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
                 ] else ...[
                   const Text(
                     'Classificação',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
@@ -972,17 +1177,25 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
                       helperText: 'Classificação financeira da compra',
                       border: OutlineInputBorder(),
                     ),
-                    items: DuoTaxonomy.items
+                    items: [
+                      const DropdownMenuItem<TaxonomyItem>(
+                        value: TaxonomyItem(id: '__new_category__', name: '+ Nova categoria', icon: '＋'),
+                        child: Text('+ Nova categoria'),
+                      ),
+                      ..._availableCategories
                         .map(
                           (category) => DropdownMenuItem<TaxonomyItem>(
                             value: category,
-                            child: Text(
-                              '${category.icon} ${category.name}',
-                            ),
+                            child: Text('${category.icon} ${category.name}'),
                           ),
                         )
                         .toList(),
+                    ],
                     onChanged: (value) {
+                      if (value?.id == '__new_category__') {
+                        _createInlineCategory();
+                        return;
+                      }
                       if (value != null) {
                         _changeFinancialCategory(value);
                       }
@@ -1001,7 +1214,13 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
                       helperText: 'Ex.: Mercado, Restaurante ou Padaria',
                       border: OutlineInputBorder(),
                     ),
-                    items: financialSubcategories
+                    items: [
+                      if (selectedFinancialCategory.id.isNotEmpty)
+                        const DropdownMenuItem<TaxonomyItem>(
+                          value: TaxonomyItem(id: '__new_subcategory__', name: '+ Nova subcategoria', icon: '＋'),
+                          child: Text('+ Nova subcategoria'),
+                        ),
+                      ...financialSubcategories
                         .map(
                           (subcategory) => DropdownMenuItem<TaxonomyItem>(
                             value: subcategory,
@@ -1011,9 +1230,17 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
                           ),
                         )
                         .toList(),
-                    onChanged: financialSubcategories.isEmpty
-                        ? null
-                        : _changeFinancialSubcategory,
+                    ],
+                    onChanged: (value) {
+                      if (value?.id == '__new_subcategory__') {
+                        _createInlineCategory(
+                          parentId: selectedFinancialCategory.id,
+                          parentName: selectedFinancialCategory.name,
+                        );
+                      } else if (value != null) {
+                        _changeFinancialSubcategory(value);
+                      }
+                    },
                   ),
                   if (productCategories.isNotEmpty) ...[
                     const SizedBox(height: AppSpacing.lg),
@@ -1033,9 +1260,7 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
                           .map(
                             (category) => DropdownMenuItem<TaxonomyItem>(
                               value: category,
-                              child: Text(
-                                '${category.icon} ${category.name}',
-                              ),
+                              child: Text('${category.icon} ${category.name}'),
                             ),
                           )
                           .toList(),
@@ -1044,147 +1269,21 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
                   ],
                 ],
                 const SizedBox(height: AppSpacing.lg),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: quantityController,
-                        keyboardType:
-                            const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                        textInputAction: TextInputAction.next,
-                        validator: _validateQuantity,
-                        decoration: const InputDecoration(
-                          labelText: 'Quantidade *',
-                          hintText: '1',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        key: ValueKey('unit-$unit'),
-                        initialValue: unit,
-                        decoration: const InputDecoration(
-                          labelText: 'Unidade *',
-                          border: OutlineInputBorder(),
-                        ),
-                        items: units
-                            .map(
-                              (item) => DropdownMenuItem<String>(
-                                value: item,
-                                child: Text(item),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (value) {
-                          if (value == null) {
-                            return;
-                          }
-
-                          setState(() {
-                            unit = value;
-                          });
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                TextFormField(
-                  controller: unitPriceController,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  textInputAction: TextInputAction.done,
-                  validator: _validateUnitPrice,
-                  onFieldSubmitted: (_) async {
-                    await _saveItem();
+                SharedItemFinancialFields(
+                  mode: ItemEditorMode.creation,
+                  quantity: currentQuantity < 1 ? 1 : currentQuantity,
+                  unit: unit,
+                  unitPrice: currentUnitPrice,
+                  units: units,
+                  onQuantityChanged: (value) {
+                    quantityController.text = _formatEditableNumber(value);
                   },
-                  decoration: const InputDecoration(
-                    labelText: 'Preço unitário *',
-                    hintText: '0,00',
-                    helperText: 'Informe o preço de uma unidade.',
-                    prefixText: 'R\$ ',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
-                  child: Container(
-                    key: ValueKey(
-                      '${currentQuantity.toStringAsFixed(3)}-'
-                      '${currentUnitPrice.toStringAsFixed(2)}-'
-                      '$unit',
-                    ),
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    decoration: BoxDecoration(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.calculate_outlined,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Subtotal',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.xs),
-                              Text(
-                                hasValidSubtotal
-                                    ? _formatMoney(currentSubtotal)
-                                    : 'Preencha quantidade e preço unitário.',
-                                style: TextStyle(
-                                  fontSize: hasValidSubtotal ? 18 : 14,
-                                  fontWeight: hasValidSubtotal
-                                      ? FontWeight.bold
-                                      : FontWeight.normal,
-                                  color: hasValidSubtotal
-                                      ? Theme.of(context).colorScheme.onSurface
-                                      : Theme.of(
-                                          context,
-                                        ).colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                              if (hasValidSubtotal) ...[
-                                const SizedBox(height: AppSpacing.xs),
-                                Text(
-                                  '${_formatEditableNumber(currentQuantity)} '
-                                  '$unit × '
-                                  '${_formatMoney(currentUnitPrice)}',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  onUnitChanged: (value) => setState(() => unit = value),
+                  onUnitPriceChanged: (value) {
+                    unitPriceController.text = value.toStringAsFixed(2).replaceAll('.', ',');
+                  },
+                  unitPriceValidator: _validateUnitPrice,
+                  onUnitPriceSubmitted: (_) async => _saveItem(),
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 _ItemConsumerSection(
@@ -1208,14 +1307,10 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
                         ? const SizedBox(
                             width: 20,
                             height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                            ),
+                            child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : Icon(
-                            widget.isEditing
-                                ? Icons.check_outlined
-                                : Icons.add,
+                            widget.isEditing ? Icons.check_outlined : Icons.add,
                           ),
                     label: Text(
                       _isSavingItem
@@ -1232,8 +1327,275 @@ class _AddTransactionItemPageState extends State<AddTransactionItemPage> {
         ),
       ),
     );
+    */
   }
-}                                                                                        
+
+  Widget _buildSharedEditor() {
+    final draft = _CreationItemDraft(this);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.isEditing ? 'Editar item' : 'Adicionar item'),
+        centerTitle: true,
+      ),
+      body: SafeArea(
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OrbitItemEditorCard(
+                  draft: draft,
+                  mode: ItemEditorMode.creation,
+                  expanded: _creationCardExpanded,
+                  callbacks: OrbitItemEditorCallbacks(
+                    onToggle: () => setState(() => _creationCardExpanded = !_creationCardExpanded),
+                    onChanged: () => setState(() {}),
+                    onScanBarcode: (_) => _scanBarcode(),
+                  ),
+                  productFields: _buildCreationProductFields(),
+                  classificationFields: _buildCreationClassificationFields(),
+                  consumptionFields: _buildCreationConsumptionFields(),
+                  units: units,
+                  onQuantityChanged: (value) {
+                    quantityController.text = _formatEditableNumber(value);
+                  },
+                  onUnitChanged: (value) => setState(() => unit = value),
+                  onUnitPriceChanged: (value) {
+                    unitPriceController.text = value.toStringAsFixed(2).replaceAll('.', ',');
+                  },
+                  unitPriceValidator: _validateUnitPrice,
+                  onUnitPriceSubmitted: (_) async => _saveItem(),
+                ),
+                const SizedBox(height: AppSpacing.xl),
+                SizedBox(
+                  height: 52,
+                  child: FilledButton.icon(
+                    onPressed: _isSavingItem ? null : _saveItem,
+                    icon: _isSavingItem
+                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                        : Icon(widget.isEditing ? Icons.check_outlined : Icons.add),
+                    label: Text(_isSavingItem ? 'Salvando...' : widget.isEditing ? 'Salvar alterações' : 'Adicionar item'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCreationProductFields() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const Text('Produto *', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+      const SizedBox(height: AppSpacing.sm),
+      ProductSearchField(
+        controller: nameController,
+        suggestions: productSuggestions,
+        onSearch: _searchProducts,
+        onSelected: _selectProduct,
+        onCreateRequested: _openCandidateProposal,
+        sourceLabelBuilder: _catalogSourceLabel,
+      ),
+      if (_showValidationErrors && !hasValidProductName)
+        Text('Informe o nome do produto.', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      const SizedBox(height: AppSpacing.md),
+      TextField(
+        controller: brandController,
+        textCapitalization: TextCapitalization.words,
+        decoration: const InputDecoration(labelText: 'Marca', border: OutlineInputBorder()),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      TextField(
+        controller: barcodeController,
+        keyboardType: TextInputType.number,
+        decoration: InputDecoration(
+          labelText: 'Código de barras',
+          border: const OutlineInputBorder(),
+          suffixIcon: IconButton(icon: const Icon(Icons.barcode_reader), onPressed: _scanBarcode),
+        ),
+      ),
+    ],
+  );
+
+  String _catalogSourceLabel(ProductModel product) {
+    if (product.id.startsWith('catalog:')) return 'Catálogo global';
+    if (product.id.startsWith('candidate:')) return 'Aguardando revisão';
+    return 'Meus produtos';
+  }
+
+  Future<void> _openCandidateProposal() async {
+    final userId = FirebaseAuth.instance.currentUser?.uid;
+    if (userId == null || userId.isEmpty) return;
+    final proposal = await showDialog<_CandidateProposal>(
+      context: context,
+      builder: (_) => _CandidateProposalDialog(
+        name: nameController.text.trim(),
+        brand: brandController.text.trim(),
+        barcode: barcodeController.text.trim(),
+        unit: unit,
+        quantity: currentQuantity,
+        category: selectedProductCategory?.name ?? selectedFinancialCategory.name,
+      ),
+    );
+    if (!mounted || proposal == null) return;
+    final selected = _catalogSelections[selectedProduct?.id];
+    final canonicalId = selected?.isPublished == true ? selected!.product.id : null;
+    final now = DateTime.now();
+    final product = CatalogProduct(
+      id: canonicalId ?? 'candidate-product-${now.microsecondsSinceEpoch}',
+      name: proposal.name,
+      normalizedName: _normalize(proposal.name),
+      categoryId: selectedProductCategory?.id ?? selectedFinancialCategory.id,
+      categoryName: proposal.category,
+      aliases: const [],
+      reviewStatus: CatalogReviewStatus.candidate,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final candidate = CatalogCandidate(
+      id: 'candidate-${now.microsecondsSinceEpoch}',
+      product: product,
+      variant: CatalogVariant(
+        id: 'candidate-variant-${now.microsecondsSinceEpoch}',
+        canonicalProductId: product.id,
+        brand: proposal.brand,
+        presentation: proposal.presentation,
+        nominalQuantity: proposal.quantity,
+        unit: proposal.unit,
+        barcode: proposal.barcode.isEmpty ? null : proposal.barcode,
+        aliases: const [],
+        reviewStatus: CatalogReviewStatus.candidate,
+        createdAt: now,
+        updatedAt: now,
+      ),
+      submittedBy: userId,
+      submittedAt: now,
+    );
+    try {
+      final duplicate = await candidateRepository.findDuplicate(userId: userId, candidate: candidate);
+      if (duplicate == null) await candidateRepository.submit(candidate);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+        duplicate == null ? 'Proposta enviada para revisão.' : 'Você já possui essa proposta.',
+      )));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível enviar a proposta. O item pode ser salvo normalmente.')),
+      );
+    }
+  }
+
+  Widget _buildCreationClassificationFields() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const Text('Classificação', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+      const SizedBox(height: AppSpacing.sm),
+      DropdownButtonFormField<TaxonomyItem>(
+        initialValue: selectedFinancialCategory,
+        decoration: const InputDecoration(labelText: 'Tipo de gasto', border: OutlineInputBorder()),
+        items: [
+          const DropdownMenuItem<TaxonomyItem>(value: TaxonomyItem(id: '__new_category__', name: '+ Nova categoria', icon: '＋'), child: Text('+ Nova categoria')),
+          ..._availableCategories.map((item) => DropdownMenuItem(value: item, child: Text('${item.icon} ${item.name}'))),
+        ],
+        onChanged: (value) { if (value?.id == '__new_category__') { _createInlineCategory(); } else if (value != null) _changeFinancialCategory(value); },
+      ),
+      const SizedBox(height: AppSpacing.md),
+      DropdownButtonFormField<TaxonomyItem>(
+        initialValue: selectedFinancialSubcategory,
+        decoration: const InputDecoration(labelText: 'Contexto da compra', border: OutlineInputBorder()),
+        items: [
+          const DropdownMenuItem<TaxonomyItem>(value: TaxonomyItem(id: '__new_subcategory__', name: '+ Nova subcategoria', icon: '＋'), child: Text('+ Nova subcategoria')),
+          ...financialSubcategories.map((item) => DropdownMenuItem(value: item, child: Text('${item.icon} ${item.name}'))),
+        ],
+        onChanged: (value) { if (value?.id == '__new_subcategory__') { _createInlineCategory(parentId: selectedFinancialCategory.id, parentName: selectedFinancialCategory.name); } else if (value != null) _changeFinancialSubcategory(value); },
+      ),
+      if (productCategories.isNotEmpty) ...[
+        const SizedBox(height: AppSpacing.md),
+        DropdownButtonFormField<TaxonomyItem>(
+          initialValue: selectedProductCategory,
+          decoration: const InputDecoration(labelText: 'Categoria do produto', border: OutlineInputBorder()),
+          items: productCategories.map((item) => DropdownMenuItem(value: item, child: Text('${item.icon} ${item.name}'))).toList(),
+          onChanged: _changeProductCategory,
+        ),
+      ],
+    ],
+  );
+
+  Widget _buildCreationConsumptionFields() => _ItemConsumerSection(
+    selectedConsumer: _selectedConsumer,
+    currentMemberLabel: widget.currentMemberLabel,
+    partnerMemberLabel: widget.partnerMemberLabel,
+    hasPartnerMember: _hasPartnerMember,
+    enabled: !_isSavingItem,
+    onChanged: _changeConsumer,
+  );
+}
+
+class _CatalogSelection {
+  const _CatalogSelection({required this.product, this.variant, this.isPublished = true});
+
+  final CatalogProduct product;
+  final CatalogVariant? variant;
+  final bool isPublished;
+}
+
+class _CandidateProposal {
+  const _CandidateProposal({required this.name, required this.brand, required this.presentation, required this.quantity, required this.unit, required this.barcode, required this.category});
+  final String name, brand, presentation, unit, barcode, category;
+  final double quantity;
+}
+
+class _CandidateProposalDialog extends StatefulWidget {
+  const _CandidateProposalDialog({required this.name, required this.brand, required this.barcode, required this.unit, required this.quantity, required this.category});
+  final String name, brand, barcode, unit, category;
+  final double quantity;
+  @override State<_CandidateProposalDialog> createState() => _CandidateProposalDialogState();
+}
+
+class _CandidateProposalDialogState extends State<_CandidateProposalDialog> {
+  late final name = TextEditingController(text: widget.name);
+  late final brand = TextEditingController(text: widget.brand);
+  late final presentation = TextEditingController();
+  late final quantity = TextEditingController(text: widget.quantity.toString());
+  late final barcode = TextEditingController(text: widget.barcode);
+  @override void dispose() { name.dispose(); brand.dispose(); presentation.dispose(); quantity.dispose(); barcode.dispose(); super.dispose(); }
+  @override Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Adicionar produto ao catálogo'),
+    content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      TextField(controller: name, decoration: const InputDecoration(labelText: 'Produto *')),
+      TextField(controller: brand, decoration: const InputDecoration(labelText: 'Marca (opcional)')),
+      TextField(controller: presentation, decoration: const InputDecoration(labelText: 'Apresentação')),
+      TextField(controller: quantity, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Quantidade nominal')),
+      TextField(controller: barcode, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Código de barras (opcional)')),
+    ])),
+    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')), FilledButton(onPressed: () {
+      final parsed = double.tryParse(quantity.text.replaceAll(',', '.'));
+      if (name.text.trim().isEmpty || parsed == null || parsed <= 0) return;
+      Navigator.pop(context, _CandidateProposal(name: name.text.trim(), brand: brand.text.trim(), presentation: presentation.text.trim(), quantity: parsed, unit: widget.unit, barcode: barcode.text.trim(), category: widget.category));
+    }, child: const Text('Enviar proposta'))],
+  );
+}
+
+class _CreationItemDraft implements OrbitItemEditorDraft {
+  _CreationItemDraft(this.state);
+  final _AddTransactionItemPageState state;
+
+  @override
+  String get id => state.widget.initialItem?.id ?? 'new-item';
+  @override
+  String get title => state.nameController.text.trim().isEmpty ? 'Novo item' : state.nameController.text.trim();
+  @override
+  String get subtitle => state.selectedFinancialSubcategory?.name ?? state.selectedFinancialCategory.name;
+  @override
+  double get quantity => state.currentQuantity > 0 ? state.currentQuantity : 1;
+  @override
+  String get unit => state.unit;
+  @override
+  double get unitPrice => state.currentUnitPrice;
+}
 
 class _ItemConsumerSection extends StatelessWidget {
   final String selectedConsumer;
@@ -1262,9 +1624,7 @@ class _ItemConsumerSection extends StatelessWidget {
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: colorScheme.outlineVariant,
-        ),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1364,14 +1724,9 @@ class _ConsumerChoiceChip extends StatelessWidget {
     return ChoiceChip(
       selected: selected,
       onSelected: enabled ? (_) => onSelected() : null,
-      avatar: Icon(
-        icon,
-        size: 18,
-      ),
+      avatar: Icon(icon, size: 18),
       label: Text(label),
-      labelStyle: const TextStyle(
-        fontWeight: FontWeight.w700,
-      ),
+      labelStyle: const TextStyle(fontWeight: FontWeight.w700),
     );
   }
 }

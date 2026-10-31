@@ -28,7 +28,9 @@ class OrbitMonthSummary extends StatelessWidget {
         borderRadius: 20,
         child: Padding(
           padding: EdgeInsets.symmetric(vertical: 18),
-          child: Center(child: CircularProgressIndicator(color: DuoColors.primary)),
+          child: Center(
+            child: CircularProgressIndicator(color: DuoColors.primary),
+          ),
         ),
       );
     }
@@ -62,20 +64,48 @@ class OrbitMonthSummary extends StatelessWidget {
     return DuoCard(
       borderRadius: 20,
       padding: EdgeInsets.zero,
-      child: Column(children: [
-        for (var index = 0; index < rows.length; index++) ...[
-          rows[index],
-          if (index != rows.length - 1)
-            Container(height: 1, margin: const EdgeInsets.symmetric(horizontal: 16), color: DuoColors.divider),
+      child: Column(
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 15, 16, 4),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.insights_rounded,
+                  color: DuoColors.primaryLight,
+                  size: 19,
+                ),
+                SizedBox(width: 8),
+                Text(
+                  'Resumo do mês',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: DuoColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          for (var index = 0; index < rows.length; index++) ...[
+            rows[index],
+            if (index != rows.length - 1)
+              Container(
+                height: 1,
+                margin: const EdgeInsets.symmetric(horizontal: 16),
+                color: DuoColors.divider,
+              ),
+          ],
         ],
-      ]),
+      ),
     );
   }
 
   String _budgetSubtitle(OrbitBudgetSummary? budget) {
     if (budget == null) return 'Crie um orçamento para acompanhar seus limites';
     final usage = budget.usagePercentage.round();
-    final base = '${_money(budget.spentAmount)} de ${_money(budget.limitAmount)} · $usage% usado';
+    final base =
+        '${_money(budget.spentAmount)} de ${_money(budget.limitAmount)} · $usage% usado';
     if (budget.isOverLimit) return '$base · limite excedido';
     if (usage >= 80 && budget.highestRiskCategory != null) {
       return '$base · atenção em ${budget.highestRiskCategory}';
@@ -92,11 +122,17 @@ class OrbitMonthSummary extends StatelessWidget {
   String _invoiceSubtitle(OrbitInvoiceSummary? invoice) {
     if (invoice == null) return 'Nenhuma fatura aberta neste mês';
     final due = DateFormat('dd/MM', 'pt_BR').format(invoice.dueDate);
-    final label = invoice.invoiceCount == 1 ? 'fatura' : '${invoice.invoiceCount} faturas';
+    final label = invoice.invoiceCount == 1
+        ? 'fatura'
+        : '${invoice.invoiceCount} faturas';
     return '${_money(invoice.total)} · $label · vence $due';
   }
 
-  String _money(double value) => NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$', decimalDigits: 2).format(value);
+  String _money(double value) => NumberFormat.currency(
+    locale: 'pt_BR',
+    symbol: 'R\$',
+    decimalDigits: 2,
+  ).format(value);
 }
 
 class _SummaryRow extends StatelessWidget {
@@ -123,37 +159,67 @@ class _SummaryRow extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(color: color.withValues(alpha: .14), borderRadius: BorderRadius.circular(12)),
-              child: Icon(icon, color: color, size: 20),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: DuoColors.textPrimary)),
-                const SizedBox(height: 4),
-                Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: DuoColors.textSecondary, height: 1.3)),
-                if (progress != null) ...[
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(99),
-                    child: LinearProgressIndicator(
-                      value: progress,
-                      minHeight: 4,
-                      backgroundColor: DuoColors.divider,
-                      valueColor: AlwaysStoppedAnimation<Color>(color),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: .14),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: color, size: 21),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: DuoColors.textPrimary,
+                      ),
                     ),
-                  ),
-                ],
-              ]),
-            ),
-            const SizedBox(width: 8),
-            const Icon(Icons.chevron_right_rounded, color: DuoColors.textHint, size: 20),
-          ]),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: DuoColors.textSecondary,
+                        height: 1.3,
+                      ),
+                    ),
+                    if (progress != null) ...[
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(99),
+                        child: LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 4,
+                          backgroundColor: DuoColors.divider,
+                          valueColor: AlwaysStoppedAnimation<Color>(color),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: DuoColors.textHint,
+                size: 20,
+              ),
+            ],
+          ),
         ),
       ),
     );

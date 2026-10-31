@@ -2,6 +2,7 @@ class CreatePurchaseCommand {
   final String id;
   final String userId;
   final String walletId;
+  final String? scopeId;
   final String? consumerId;
   final DateTime purchaseDate;
 
@@ -9,6 +10,7 @@ class CreatePurchaseCommand {
     required this.id,
     required this.userId,
     required this.walletId,
+    this.scopeId,
     this.consumerId,
     required this.purchaseDate,
   });
