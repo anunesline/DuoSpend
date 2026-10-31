@@ -143,7 +143,7 @@ class _ReadOnlyItemFinancialSummary extends StatelessWidget {
   String _quantity(double value) => value
       .toStringAsFixed(3)
       .replaceFirst(RegExp(r'0+$'), '')
-      .replaceFirst(RegExp(r'\.), '')
+      .replaceFirst(RegExp(r'\.
       .replaceAll('.', ',');
 
   String _money(double value) =>
