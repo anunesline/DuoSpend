@@ -45,6 +45,7 @@ class FinancesPage extends StatefulWidget {
     required this.onGoals,
     required this.onAccountsChanged,
     this.onCategories,
+    this.onRegisteredProducts,
     required this.hasWallet,
     required this.onProfile,
     required this.onNotifications,
