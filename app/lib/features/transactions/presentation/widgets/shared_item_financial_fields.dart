@@ -125,7 +125,11 @@ class SharedItemFinancialFields extends StatelessWidget {
         const SizedBox(height: 12),
         TextFormField(
           key: const ValueKey('shared-item-unit-price'),
-          initialValue: unitPrice.toStringAsFixed(2).replaceAll('.', ','),
+          // Keep a zero value visually empty so the first typed digit is
+          // entered as the price instead of being appended to `0,00`.
+          initialValue: unitPrice <= 0
+              ? ''
+              : unitPrice.toStringAsFixed(2).replaceAll('.', ','),
           readOnly: !_editable,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           validator: unitPriceValidator,
