@@ -12,7 +12,6 @@ import '../../domain/usecases/lookup_fiscal_qr_usecase.dart';
 import '../../domain/usecases/recognize_receipt_usecase.dart';
 import '../controllers/receipt_scanner_controller.dart';
 import 'fiscal_qr_scanner_page.dart';
-import 'receipt_ocr_diagnostic_page.dart';
 import 'receipt_scan_review_page.dart';
 
 class ReceiptScannerPage extends StatefulWidget {
