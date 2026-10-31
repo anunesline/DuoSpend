@@ -14,7 +14,6 @@ import '../../../../shared/knowledge/taxonomy/taxonomy_item.dart';
 import '../../../receipt_scanner/application/receipt_transaction_item_mapper.dart';
 import '../../../receipt_scanner/application/receipt_product_identity_resolver.dart';
 import '../../../receipt_scanner/domain/models/receipt_transaction_draft.dart';
-import '../../../receipt_scanner/presentation/pages/fiscal_qr_scanner_page.dart';
 import '../../../receipt_scanner/presentation/pages/receipt_scanner_page.dart';
 import '../../../receipt_scanner/presentation/pages/product_barcode_scanner_page.dart';
 import '../../../consumers/presentation/controllers/consumer_controller.dart';
@@ -802,10 +801,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
 
   Future<void> _saveTransaction() async {
     if (purchaseController.isSaving || transactionController.isSaving) return;
-    final description =
-        descriptionController.text.trim().isEmpty && purchaseController.hasItems
-        ? 'Compra: ${purchaseController.items.map((item) => item.name).join(', ')}'
-        : descriptionController.text.trim();
+    final description = descriptionController.text.trim();
     final value = double.tryParse(valueController.text.replaceAll(',', '.'));
     if (description.isEmpty || value == null) {
       _showMessage('Preencha todos os campos.');
@@ -1063,15 +1059,6 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
     );
   }
 
-  // TEMPORÁRIO QA: remover após a captura do QR fiscal no Galaxy S20.
-  // Este acesso apenas abre o scanner instrumentado e descarta o retorno.
-  Future<void> _openFiscalQrScannerQa() async {
-    await Navigator.push<String>(
-      context,
-      MaterialPageRoute(builder: (_) => const FiscalQrScannerPage()),
-    );
-  }
-
   Future<void> _openBarcodeScanner() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
@@ -1287,11 +1274,6 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
         onScan: () {
           Navigator.pop(context);
           _openReceiptScanner();
-        },
-        // TEMPORÁRIO QA: não habilita consulta estruturada nem importa dados.
-        onScanFiscalQrQa: () {
-          Navigator.pop(context);
-          _openFiscalQrScannerQa();
         },
         onScanBarcode: () {
           Navigator.pop(context);
