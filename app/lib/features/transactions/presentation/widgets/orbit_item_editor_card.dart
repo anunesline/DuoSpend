@@ -143,7 +143,99 @@ class _ReadOnlyItemFinancialSummary extends StatelessWidget {
   String _quantity(double value) => value
       .toStringAsFixed(3)
       .replaceFirst(RegExp(r'0+$'), '')
-      .replaceFirst(RegExp(r'\\.$'), '')
+      .replaceFirst(RegExp(r'\.), '')
+      .replaceAll('.', ',');
+
+  String _money(double value) =>
+      'R\$ ${value.toStringAsFixed(2).replaceAll('.', ',')}';
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: OrbitHomeTokens.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: OrbitHomeTokens.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Valores do lançamento original',
+            style: TextStyle(
+              color: OrbitHomeTokens.muted,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _FinancialValue(
+                  label: 'Quantidade',
+                  value: '${_quantity(draft.quantity)} ${draft.unit}',
+                ),
+              ),
+              Expanded(
+                child: _FinancialValue(
+                  label: 'Preço unitário',
+                  value: _money(draft.unitPrice),
+                ),
+              ),
+              Expanded(
+                child: _FinancialValue(
+                  label: 'Subtotal',
+                  value: _money(draft.quantity * draft.unitPrice),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Quantidade, unidade e preço ficam preservados aqui. Para alterá-los, será necessário registrar um ajuste financeiro.',
+            style: TextStyle(
+              color: OrbitHomeTokens.muted,
+              fontSize: 11,
+              height: 1.4,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FinancialValue extends StatelessWidget {
+  const _FinancialValue({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: const TextStyle(
+          color: OrbitHomeTokens.muted,
+          fontSize: 10,
+        ),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        value,
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ],
+  );
+}
+), '')
       .replaceAll('.', ',');
 
   String _money(double value) =>
