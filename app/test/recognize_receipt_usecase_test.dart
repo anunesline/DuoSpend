@@ -45,17 +45,13 @@ void main() {
       bytes: Uint8List.fromList([1]),
       mimeType: 'image/jpeg',
     );
-    final diagnostics = <Object>[];
-
     final result = await RecognizeReceiptUseCase(
       recognitionProvider: _SpatialRecognitionProvider(),
-      onDiagnostic: diagnostics.add,
     )(image);
 
     expect(result.items, hasLength(1));
     expect(result.items.single.description, 'Produto espacial');
     expect(result.items.single.totalPrice, 7.89);
-    expect(diagnostics, hasLength(1));
   });
 }
 
