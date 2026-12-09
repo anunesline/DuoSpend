@@ -66,6 +66,18 @@ WalletDetailsController _controller(WalletDetailsData data) =>
       clock: () => _today,
     );
 
+class _FailingPrimaryRepository extends FinancialAccountsRepository {
+  _FailingPrimaryRepository({
+    required super.firestore,
+    required super.auth,
+  });
+
+  @override
+  Future<String?> loadPrimaryId() async {
+    throw StateError('offline');
+  }
+}
+
 void main() {
   setUpAll(() => initializeDateFormatting('pt_BR'));
 
@@ -308,6 +320,56 @@ void main() {
         account.id,
       ]);
       expect(find.text('Carteira editada'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'não abre edição quando não consegue verificar a conta principal',
+    (tester) async {
+      final firestore = FakeFirebaseFirestore();
+      final auth = MockFirebaseAuth(
+        mockUser: MockUser(uid: 'user', displayName: 'Aline'),
+        signedIn: true,
+      );
+      final repository = FinancialAccountsRepository(
+        firestore: firestore,
+        auth: auth,
+      );
+      final account = await repository.save(
+        name: 'Conta teste',
+        kind: AccountKind.digital,
+        bank: '',
+        holder: 'Aline',
+        pix: '',
+        initialBalance: 45,
+        primary: true,
+      );
+      final failingRepository = _FailingPrimaryRepository(
+        firestore: firestore,
+        auth: auth,
+      );
+      final controller = _controller(WalletDetailsData(wallet: account));
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WalletDetailsPage(
+            wallet: account,
+            controller: controller,
+            accountsRepository: failingRepository,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Editar conta'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AccountFormPage), findsNothing);
+      expect(
+        find.textContaining('Não foi possível verificar a conta principal'),
+        findsOneWidget,
+      );
     },
   );
 

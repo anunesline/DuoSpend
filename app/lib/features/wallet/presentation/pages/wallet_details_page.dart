@@ -174,8 +174,12 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
     try {
       isPrimary = await repository.loadPrimaryId() == wallet.id;
     } catch (_) {
-      // The form can still safely edit metadata; primary is not changed unless
-      // the user explicitly selects it there.
+      if (mounted) {
+        _message(
+          'Não foi possível verificar a conta principal. Tente novamente antes de editar.',
+        );
+      }
+      return;
     }
     if (!mounted) return;
     await _open(
