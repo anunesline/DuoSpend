@@ -22,7 +22,7 @@ class _FakeRecognitionProvider implements ReceiptTextRecognitionProvider {
   final String rawText;
 
   const _FakeRecognitionProvider({
-    this.rawText = 'MERCADO DUO\\nTOTAL 12,00',
+    this.rawText = 'MERCADO DUO\nTOTAL 12,00',
   });
 
   @override
@@ -34,7 +34,7 @@ class _FakeRecognitionProvider implements ReceiptTextRecognitionProvider {
 void main() {
   ReceiptScannerController createController(
     ReceiptScanImage? image, {
-    String recognizedText = 'MERCADO DUO\\nTOTAL 12,00',
+    String recognizedText = 'MERCADO DUO\nTOTAL 12,00',
   }) {
     return ReceiptScannerController(
       captureProvider: _FakeCaptureProvider(image),

@@ -41,6 +41,10 @@ class BudgetsController extends ChangeNotifier {
            transactionRepository ?? TransactionRepository();
 
   bool get canManage => wallet.hasMember(currentUserId);
+  bool canManageBudget(Budget budget) =>
+      budget.createdByUserId == currentUserId &&
+      scopeWallets.any((item) => item.id == budget.walletId &&
+          item.hasMember(currentUserId));
   List<WalletModel> get scopeWallets =>
       availableWallets.isEmpty ? [wallet] : availableWallets;
   WalletModel? walletForScope(bool shared) {
@@ -165,7 +169,7 @@ class BudgetsController extends ChangeNotifier {
     required double limitAmount,
     bool isRecurring = false,
   }) async {
-    if (!canManage || isProcessing) return null;
+    if (!canManageBudget(budget) || isProcessing) return null;
     isProcessing = true;
     errorMessage = null;
     notifyListeners();
@@ -223,7 +227,7 @@ class BudgetsController extends ChangeNotifier {
 
 
   Future<bool> removeFromMonth(Budget budget, DateTime month) async {
-    if (!canManage || isProcessing) return false;
+    if (!canManageBudget(budget) || isProcessing) return false;
     isProcessing = true;
     errorMessage = null;
     notifyListeners();
@@ -249,7 +253,7 @@ class BudgetsController extends ChangeNotifier {
   }
 
   Future<Budget?> changeStatus(Budget budget, BudgetStatus status) async {
-    if (!canManage || isProcessing) return null;
+    if (!canManageBudget(budget) || isProcessing) return null;
     isProcessing = true;
     errorMessage = null;
     notifyListeners();

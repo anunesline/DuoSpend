@@ -1,4 +1,5 @@
 'use strict';
+const {assertOwnerFinancialWritesOpen} = require('./card-lifecycle');
 
 function createCardAccessService({db, auth, clock = () => new Date().toISOString()}) {
   if (!db || typeof db.runTransaction !== 'function') throw new Error('firestore_adapter_required');
@@ -43,7 +44,7 @@ function createCardAccessService({db, auth, clock = () => new Date().toISOString
   }
 
   async function reconcileInternal(cardId, reconciledBy) {
-    return db.runTransaction(async (tx) => {
+    const result = await db.runTransaction(async (tx) => {
       const normalizedCardId = String(cardId || '').trim();
       const cardSnapshot = await tx.get(cardRef(normalizedCardId));
       const existing = await tx.get(accessQuery(normalizedCardId));
@@ -59,20 +60,45 @@ function createCardAccessService({db, auth, clock = () => new Date().toISOString
         if (card.householdWalletId) walletSnapshot = await tx.get(db.collection('wallets').doc(String(card.householdWalletId)));
       }
       const desired = desiredFor(normalizedCardId, card, walletSnapshot, now);
+      let deferredGrant = false;
+      let freezeGrants = false;
+      if (desired.size) {
+        try {
+          await assertOwnerFinancialWritesOpen(db, tx, card.ownerMemberId);
+        } catch (error) {
+          if (error.message !== 'personal_financial_reset_in_progress') throw error;
+          freezeGrants = true;
+        }
+      }
+      const matchesDesired = (previous, next) => previous?.status === 'active' &&
+        previous.ownerMemberId === next.ownerMemberId &&
+        previous.householdWalletId === next.householdWalletId &&
+        previous.accessKind === next.accessKind;
       for (const snapshot of existing.docs) {
         const data = snapshot.data() || {};
-        if (!desired.has(`${data.authorizedUid}/${normalizedCardId}`)) {
+        const next = desired.get(`${data.authorizedUid}/${normalizedCardId}`);
+        if (!next || (freezeGrants && data.status === 'active' && !matchesDesired(data, next))) {
           tx.set(snapshot.ref, {status: 'revoked', revokedAt: now, updatedAt: now}, {merge: true});
         }
       }
       for (const data of desired.values()) {
         const previous = existingByKey.get(`${data.authorizedUid}/${normalizedCardId}`);
+        if (freezeGrants) {
+          deferredGrant ||= !matchesDesired(previous, data);
+          continue;
+        }
         tx.set(accessRef(data.authorizedUid, normalizedCardId), {
           ...data, createdAt: previous?.createdAt || now, authorizationVersion: 1,
         }, {merge: true});
       }
-      return {cardId: normalizedCardId, reconciledBy, desiredAccessCount: desired.size};
+      return {cardId: normalizedCardId, reconciledBy, desiredAccessCount: desired.size,
+        existingAccessCount: existing.docs.length, deferredGrant};
     });
+    // Commit revocations first. Report incomplete reconciliation to callers
+    // so their existing retry path can grant access after reset completes.
+    const {deferredGrant, ...summary} = result;
+    if (deferredGrant) throw new Error('personal_financial_reset_in_progress');
+    return summary;
   }
 
   async function reconcileWalletInternal({walletId, reconciledBy}) {
@@ -107,11 +133,27 @@ function createCardAccessService({db, auth, clock = () => new Date().toISOString
           }
         }
 
+        if (card.sharedWithHousehold === enabled &&
+            (!enabled || String(card.householdWalletId || '') === normalizedWalletId)) {
+          return {cardId: normalizedCardId, householdWalletId: enabled ? normalizedWalletId : null, enabled, idempotent: true};
+        }
+
+        // A new grant changes the card's scope. Revocation must remain available.
+        if (enabled) await assertOwnerFinancialWritesOpen(db, tx, card.ownerMemberId);
         const existing = await tx.get(accessQuery(normalizedCardId));
         const now = clock();
+        const authorizationVersion = Number(card.authorizationVersion || 0) + 1;
+        const eventReference = cardReference.collection('authorizationEvents').doc(String(authorizationVersion));
         const nextCard = {...card, sharedWithHousehold: enabled, householdWalletId: enabled ? normalizedWalletId : null};
         const desired = desiredFor(normalizedCardId, nextCard, walletSnapshot, now);
-        tx.update(cardReference, {sharedWithHousehold: enabled, householdWalletId: enabled ? normalizedWalletId : null, updatedAt: now});
+        tx.update(cardReference, {sharedWithHousehold: enabled, householdWalletId: enabled ? normalizedWalletId : null, authorizationVersion, updatedAt: now});
+        tx.create(eventReference, {
+          eventId: eventReference.id, cardId: normalizedCardId, actorUserId: uid,
+          operationType: enabled ? 'cardAccessGranted' : 'cardAccessRevoked',
+          previousSharedWithHousehold: card.sharedWithHousehold === true,
+          nextSharedWithHousehold: enabled, householdWalletId: enabled ? normalizedWalletId : null,
+          occurredAt: now,
+        });
 
         for (const snapshot of existing.docs) {
           const data = snapshot.data() || {};
@@ -134,56 +176,7 @@ function createCardAccessService({db, auth, clock = () => new Date().toISOString
       const normalizedCardId = String(cardId || '').trim();
       if (!normalizedCardId) throw new Error('card_id_required');
 
-      return db.runTransaction(async (tx) => {
-        const cardSnapshot = await tx.get(cardRef(normalizedCardId));
-        const existing = await tx.get(accessQuery(normalizedCardId));
-        const existingByKey = new Map(existing.docs.map((snapshot) => {
-          const data = snapshot.data() || {};
-          return [`${data.authorizedUid}/${normalizedCardId}`, data];
-        }));
-        const now = clock();
-        const desired = new Map();
-
-        if (cardSnapshot.exists) {
-          const card = cardSnapshot.data() || {};
-          const owner = String(card.ownerMemberId || '').trim();
-          if (owner) {
-            desired.set(`${owner}/${normalizedCardId}`, {
-              authorizedUid: owner, cardId: normalizedCardId, ownerMemberId: owner,
-              householdWalletId: null, accessKind: 'owner', status: 'active',
-              source: 'card_owner', updatedAt: now, revokedAt: null,
-            });
-          }
-
-          if (owner && card.sharedWithHousehold === true && card.householdWalletId) {
-            const wallet = await tx.get(db.collection('wallets').doc(String(card.householdWalletId)));
-            if (isValidWallet(wallet, owner)) {
-              for (const uid of new Set(wallet.data().memberIds)) {
-                if (!String(uid || '').trim() || uid === owner) continue;
-                desired.set(`${uid}/${normalizedCardId}`, {
-                  authorizedUid: uid, cardId: normalizedCardId, ownerMemberId: owner,
-                  householdWalletId: wallet.id, accessKind: 'household', status: 'active',
-                  source: 'shared_wallet_membership', updatedAt: now, revokedAt: null,
-                });
-              }
-            }
-          }
-        }
-
-        for (const snapshot of existing.docs) {
-          const data = snapshot.data() || {};
-          if (!desired.has(`${data.authorizedUid}/${normalizedCardId}`)) {
-            tx.set(snapshot.ref, {status: 'revoked', revokedAt: now, updatedAt: now}, {merge: true});
-          }
-        }
-        for (const data of desired.values()) {
-          const previous = existingByKey.get(`${data.authorizedUid}/${normalizedCardId}`);
-          tx.set(accessRef(data.authorizedUid, normalizedCardId), {
-            ...data, createdAt: previous?.createdAt || now, authorizationVersion: 1,
-          }, {merge: true});
-        }
-        return {cardId: normalizedCardId, reconciledBy: claims.uid, desiredAccessCount: desired.size, existingAccessCount: existing.docs.length};
-      });
+      return reconcileInternal(normalizedCardId, claims.uid);
     },
 
     reconcileWalletInternal,

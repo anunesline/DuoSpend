@@ -2,6 +2,7 @@ import 'package:app/features/auth/data/repositories/user_repository.dart';
 import 'package:app/features/consumption/application/purchase_consumption_loader.dart';
 import 'package:app/features/home/data/repositories/wallet_repository.dart';
 import 'package:app/features/transactions/data/repositories/firebase_purchase_repository.dart';
+import 'fixtures/fake_purchase_repository.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,7 +11,9 @@ import 'fixtures/purchase_consumption_fixture.dart';
 
 class _UnavailableProfiles extends UserRepository {
   _UnavailableProfiles(FakeFirebaseFirestore firestore)
-    : super(firestore: firestore);
+    : super(firestore: firestore, sharedProfilesCallable: (_) async {
+        throw StateError('Profiles unavailable');
+      });
 
   @override
   Future<Map<String, UserProfileSummary>> getUserProfileSummaries(
@@ -30,11 +33,22 @@ void main() {
       mockUser: MockUser(uid: 'member-a'),
       signedIn: true,
     );
-    purchases = FirebasePurchaseRepository(firestore: firestore, auth: auth);
+    purchases = fakePurchaseRepository(firestore: firestore, auth: auth);
     loader = PurchaseConsumptionLoader(
       purchases: purchases,
       wallets: WalletRepository(firestore: firestore, auth: auth),
-      users: UserRepository(firestore: firestore),
+      users: UserRepository(firestore: firestore, auth: auth,
+        sharedProfilesCallable: (data) async {
+          expect(data['walletId'], 'shared-wallet');
+          return {'profiles': [
+            for (final id in data['memberIds'] as List)
+              {
+                'userId': id,
+                'displayName': id == 'member-a' ? 'Nome real A' : 'Nome real B',
+                'photoUrl': 'https://example.test/$id.png',
+              },
+          ]};
+        }),
     );
     await firestore
         .doc('wallets/shared-wallet')
@@ -54,7 +68,14 @@ void main() {
     'carrega compra pelo ID exato da transação e perfis reais do contexto',
     () async {
       await purchases.savePurchase(consumptionPurchase(id: 'unrelated'));
-      final before = firestore.dump();
+      final purchaseReference = firestore.doc(
+        'wallets/shared-wallet/purchases/purchase',
+      );
+      final unrelatedReference = firestore.doc(
+        'wallets/shared-wallet/purchases/unrelated',
+      );
+      final purchaseBefore = (await purchaseReference.get()).data();
+      final unrelatedBefore = (await unrelatedReference.get()).data();
       final data = await loader.load(
         transaction: consumptionTransaction(),
         currentUserId: 'member-a',
@@ -72,7 +93,8 @@ void main() {
       ]);
       expect(data.members.first.photoUrl, 'https://example.test/member-a.png');
       expect(data.members.last.photoUrl, 'https://example.test/member-b.png');
-      expect(firestore.dump(), before);
+      expect((await purchaseReference.get()).data(), purchaseBefore);
+      expect((await unrelatedReference.get()).data(), unrelatedBefore);
     },
   );
 

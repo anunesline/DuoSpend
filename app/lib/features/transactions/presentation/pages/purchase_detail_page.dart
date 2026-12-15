@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import '../../../home/presentation/widgets/orbit_home_primitives.dart';
 import '../../../consumption/application/purchase_consumption_loader.dart';
 import '../../../auth/data/repositories/user_repository.dart';
@@ -15,6 +16,7 @@ import 'transaction_detail_actions.dart';
 import 'transaction_detail_page.dart';
 import 'purchase_items_editor_page.dart';
 import '../widgets/transaction_payment_sheet.dart';
+import '../widgets/card_purchase_financial_summary.dart';
 import '../../domain/services/transaction_maintenance_service.dart';
 
 enum _TotalPeriod { month, threeMonths, sixMonths, year, all }
@@ -30,6 +32,7 @@ class PurchaseDetailPage extends StatefulWidget {
     this.maintenanceService,
     this.paymentResourcesLoader,
     this.paymentSubmit,
+    this.currentUserId,
   });
   final TransactionModel transaction;
   final PurchaseConsumptionData data;
@@ -39,12 +42,19 @@ class PurchaseDetailPage extends StatefulWidget {
   final TransactionMaintenanceService? maintenanceService;
   final TransactionPaymentResourcesLoader? paymentResourcesLoader;
   final TransactionPaymentSubmit? paymentSubmit;
+  final String? currentUserId;
   @override
   State<PurchaseDetailPage> createState() => _PurchaseDetailPageState();
 }
 
 class _PurchaseDetailPageState extends State<PurchaseDetailPage>
     with TransactionDetailActions<PurchaseDetailPage> {
+  String? get _currentUserId {
+    final injectedUserId = widget.currentUserId;
+    if (injectedUserId != null) return injectedUserId;
+    if (Firebase.apps.isEmpty) return null;
+    return FirebaseAuth.instance.currentUser?.uid;
+  }
   int tab = 0;
   int consumptionRevision = 0;
   final TransactionDetailEditController _summaryEditController =
@@ -77,7 +87,7 @@ class _PurchaseDetailPageState extends State<PurchaseDetailPage>
   Future<TransactionDetailContext> _loadCurrentContext(
     TransactionModel transaction,
   ) async {
-    final userId = FirebaseAuth.instance.currentUser?.uid;
+    final userId = _currentUserId;
     if (userId == null || userId.trim().isEmpty) {
       throw StateError(
         'É necessário estar autenticado para abrir esta compra.',
@@ -118,11 +128,8 @@ class _PurchaseDetailPageState extends State<PurchaseDetailPage>
           purchase: currentData.purchase,
           onSave: (updates) => _persistItemMetadata(updates),
           members: currentData.members,
-          currentUserId: FirebaseAuth.instance.currentUser?.uid,
-          scopeId: currentData.scopeId ??
-              (currentData.wallet?.isShared == true
-                  ? 'wallet:${currentData.wallet!.id}'
-                  : 'user:${FirebaseAuth.instance.currentUser?.uid ?? ''}'),
+          currentUserId: _currentUserId,
+          scopeId: currentData.scopeId,
         ),
       ),
     );
@@ -205,6 +212,7 @@ class _PurchaseDetailPageState extends State<PurchaseDetailPage>
           children: [
             TransactionDetailPage(
               transaction: actionTransaction,
+              currentUserId: _currentUserId,
               contextLoader: _contextForTransaction,
               leading: _leading(),
               trailing: [
@@ -456,6 +464,13 @@ class _Header extends StatelessWidget {
                   author.displayName,
                 ),
             ],
+          ),
+          CardPurchaseFinancialSummary(
+            transaction: transaction,
+            memberNames: {
+              for (final member in data.members)
+                member.userId: member.displayName,
+            },
           ),
           if (transaction.hasFinancialSplit) ...[
             const SizedBox(height: 12),

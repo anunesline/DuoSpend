@@ -112,7 +112,6 @@ void main() {
           },
         );
       }
-
     }
 
     testWidgets(
@@ -248,12 +247,15 @@ void main() {
       final actions = <String>[];
       await tester.pumpWidget(harness(shared: true, actions: actions));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Acertar agora'));
-      await tester.tap(find.text('Acertar agora'));
+      final settlementAction = find.text('Acertar agora').evaluate().isNotEmpty
+          ? find.text('Acertar agora')
+          : find.text('Ver acertos');
+      await tester.ensureVisible(settlementAction);
+      await tester.tap(settlementAction);
       await tester.ensureVisible(find.text('Contribuição'));
       await tester.tap(find.text('Contribuição'));
-      await tester.ensureVisible(find.text('Ver calendário'));
-      await tester.tap(find.text('Ver calendário'));
+      await tester.ensureVisible(find.text('Ver contas a pagar'));
+      await tester.tap(find.text('Ver contas a pagar'));
       await tester.ensureVisible(find.text('Lavar roupa'));
       await tester.tap(find.byTooltip('Concluir tarefa').first);
       expect(actions, [

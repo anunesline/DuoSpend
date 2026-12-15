@@ -125,7 +125,7 @@ class HouseholdRoutinesController extends ChangeNotifier {
               routine.id: routine,
           }.values,
         );
-      _lists..clear();
+      _lists.clear();
       _itemsByList.clear();
       try {
         final loadedLists = await Future.wait(
@@ -154,9 +154,13 @@ class HouseholdRoutinesController extends ChangeNotifier {
         _itemsByList.clear();
       }
       try {
-        _memberProfiles = await userRepository.getUserProfileSummaries(
-          scopes.expand(HouseholdScopeId.members).toSet().toList(),
-        );
+        _memberProfiles = {
+          for (final scope in scopes.where((id) => id.startsWith('household:')))
+            ...await userRepository.getSharedProfileSummaries(
+              householdId: scope,
+              memberIds: HouseholdScopeId.members(scope),
+            ),
+        };
       } catch (_) {
         // Profile decoration must never prevent the routines themselves from
         // loading. The UI keeps a safe member fallback if a profile is absent.
@@ -232,28 +236,10 @@ class HouseholdRoutinesController extends ChangeNotifier {
     required HouseholdList list,
     required String targetScopeId,
   }) async {
-    final updated = HouseholdList(
-      id: list.id,
-      scopeId: targetScopeId,
-      name: list.name,
-      type: list.type,
-      status: list.status,
-      createdAt: list.createdAt,
-      updatedAt: DateTime.now(),
-      financialReferenceId: list.financialReferenceId,
+    _setError(
+      'Converter uma lista pessoal para Nós está temporariamente indisponível.',
     );
-    try {
-      await listRepository.shareListWithScope(
-        list: list,
-        targetScopeId: targetScopeId,
-      );
-      _replaceList(updated);
-      notifyListeners();
-      return updated;
-    } catch (_) {
-      _setError('Não foi possível compartilhar a lista.');
-      return null;
-    }
+    return null;
   }
 
   Future<bool> archiveList(HouseholdList list) async {
@@ -587,6 +573,12 @@ class HouseholdRoutinesController extends ChangeNotifier {
         scope: scope,
         startsAt: startsAt,
       );
+      if (firstTask.dueAt != null) {
+        await reminderService.scheduleTaskReminder(
+          task: firstTask,
+          remindAt: firstTask.dueAt!,
+        );
+      }
       _routines.add(routine);
       _replaceTask(firstTask);
       notifyListeners();
@@ -649,6 +641,12 @@ class HouseholdRoutinesController extends ChangeNotifier {
         scope: scope,
         startsAt: startsAt ?? DateTime.now(),
       );
+      if (task.dueAt != null) {
+        await reminderService.scheduleTaskReminder(
+          task: task,
+          remindAt: task.dueAt!,
+        );
+      }
       _replaceTask(task);
       notifyListeners();
       return task;

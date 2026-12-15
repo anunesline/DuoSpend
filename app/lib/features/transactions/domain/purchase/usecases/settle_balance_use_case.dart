@@ -57,20 +57,17 @@ class SettleBalanceUseCase {
       wallet: wallet,
     );
 
-    final confirmedSettlement =
-        await _paymentService.confirmReceipt(
-          settlement: settlement,
-          wallet: wallet,
-          receiverWalletId: receiverWalletId,
-          confirmedAt: confirmedAt,
-          notes: notes,
-        );
-
-    await _synchronizer.synchronize(
-      walletId: wallet.id,
+    return _paymentService.confirmReceipt(
+      settlement: settlement,
+      wallet: wallet,
+      receiverWalletId: receiverWalletId,
+      confirmedAt: confirmedAt,
+      notes: notes,
     );
+  }
 
-    return confirmedSettlement;
+  Future<void> synchronizeAfterReceipt(String walletId) async {
+    await _synchronizer.synchronize(walletId: walletId);
   }
 
   Future<bool> hasSettlementTransaction({

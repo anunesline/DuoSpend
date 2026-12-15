@@ -4,7 +4,6 @@ import 'package:app/core/context/wallet_context.dart';
 import 'package:app/features/auth/data/repositories/user_repository.dart';
 import 'package:app/features/budgets/data/repositories/budget_repository.dart';
 import 'package:app/features/budgets/domain/models/budget.dart';
-import 'package:app/features/goals/data/repositories/savings_goal_repository.dart';
 import 'package:app/features/home/data/models/wallet_model.dart';
 import 'package:app/features/home/data/repositories/credit_card_repository.dart';
 import 'package:app/features/home/data/repositories/partner_invite_repository.dart';
@@ -21,6 +20,8 @@ import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fixtures/orbit_home_fixture.dart';
+import 'support/fake_goal_listing.dart';
+import 'support/mock_wallet_read_transport.dart';
 
 class _DelayedBudgets extends BudgetRepository {
   final Map<String, Completer<List<Budget>>> pending = {};
@@ -43,6 +44,7 @@ class _DelayedTransactions extends TransactionRepository {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late FakeFirebaseFirestore db;
   late MockFirebaseAuth auth;
   setUp(() async {
@@ -51,6 +53,7 @@ void main() {
       mockUser: MockUser(uid: 'one', displayName: 'Pessoa Um'),
       signedIn: true,
     );
+    await mockWalletReadTransport(db, auth);
     for (final wallet in [homeWallet(), homeWallet(shared: true)]) {
       await db.collection('wallets').doc(wallet.id).set(wallet.toMap());
     }
@@ -60,13 +63,17 @@ void main() {
       OrbitDashboardController(
         budgetRepository:
             budgets ?? BudgetRepository(firestore: db, auth: auth),
-        goalRepository: SavingsGoalRepository(firestore: db, auth: auth),
+        goalRepository: fakeGoalListingRepository(firestore: db, auth: auth),
         creditCardRepository: CreditCardRepository(firestore: db, auth: auth),
         settlementRepository: BalanceSettlementRepository(
           firestore: db,
           auth: auth,
         ),
-        userRepository: UserRepository(firestore: db),
+        userRepository: UserRepository(
+          firestore: db,
+          auth: auth,
+          sharedProfilesCallable: (_) async => {'profiles': []},
+        ),
         taskRepository: FirestoreHouseholdTaskRepository(firestore: db),
       );
 
@@ -176,7 +183,7 @@ void main() {
         partnerInviteRepository: PartnerInviteRepository(
           firestore: db,
           auth: auth,
-          userRepository: UserRepository(firestore: db),
+          userRepository: UserRepository(firestore: db, auth: auth),
         ),
       );
       addTearDown(controller.dispose);

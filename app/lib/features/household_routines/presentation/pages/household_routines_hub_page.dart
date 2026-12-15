@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/design_system/duo_colors.dart';
 import '../../../home/presentation/widgets/orbit_home_chrome.dart';
-import '../../../home/presentation/widgets/orbit_home_primitives.dart';
 import '../widgets/routines_context_menu.dart';
 import '../../domain/models/household_task.dart';
 import '../../domain/services/household_scope_id.dart';
@@ -56,47 +55,6 @@ class _HouseholdRoutinesHubPageState extends State<HouseholdRoutinesHubPage> {
 
   String get _personalScopeId =>
       HouseholdScopeId.personal(widget.currentUserId);
-
-  void _showUnavailable(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-      );
-  }
-
-  Future<void> _runOnTasksPage(
-    Future<void> Function(HouseholdRoutinesPageState page) action, {
-    required String unavailableMessage,
-  }) async {
-    if (_showLists) {
-      setState(() => _section = _HubSection.personal);
-      await WidgetsBinding.instance.endOfFrame;
-    }
-
-    // The task page is intentionally kept behind the Lists view. Wait for its
-    // state to be mounted before routing an action through the GlobalKey;
-    // invoking a nullable currentState used to turn this into a silent no-op.
-    var page = _tasksPageKey.currentState;
-    if (page == null || !page.mounted) {
-      await WidgetsBinding.instance.endOfFrame;
-      page = _tasksPageKey.currentState;
-    }
-    if (page == null || !page.mounted) {
-      if (mounted) _showUnavailable(unavailableMessage);
-      return;
-    }
-
-    try {
-      await action(page);
-    } catch (_) {
-      if (mounted) {
-        _showUnavailable('Não foi possível abrir esta ação. Tente novamente.');
-      }
-    }
-  }
-
-
 
   @override
   Widget build(BuildContext context) {

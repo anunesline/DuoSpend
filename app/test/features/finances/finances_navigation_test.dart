@@ -11,6 +11,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
+import '../../support/mock_wallet_read_transport.dart';
+
 void main() {
   setUpAll(() => initializeDateFormatting('pt_BR'));
   for (final width in [320.0, 360.0, 412.0]) {
@@ -29,6 +31,7 @@ void main() {
             signedIn: true,
           ),
         );
+        await mockWalletReadTransport(repo.firestore, repo.auth);
         final accountA = await repo.save(
           name: 'Minha conta de nome longo',
           kind: AccountKind.bank,

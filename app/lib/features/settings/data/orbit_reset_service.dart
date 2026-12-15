@@ -33,6 +33,13 @@ class OrbitResetRequest {
 }
 
 class OrbitResetService {
+  static const sharedResetUnavailableMessage =
+      'O reset compartilhado está temporariamente indisponível para preservar os dados financeiros.';
+
+  void _requireSharedResetAvailable() {
+    throw UnsupportedError(sharedResetUnavailableMessage);
+  }
+
   final FirebaseFirestore firestore;
   final FirebaseAuth auth;
   final Future<void> Function(String taskId) _cancelTaskReminder;
@@ -151,6 +158,7 @@ class OrbitResetService {
   }
 
   Future<void> resetSharedDataForTesting(String walletId) async {
+    _requireSharedResetAvailable();
     final userId = _userId;
     final wallet = await firestore.collection('wallets').doc(walletId).get();
     final members = List<String>.from(
@@ -165,6 +173,7 @@ class OrbitResetService {
   }
 
   Future<OrbitResetRequest?> getPendingSharedReset(String walletId) async {
+    _requireSharedResetAvailable();
     await _sharedMemberIds(walletId);
     final snapshot = await firestore
         .collection('wallets')
@@ -181,6 +190,7 @@ class OrbitResetService {
     required String walletId,
     required List<String> memberIds,
   }) async {
+    _requireSharedResetAvailable();
     final userId = _userId;
     final authorizedMembers = await _sharedMemberIds(walletId);
     if (!_sameMembers(memberIds, authorizedMembers)) {
@@ -218,6 +228,7 @@ class OrbitResetService {
     required String requestId,
     required List<String> memberIds,
   }) async {
+    _requireSharedResetAvailable();
     final userId = _userId;
     final authorizedMembers = await _sharedMemberIds(walletId);
     if (!_sameMembers(memberIds, authorizedMembers)) {
@@ -264,6 +275,7 @@ class OrbitResetService {
     required String walletId,
     required String requestId,
   }) async {
+    _requireSharedResetAvailable();
     await _sharedMemberIds(walletId);
     await firestore
         .collection('wallets')

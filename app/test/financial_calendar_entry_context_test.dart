@@ -13,6 +13,9 @@ import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
+
+import 'support/fake_credit_card_callable.dart';
 
 void main() {
   const userId = 'user-1';
@@ -58,6 +61,7 @@ void main() {
       creditCardRepository: CreditCardRepository(
         firestore: firestore,
         auth: auth,
+        callable: fakeCreditCardCallable(firestore, ownerId: userId),
       ),
       transactionRepository: TransactionRepository(
         firestore: firestore,
@@ -431,12 +435,13 @@ void main() {
     tester,
   ) async {
     final selectedWallet = wallet();
+    final dueDate = DateTime.now();
     final transaction = movement(
       id: 'Vencimento e autoria',
       type: 'expense',
       status: 'pending',
       walletId: selectedWallet.id,
-    ).copyWith(dueDate: DateTime(2026, 10, 20), createdByUserId: userId);
+    ).copyWith(dueDate: dueDate, createdByUserId: userId);
     await pumpPage(
       tester,
       selectedWallet: selectedWallet,
@@ -447,7 +452,7 @@ void main() {
     await tester.tap(find.text('Vencimento e autoria').first);
     await tester.pumpAndSettle();
 
-    expect(find.text('20/10/2026'), findsOneWidget);
+    expect(find.text(DateFormat('dd/MM/yyyy').format(dueDate)), findsOneWidget);
     expect(find.text('Aline'), findsOneWidget);
     expect(find.text('Autoria não informada'), findsNothing);
   });

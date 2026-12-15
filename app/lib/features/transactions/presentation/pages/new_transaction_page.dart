@@ -292,9 +292,10 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
     if (_loadedPartnerMemberId == partnerMemberId &&
         _partnerDisplayName != null)
       return;
-    final displayName = await _userRepository.getUserDisplayName(
-      partnerMemberId,
+    final profiles = await _userRepository.getWalletProfileSummaries(
+      activeWallet, [partnerMemberId],
     );
+    final displayName = profiles[partnerMemberId]?.displayName;
     if (!mounted) return;
     setState(() {
       _loadedPartnerMemberId = partnerMemberId;
@@ -899,32 +900,40 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
       }
       final consumerId = await _resolveConsumerId(transactionWallet.id);
       PurchaseModel? completedPurchase;
+      PurchaseModel? cardReceipt;
       if (purchaseController.hasItems) {
-        final result = await purchaseController.completePurchase(
-          CreatePurchaseCommand(
-            id: id,
-            userId: user.uid,
-            walletId: transactionWallet.id,
-            scopeId: HouseholdScopeId.forContext(
-              currentUserId: user.uid,
-              isShared: transactionWallet.isShared,
-              memberIds: transactionWallet.memberIds,
-            ),
-            consumerId: consumerId,
-            purchaseDate: transactionDate,
+        final command = CreatePurchaseCommand(
+          id: id,
+          userId: user.uid,
+          walletId: transactionWallet.id,
+          scopeId: HouseholdScopeId.forContext(
+            currentUserId: user.uid,
+            isShared: transactionWallet.isShared,
+            memberIds: transactionWallet.memberIds,
           ),
+          consumerId: consumerId,
+          purchaseDate: transactionDate,
         );
-        if (purchaseController.errorMessage != null) {
-          _showMessage(purchaseController.errorMessage!);
-          return;
+        if (!_paymentPending &&
+            selectedPaymentMethod.isCreditCard &&
+            !isInstallment &&
+            !isRecurring) {
+          cardReceipt = purchaseController.buildPurchase(command);
+          completedPurchase = cardReceipt;
+        } else {
+          final result = await purchaseController.completePurchase(command);
+          if (purchaseController.errorMessage != null) {
+            _showMessage(purchaseController.errorMessage!);
+            return;
+          }
+          if (result == null) {
+            _showMessage('Não foi possível concluir a compra.');
+            return;
+          }
+          completedPurchase = result.purchase;
         }
-        if (result == null) {
-          _showMessage('Não foi possível concluir a compra.');
-          return;
-        }
-        completedPurchase = result.purchase;
       }
-      await transactionController.saveTransaction(
+      final savedTransaction = await transactionController.saveTransaction(
         transactionId: id,
         description: description,
         value: value,
@@ -961,6 +970,7 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
         createdByUserId: user.uid,
         plannedPayerMemberId: payerMemberId,
         paymentPending: _paymentPending,
+        cardReceipt: cardReceipt,
         transactionDate: transactionDate,
         householdListScopeId: HouseholdScopeId.forContext(
           currentUserId: user.uid,
@@ -986,6 +996,9 @@ class _NewTransactionPageState extends State<NewTransactionPage> {
         }
       }
       if (!mounted) return;
+      if (savedTransaction.settlementReconciliationStatus == 'unknown') {
+        _showMessage('Transação salva. Os acertos ainda não foram confirmados; atualize a tela antes de tentar outra ação.');
+      }
       Navigator.pop(context, true);
     } on StateError catch (error) {
       _showMessage(error.message);

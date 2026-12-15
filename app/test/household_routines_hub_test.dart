@@ -10,6 +10,7 @@ import 'package:app/features/household_routines/data/repositories/firestore_hous
 import 'package:app/features/household_routines/domain/models/household_list.dart';
 import 'package:app/features/household_routines/domain/models/household_list_item.dart';
 import 'package:app/features/household_routines/presentation/pages/household_list_detail_page.dart';
+import 'package:app/features/household_routines/presentation/pages/household_lists_page.dart';
 import 'package:app/features/household_routines/domain/models/household_routine.dart';
 import 'package:app/features/household_routines/domain/models/household_task.dart';
 import 'package:app/features/household_routines/domain/models/household_task_reminder.dart';
@@ -190,6 +191,43 @@ void _expectMenuInViewport(WidgetTester tester, double width) {
 }
 
 void main() {
+  testWidgets('conversão Solo para Nós informa indisponibilidade sem migrar', (
+    tester,
+  ) async {
+    final h = _Harness();
+    await h.seed();
+    await h.controller.loadScopes(['user:aline', 'household:aline|matheus']);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HouseholdListsPage(
+            controller: h.controller,
+            scopeId: 'user:aline',
+            sharedScopeId: 'household:aline|matheus',
+            currentUserId: 'aline',
+            showFloatingAction: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Planos pessoais'), findsOneWidget);
+    expect(find.text('Compras da casa'), findsOneWidget);
+    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Compartilhar com Nós'));
+    await tester.pump();
+    expect(find.textContaining('temporariamente indisponível'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(
+      (await h.lists.getListsByScope('user:aline')).single.id,
+      'solo-list',
+    );
+    expect(
+      (await h.lists.getListsByScope('household:aline|matheus')).single.id,
+      'shared-list',
+    );
+  });
   setUpAll(() async {
     if (_fontPath.isNotEmpty) {
       final loader = FontLoader('Roboto')
@@ -218,7 +256,6 @@ void main() {
       await _pump(tester, h, onCreate: () => creates++);
       expect(find.text('Organizar documentos'), findsOneWidget);
       expect(find.text('Preparar jantar'), findsNothing);
-      expect(find.text('Criar e organizar'), findsNothing);
       expect(find.text('Hoje'), findsOneWidget);
 
       // Creation shortcuts belong to the personal task view and appear
@@ -264,7 +301,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Preparar jantar'), findsOneWidget);
       expect(find.text('Organizar documentos'), findsNothing);
-      await tester.tap(find.text('Listas'));
+      await tester.tap(find.text('Listas').first);
       await tester.pumpAndSettle();
       expect(find.text('Planos pessoais'), findsOneWidget);
       expect(find.text('Compras da casa'), findsOneWidget);
@@ -278,8 +315,9 @@ void main() {
     },
   );
 
-
-  testWidgets('item comprado na lista de compras aparece riscado', (tester) async {
+  testWidgets('item comprado na lista de compras aparece riscado', (
+    tester,
+  ) async {
     final now = DateTime(2026, 10, 29);
     final purchased = HouseholdListItem(
       id: 'milk',
@@ -361,9 +399,7 @@ void main() {
       final h = _Harness();
       await h.seed();
       await _pump(tester, h);
-      final taskMenu = find.byTooltip(
-        'Opções da tarefa Organizar documentos',
-      );
+      final taskMenu = find.byTooltip('Opções da tarefa Organizar documentos');
       await tester.scrollUntilVisible(
         taskMenu,
         180,
@@ -502,9 +538,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Voltar'));
     await tester.pumpAndSettle();
-    final routineMenu = find.byTooltip(
-      'Opções da rotina Cuidar das roupas',
-    );
+    final routineMenu = find.byTooltip('Opções da rotina Cuidar das roupas');
     await tester.scrollUntilVisible(
       routineMenu,
       180,

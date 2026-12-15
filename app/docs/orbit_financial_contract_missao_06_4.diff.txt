@@ -1,0 +1,58 @@
+@@ Matriz de testes
+ | 52 | Geração R$ 200, aplicação R$ 150, nova correção elimina origem | Recuperar e repetir após timeout | `available=0`, obrigação de recuperação R$ 150 única; valores em centavos reconciliam e histórico permanece append-only. |
+ | 53 | Dois créditos R$ 100 e R$ 200, timestamps distintos, duas faturas concorrentes | Fechar ambas em paralelo | Reserva consome primeiro o crédito R$ 100; desempate por `creditId`; nenhuma aplicação supera os R$ 300 totais. |
+ | 54 | Aplicação R$ 150 já recuperada parcialmente em R$ 60 | Repetir recuperação com mesmo `recoveryId` | Mantém obrigação pendente R$ 90; não reaplica os R$ 60 nem cria segunda obrigação. |
++| 55 | Crédito R$ 200 com aplicação ativa R$ 150 | Reverter parcial ou integralmente a aplicação | Evento compensatório reduz `A_active`, recompõe `available` corretamente e preserva aplicação original; não duplica crédito. |
++| 56 | Duas correções distintas invalidam parcelas do mesmo crédito | Aplicar invalidações e repetir cada comando | `I` é a soma append-only das invalidações confirmadas; chaves por correção/revisão impedem duplicidade e sobrescrita. |
++| 57 | `R_due` R$ 150 já materializado para aplicação e revisão | Repetir recuperação após timeout | Consulta o mesmo `recoveryId`; obrigação futura única de R$ 150, sem recalcular ou duplicar `R_due`. |
+
+@@ 16.5 Matemática do crédito em centavos
+-`G` o valor gerado, `A` a soma das aplicações confirmadas, `I` a invalidação
+-incidente apenas sobre saldo não aplicado, `R_due` a recuperação exigida das
+-aplicações que deixaram de ser devidas e `R_paid` a recuperação efetivamente
+-registrada como obrigação futura. As projeções são:
++`G` o valor gerado, `A_active` a soma das aplicações ativas, `I` a soma de
++todas as invalidações confirmadas da origem incidente apenas sobre saldo não
++aplicado, `R_due` a obrigação de recuperação exigida e `R_paid` a recuperação
++efetivamente registrada como obrigação futura. Cada `R_due` é materializado por
++uma causa imutável: aplicação afetada, correção causadora e `sourceRevision`.
++As projeções são:
+
+-available = G - A - I
++available = G - A_active - I
+ recoverable = R_due - R_paid
+ recoveryObligationPending = recoverable
+-0 <= A <= G
+-0 <= I <= G - A
+-0 <= R_paid <= R_due <= A
++0 <= A_active <= G
++0 <= I <= G - A_active
++0 <= R_paid <= R_due <= A_active
+
+-`available` e `recoverable` são grandezas diferentes: recuperação nunca reduz
+-`available`, pois ela nasce exclusivamente da parcela já aplicada. A validação
+-rejeita qualquer evento que viole essas desigualdades.
++Aplicação revertida deixa de compor `A_active` por evento compensatório
++append-only; o evento de aplicação original não é apagado. `available` e
++`recoverable` são grandezas diferentes: recuperação nunca reduz `available`,
++pois ela nasce exclusivamente da parcela ainda ativa que foi aplicada. A
++validação rejeita qualquer evento que viole essas desigualdades.
+
+@@ 16.6 Idempotência e FIFO concorrente
+ causadora. A obrigação futura referencia cartão, crédito, aplicação, fatura
+-causadora. A mesma origem produz uma única recuperação; retry ou timeout
+-devolve o mesmo evento e não cria obrigação ou efeito adicional.
++causadora. `R_due` é o valor do evento imutável identificado por esse
++`recoveryId`, não um valor novamente materializável em retry. A mesma origem
++produz uma única recuperação; timeout, resposta perdida ou repetição consultam
++ou devolvem o mesmo evento e não criam obrigação ou efeito adicional.
+
+ FIFO ordena por `createdAt` confirmado pelo servidor e, em empate, por
+ `creditId`. O fechamento reserva créditos em transação atômica; a chave da
+-reserva e aplicação é `targetInvoiceId:commandId:creditId`. Concorrência valida
+-saldo e versão dentro da reserva. Ordenação em memória não é suficiente.
++reserva e aplicação é `targetInvoiceId:commandId:creditId` e exige
++`expectedInvoiceRevision`. Reserva, aplicação e fechamento validam a revisão
++esperada da fatura no mesmo commit; revisão desatualizada é rejeitada.
++Concorrência valida saldo e versão dentro da reserva. Ordenação em memória não
++é suficiente.

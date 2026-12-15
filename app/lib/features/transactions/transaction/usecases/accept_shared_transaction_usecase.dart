@@ -3,22 +3,28 @@ import '../../data/models/transaction_model.dart';
 import '../../data/repositories/transaction_repository.dart';
 import '../../domain/models/shared_transaction_confirmation_status.dart';
 import '../../domain/purchase/services/balance_settlement_synchronizer.dart';
+import '../../domain/services/pending_settlement_creation_store.dart';
 
 class AcceptSharedTransactionUseCase {
   final TransactionRepository _transactionRepository;
   final BalanceSettlementSynchronizer _settlementSynchronizer;
+  final PendingSettlementCreationStore _pendingStore;
+  String lastSettlementReconciliationStatus = 'notRequired';
 
-  const AcceptSharedTransactionUseCase({
+  AcceptSharedTransactionUseCase({
     required TransactionRepository transactionRepository,
     required BalanceSettlementSynchronizer settlementSynchronizer,
+    PendingSettlementCreationStore pendingStore = const PendingSettlementCreationStore(),
   })  : _transactionRepository = transactionRepository,
-        _settlementSynchronizer = settlementSynchronizer;
+        _settlementSynchronizer = settlementSynchronizer,
+        _pendingStore = pendingStore;
 
   Future<TransactionModel> call({
     required TransactionModel transaction,
     required WalletModel wallet,
     required String respondingMemberId,
   }) async {
+    lastSettlementReconciliationStatus = 'notRequired';
     final normalizedRespondingMemberId =
         respondingMemberId.trim();
 
@@ -32,6 +38,34 @@ class AcceptSharedTransactionUseCase {
       wallet: wallet,
       respondingMemberId: normalizedRespondingMemberId,
     );
+
+    final uid = _transactionRepository.authenticatedUid;
+    if (uid == null || uid.trim() != normalizedRespondingMemberId) {
+      throw StateError('Sessão incompatível com o membro que confirma.');
+    }
+    final pending = PendingSettlementCreation(
+      uid: uid,
+      walletId: wallet.id,
+      sourceKind: 'shared-acceptance',
+      sourceKey: persistedTransaction.id,
+      commands: [
+        {
+          'name': 'updateTransactionDetails',
+          'payload': {
+            'transactionId': persistedTransaction.id,
+            'walletId': wallet.id,
+            'shared': true,
+            'patch': {'confirmationStatus': 'accepted'},
+          },
+        },
+      ],
+    );
+    final previous = await _pendingStore.load(uid, wallet.id);
+    if (previous != null &&
+        (previous.sourceKind != pending.sourceKind ||
+            previous.sourceKey != pending.sourceKey)) {
+      throw StateError('Há uma operação anterior sem resultado confirmado. Atualize os acertos.');
+    }
 
     if (persistedTransaction.confirmationStatus.isAccepted) {
       return persistedTransaction;
@@ -51,14 +85,29 @@ class AcceptSharedTransactionUseCase {
           normalizedRespondingMemberId,
     );
 
-    await _transactionRepository.updateTransaction(
-      acceptedTransaction,
-      wallet: wallet,
-    );
+    // Persist the exact replay payload before the backend can commit acceptance.
+    await _pendingStore.stage(pending);
 
-    await _settlementSynchronizer.synchronize(
-      walletId: wallet.id,
-    );
+    try {
+      await _transactionRepository.updateTransaction(
+        acceptedTransaction,
+        wallet: wallet,
+      );
+    } catch (_) {
+      throw StateError('O resultado da confirmação ainda não foi verificado. Atualize os acertos antes de tentar novamente.');
+    }
+
+    try {
+      lastSettlementReconciliationStatus = await _settlementSynchronizer.synchronize(
+        walletId: wallet.id,
+        sourceKind: 'shared-acceptance',
+        sourceKey: acceptedTransaction.id,
+      );
+      await _pendingStore.clear(pending);
+    } catch (_) {
+      // The acceptance has already committed. Its projection remains recoverable.
+      lastSettlementReconciliationStatus = 'unknown';
+    }
 
     return acceptedTransaction;
   }

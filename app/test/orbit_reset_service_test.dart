@@ -31,14 +31,70 @@ void main() {
   });
 
   test(
-    'shared reset requires both authorized members before deleting data',
+    'todas as entradas diretas do reset compartilhado recusam sem efeitos',
     () async {
-      final aline = serviceFor('aline');
-      final matheus = serviceFor('matheus');
-
-      await aline.requestSharedReset(
-        walletId: 'shared',
-        memberIds: ['aline', 'matheus'],
+      final requests = firestore
+          .collection('wallets')
+          .doc('shared')
+          .collection('resetRequests');
+      await requests.doc('existing').set({
+        'status': 'pending',
+        'confirmedBy': ['aline'],
+      });
+      for (final actor in ['aline', 'matheus', 'other']) {
+        final service = serviceFor(actor);
+        for (final operation in <Future<Object?> Function()>[
+          () => service.getPendingSharedReset('shared'),
+          () => service.requestSharedReset(
+            walletId: 'shared',
+            memberIds: ['aline', 'matheus'],
+          ),
+          () => service.confirmSharedReset(
+            walletId: 'shared',
+            requestId: 'existing',
+            memberIds: ['aline', 'matheus'],
+          ),
+          () => service.cancelSharedReset(
+            walletId: 'shared',
+            requestId: 'existing',
+          ),
+          () => service.resetSharedDataForTesting('shared'),
+        ]) {
+          await expectLater(operation(), throwsA(isA<UnsupportedError>()));
+        }
+      }
+      final anonymous = OrbitResetService(
+        firestore: firestore,
+        auth: MockFirebaseAuth(signedIn: false),
+      );
+      await expectLater(
+        anonymous.requestSharedReset(
+          walletId: 'shared',
+          memberIds: ['aline', 'matheus'],
+        ),
+        throwsA(isA<UnsupportedError>()),
+      );
+      final repeated = await Future.wait(
+        List.generate(
+          8,
+          (_) => serviceFor('aline')
+              .requestSharedReset(
+                walletId: 'shared',
+                memberIds: ['aline', 'matheus'],
+              )
+              .then<Object?>((_) => null, onError: (Object error) => error),
+        ),
+      );
+      expect(repeated, everyElement(isA<UnsupportedError>()));
+      expect((await requests.get()).docs, hasLength(1));
+      expect((await requests.doc('existing').get()).data(), {
+        'status': 'pending',
+        'confirmedBy': ['aline'],
+      });
+      expect(
+        (await firestore.collection('wallets').doc('shared').get())
+            .data()?['balance'],
+        100,
       );
       expect(
         (await firestore
@@ -47,82 +103,8 @@ void main() {
                 .collection('transactions')
                 .doc('expense')
                 .get())
-            .exists,
-        isTrue,
-      );
-
-      final pending = await matheus.getPendingSharedReset('shared');
-      expect(pending, isNotNull);
-      expect(
-        await matheus.confirmSharedReset(
-          walletId: 'shared',
-          requestId: pending!.id,
-          memberIds: ['aline', 'matheus'],
-        ),
-        isTrue,
-      );
-      expect(
-        (await firestore
-                .collection('wallets')
-                .doc('shared')
-                .collection('transactions')
-                .doc('expense')
-                .get())
-            .exists,
-        isFalse,
-      );
-    },
-  );
-
-  test('requester can cancel a pending shared reset', () async {
-    final aline = serviceFor('aline');
-    await aline.requestSharedReset(
-      walletId: 'shared',
-      memberIds: ['aline', 'matheus'],
-    );
-    final request = await aline.getPendingSharedReset('shared');
-    await aline.cancelSharedReset(walletId: 'shared', requestId: request!.id);
-    expect(await aline.getPendingSharedReset('shared'), isNull);
-    expect(
-      (await firestore
-              .collection('wallets')
-              .doc('shared')
-              .collection('transactions')
-              .doc('expense')
-              .get())
-          .exists,
-      isTrue,
-    );
-  });
-
-  test(
-    'non-member cannot request, confirm, or cancel a shared reset',
-    () async {
-      final aline = serviceFor('aline');
-      final outsider = serviceFor('other');
-      await expectLater(
-        outsider.requestSharedReset(
-          walletId: 'shared',
-          memberIds: ['aline', 'matheus'],
-        ),
-        throwsStateError,
-      );
-      await aline.requestSharedReset(
-        walletId: 'shared',
-        memberIds: ['aline', 'matheus'],
-      );
-      final request = await aline.getPendingSharedReset('shared');
-      await expectLater(
-        outsider.confirmSharedReset(
-          walletId: 'shared',
-          requestId: request!.id,
-          memberIds: ['aline', 'matheus'],
-        ),
-        throwsStateError,
-      );
-      await expectLater(
-        outsider.cancelSharedReset(walletId: 'shared', requestId: request.id),
-        throwsStateError,
+            .data(),
+        {'value': 50},
       );
     },
   );
@@ -369,7 +351,7 @@ void main() {
   );
 
   test(
-    'shared reset removes only shared lists and consumption events',
+    'reset compartilhado indisponível preserva listas e eventos Solo e Nós',
     () async {
       final aline = serviceFor('aline');
       final matheus = serviceFor('matheus');
@@ -386,15 +368,20 @@ void main() {
           'scopeId': 'household:aline|matheus',
         });
       }
-      await aline.requestSharedReset(
-        walletId: 'shared',
-        memberIds: ['aline', 'matheus'],
+      await expectLater(
+        aline.requestSharedReset(
+          walletId: 'shared',
+          memberIds: ['aline', 'matheus'],
+        ),
+        throwsA(isA<UnsupportedError>()),
       );
-      final request = await matheus.getPendingSharedReset('shared');
-      await matheus.confirmSharedReset(
-        walletId: 'shared',
-        requestId: request!.id,
-        memberIds: ['aline', 'matheus'],
+      await expectLater(
+        matheus.confirmSharedReset(
+          walletId: 'shared',
+          requestId: 'missing',
+          memberIds: ['aline', 'matheus'],
+        ),
+        throwsA(isA<UnsupportedError>()),
       );
 
       expect(
@@ -403,7 +390,7 @@ void main() {
                 .doc('shared-household_lists')
                 .get())
             .exists,
-        isFalse,
+        isTrue,
       );
       expect(
         (await firestore
@@ -411,7 +398,7 @@ void main() {
                 .doc('shared-consumption_events')
                 .get())
             .exists,
-        isFalse,
+        isTrue,
       );
       expect(
         (await firestore

@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -7,6 +9,11 @@ plugins {
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val orbitEmulatorDefine = Base64.getEncoder()
+    .encodeToString("ORBIT_EMULATOR_ONLY=true".toByteArray())
+val orbitEmulatorOnly = providers.gradleProperty("orbitEmulatorOnly").orNull == "true" ||
+    providers.gradleProperty("dart-defines").orNull.orEmpty().split(",").contains(orbitEmulatorDefine)
 
 android {
     namespace = "com.example.app"
@@ -40,6 +47,10 @@ android {
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
         }
+    }
+
+    if (orbitEmulatorOnly) {
+        sourceSets.getByName("debug").manifest.srcFile("src/emulatorOnly/AndroidManifest.xml")
     }
 }
 

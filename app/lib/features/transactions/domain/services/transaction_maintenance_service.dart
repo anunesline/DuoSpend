@@ -1,36 +1,50 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:uuid/uuid.dart';
 
-import '../../../home/data/models/credit_card_invoice_model.dart';
-import '../../../home/data/models/credit_card_model.dart';
 import '../../../home/data/models/wallet_model.dart';
 import '../../../home/data/repositories/wallet_repository.dart';
 import '../../../../shared/knowledge/taxonomy/duo_taxonomy.dart';
 import '../../data/models/transaction_model.dart';
 import '../financial_split/financial_split_rules.dart';
-import '../models/recurring_transaction_frequency.dart';
-import 'recurring_transaction_service.dart';
 import '../purchase/services/balance_settlement_synchronizer.dart';
+import 'financial_command_store.dart';
 
 enum RecurringEditScope { onlyThis, thisAndFollowing }
 
+typedef FinancialMaintenanceCallable =
+    Future<Map<String, dynamic>> Function(
+      String name,
+      Map<String, dynamic> data,
+    );
+
+class FinancialReconciliationPendingException implements Exception {
+  const FinancialReconciliationPendingException();
+
+  @override
+  String toString() =>
+      'A correção financeira foi registrada e aguarda reconciliação dos acertos.';
+}
+
 class TransactionMaintenanceService {
-  final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
   final WalletRepository _walletRepository;
-  final BalanceSettlementSynchronizer _settlementSynchronizer;
+  final FinancialMaintenanceCallable _financialCallable;
+  final FinancialCommandStore _financialCommandStore;
 
   TransactionMaintenanceService({
     FirebaseFirestore? firestore,
     FirebaseAuth? auth,
     WalletRepository? walletRepository,
     BalanceSettlementSynchronizer? settlementSynchronizer,
-  }) : _firestore = firestore ?? FirebaseFirestore.instance,
-       _auth = auth ?? FirebaseAuth.instance,
-       _walletRepository = walletRepository ?? WalletRepository(),
-       _settlementSynchronizer =
-           settlementSynchronizer ?? BalanceSettlementSynchronizer();
+    FinancialMaintenanceCallable? financialCallable,
+    FinancialCommandStore? financialCommandStore,
+  }) : _auth = auth ?? FirebaseAuth.instance,
+       _walletRepository = walletRepository ?? WalletRepository(firestore: firestore, auth: auth),
+       _financialCallable = financialCallable ?? _defaultFinancialCallable,
+       _financialCommandStore =
+           financialCommandStore ?? SharedPreferencesFinancialCommandStore();
 
   Future<TransactionModel> updateTransaction({
     required TransactionModel original,
@@ -41,6 +55,8 @@ class TransactionMaintenanceService {
     required String category,
     required String subcategory,
     String? notes,
+    String? financialReason,
+    Map<String, int>? invoiceMemberSharesCents,
   }) async {
     final userId = _requireUserId();
     final wallet = await _requireTransactionWallet(original.walletId);
@@ -63,15 +79,14 @@ class TransactionMaintenanceService {
       throw StateError('Uma transação estornada não pode alterar seu valor.');
     }
 
-    if (original.paymentMethod == 'creditCard' &&
-        (valueChanged || dateChanged)) {
+    if (original.paymentMethod == 'creditCard' && dateChanged) {
       throw StateError(
-        'Em compras no crédito, valor e data pertencem à fatura. '
-        'Você pode editar descrição, categoria e observações.',
+        'A data de uma compra faturada não pode ser movida para outro ciclo.',
       );
     }
 
-    if (original.hasFinancialSplit && valueChanged) {
+    if (original.hasFinancialSplit && valueChanged &&
+        !(original.paymentMethod == 'creditCard' && invoiceMemberSharesCents != null)) {
       throw StateError(
         'Altere a divisão financeira recriando o lançamento. '
         'Descrição, categoria, data e observações continuam editáveis.',
@@ -92,35 +107,48 @@ class TransactionMaintenanceService {
       notes: notes?.trim(),
     );
 
-    final transactionReference = _transactionReference(
-      userId: userId,
-      wallet: wallet,
-      transactionId: original.id,
-    );
-
-    if (!valueChanged || !original.isFinanciallySettled) {
-      await transactionReference.update(updated.toMap());
-      return updated;
+    if (original.paymentMethod == 'creditCard' && valueChanged) {
+      return _amendReopenedCreditCardPurchase(
+        original: original,
+        updated: updated,
+        reason: financialReason,
+        memberSharesCents: invoiceMemberSharesCents,
+      );
     }
 
-    final result = await FirebaseFunctions.instance
-        .httpsCallable('correctSettledTransaction')
-        .call({
-          'action': 'valueCorrection',
-          'transactionId': original.id,
-          'transactionWalletId': original.walletId,
-          'newValue': value,
-          'description': normalizedDescription,
-          'date': date.toIso8601String(),
-          'dueDate': dueDate?.toIso8601String(),
-          'category': normalizedCategory,
-          'subcategory': normalizedSubcategory,
-          'notes': notes?.trim(),
-        });
-    return TransactionModel.fromMap(
-      Map<String, dynamic>.from(
-        Map<String, dynamic>.from(result.data as Map)['transaction'] as Map,
-      ),
+    if (!valueChanged || !original.isFinanciallySettled) {
+      final before = original.toMap();
+      final after = updated.toMap();
+      final result = await _financialCallable('updateTransactionDetails', {
+        'transactionId': original.id,
+        'walletId': original.walletId,
+        'shared': wallet.isShared,
+        'patch': {
+          'description': after['description'],
+          'category': after['category'],
+          'subcategory': after['subcategory'],
+          'notes': after['notes'],
+          for (final key in ['value', 'date', 'dueDate'])
+            if (before[key] != after[key]) key: after[key],
+        },
+      });
+      return TransactionModel.fromMap(
+        Map<String, dynamic>.from(result['transaction'] as Map),
+      );
+    }
+
+    return _amendSettledTransaction(
+      original: original,
+      amendment: {
+        'amount': value,
+        'description': normalizedDescription,
+        'date': date.toIso8601String(),
+        'dueDate': dueDate?.toIso8601String(),
+        'category': normalizedCategory,
+        'subcategory': normalizedSubcategory,
+        'notes': notes?.trim(),
+      },
+      reason: financialReason,
     );
   }
 
@@ -147,49 +175,16 @@ class TransactionMaintenanceService {
       );
     }
 
-    final updated = original.copyWith(walletId: destinationWallet.id);
-    final sourceReference = _transactionReference(
-      userId: userId,
-      wallet: sourceWallet,
-      transactionId: original.id,
-    );
-    final destinationReference = _transactionReference(
-      userId: userId,
-      wallet: destinationWallet,
-      transactionId: original.id,
-    );
-    final migrationReference = _firestore
-        .collection('financialOperations')
-        .doc(
-          '${original.id}:wallet-migration:${sourceWallet.id}:${destinationWallet.id}',
-        );
-    await _firestore.runTransaction((firestoreTransaction) async {
-      final migration = await firestoreTransaction.get(migrationReference);
-      if (migration.exists) return;
-      final persistedDocument = await firestoreTransaction.get(sourceReference);
-      if (!persistedDocument.exists || persistedDocument.data() == null) {
-        throw StateError('Transação não encontrada.');
-      }
-      final persisted = TransactionModel.fromMap(persistedDocument.data()!);
-      if (persisted.isFinanciallySettled != original.isFinanciallySettled ||
-          !_sameAmount(persisted.value, original.value)) {
-        throw StateError(
-          'A transação mudou. Atualize a tela e tente novamente.',
-        );
-      }
-      firestoreTransaction.delete(sourceReference);
-      firestoreTransaction.set(destinationReference, updated.toMap());
-      firestoreTransaction.set(migrationReference, {
-        'operationType': 'transactionWalletMigration',
-        'transactionId': original.id,
-        'sourceWalletId': sourceWallet.id,
-        'destinationWalletId': destinationWallet.id,
-        'actorUserId': userId,
-        'state': 'applied',
-        'createdAt': DateTime.now().toIso8601String(),
-      });
+    final result = await _financialCallable('migratePendingTransaction', {
+      'transactionId': original.id,
+      'from': sourceWallet.id,
+      'to': destinationWallet.id,
+      'fromShared': sourceWallet.isShared,
+      'toShared': destinationWallet.isShared,
     });
-    return updated;
+    return TransactionModel.fromMap(
+      Map<String, dynamic>.from(result['transaction'] as Map),
+    );
   }
 
   /// Changes the payer and financial source as one financial operation.
@@ -202,6 +197,7 @@ class TransactionMaintenanceService {
     required TransactionModel original,
     required String payerMemberId,
     required String financialWalletId,
+    String? financialReason,
   }) async {
     final userId = _requireUserId();
     final transactionWallet = await _requireTransactionWallet(
@@ -232,91 +228,29 @@ class TransactionMaintenanceService {
       throw StateError('O pagador não participa da carteira compartilhada.');
     }
 
-    final updated = original.copyWith(
-      paidByMemberId: payer,
-      paymentSourceId: sourceWallet.id,
-    );
-    final transactionReference = _transactionReference(
-      userId: userId,
-      wallet: transactionWallet,
-      transactionId: original.id,
-    );
-    final newSourceReference = _financialWalletReference(
-      userId: userId,
-      walletId: sourceWallet.id,
-    );
-    final oldSource = await _resolveFinancialWallet(original);
-    final oldSourceReference = _financialWalletReference(
-      userId: userId,
-      walletId: oldSource.id,
-    );
-    final assignmentReference = _firestore
-        .collection('financialOperations')
-        .doc('${original.id}:financial-assignment:${oldSource.id}:$sourceId');
-
     if (original.isFinanciallySettled) {
-      final result = await FirebaseFunctions.instance
-          .httpsCallable('correctSettledTransaction')
-          .call({
-            'action': 'assignmentCorrection',
-            'transactionId': original.id,
-            'transactionWalletId': original.walletId,
-            'newSourceWalletId': sourceWallet.id,
-            'newPayerMemberId': payer,
-          });
-      return TransactionModel.fromMap(
-        Map<String, dynamic>.from(
-          Map<String, dynamic>.from(result.data as Map)['transaction'] as Map,
-        ),
+      return _amendSettledTransaction(
+        original: original,
+        amendment: {
+          'paymentSourceId': sourceWallet.id,
+          'paidByMemberId': payer,
+        },
+        reason: financialReason,
       );
     }
-
-    await _firestore.runTransaction((firestoreTransaction) async {
-      final persistedDocument = await firestoreTransaction.get(
-        transactionReference,
-      );
-      if (!persistedDocument.exists || persistedDocument.data() == null) {
-        throw StateError('Transação não encontrada.');
-      }
-      final persisted = TransactionModel.fromMap(persistedDocument.data()!);
-      if (persisted.isFinanciallySettled != original.isFinanciallySettled ||
-          !_sameAmount(persisted.value, original.value)) {
-        throw StateError(
-          'A transação mudou. Atualize a tela e tente novamente.',
-        );
-      }
-
-      firestoreTransaction.update(transactionReference, updated.toMap());
-      if (persisted.isFinanciallySettled && oldSource.id != sourceWallet.id) {
-        final effect = _balanceEffect(persisted);
-        firestoreTransaction.update(oldSourceReference, {
-          'balance': FieldValue.increment(-effect),
-          'updatedAt': DateTime.now().toIso8601String(),
-        });
-        firestoreTransaction.update(newSourceReference, {
-          'balance': FieldValue.increment(effect),
-          'updatedAt': DateTime.now().toIso8601String(),
-        });
-      }
-      if (oldSource.id != sourceWallet.id ||
-          persisted.paidByMemberId?.trim() != payer) {
-        firestoreTransaction.set(assignmentReference, {
-          'operationType': 'financialAssignmentMigration',
-          'transactionId': original.id,
-          'sourceWalletId': oldSource.id,
-          'destinationWalletId': sourceWallet.id,
-          'previousPayerMemberId': persisted.paidByMemberId,
-          'payerMemberId': payer,
-          'amount': persisted.value,
-          'direction': persisted.type == 'income' ? 'credit' : 'debit',
-          'state': 'applied',
-          'actorUserId': userId,
-          'createdAt': DateTime.now().toIso8601String(),
-        });
-      }
+    final result = await _financialCallable('assignPendingTransaction', {
+      'walletId': transactionWallet.id,
+      'shared': transactionWallet.isShared,
+      'transactionId': original.id,
+      'payerId': payer,
+      'sourceId': sourceWallet.id,
+      'expectedPayer': original.paidByMemberId,
+      'expectedSource': original.paymentSourceId,
+      'expectedValue': original.value,
     });
-
-    return updated;
+    return TransactionModel.fromMap(
+      Map<String, dynamic>.from(result['transaction'] as Map),
+    );
   }
 
   /// Changes only who is expected to pay a pending shared transaction.
@@ -347,33 +281,9 @@ class TransactionMaintenanceService {
       throw StateError('O responsável previsto não participa desta carteira.');
     }
 
-    final transactionReference = _transactionReference(
-      userId: userId,
-      wallet: wallet,
-      transactionId: original.id,
-    );
-    final updated = original.copyWith(plannedPayerMemberId: plannedPayer);
-
-    await _firestore.runTransaction((firestoreTransaction) async {
-      final persistedDocument = await firestoreTransaction.get(
-        transactionReference,
-      );
-      if (!persistedDocument.exists || persistedDocument.data() == null) {
-        throw StateError('Transação não encontrada.');
-      }
-      final persisted = TransactionModel.fromMap(persistedDocument.data()!);
-      if (persisted.isFinanciallySettled) {
-        throw StateError(
-          'A transação já foi efetivada. Atualize a tela e tente novamente.',
-        );
-      }
-      firestoreTransaction.update(transactionReference, {
-        'plannedPayerMemberId': plannedPayer,
-        'paidByMemberId': null,
-      });
+    return _updatePersistedContext(original, wallet, {
+      'plannedPayerMemberId': plannedPayer,
     });
-
-    return updated;
   }
 
   /// Updates who the expense belongs to without changing who paid it or any
@@ -395,21 +305,23 @@ class TransactionMaintenanceService {
         'Contextos Parceiro e Nós exigem uma carteira compartilhada.',
       );
     }
-    if (normalized == original.purchaseFor) return original;
+    return _updatePersistedContext(original, wallet, {'purchaseFor': normalized});
+  }
 
-    final reference = _transactionReference(
-      userId: userId,
-      wallet: wallet,
-      transactionId: original.id,
-    );
-    await _firestore.runTransaction((transaction) async {
-      final document = await transaction.get(reference);
-      if (!document.exists || document.data() == null) {
-        throw StateError('Transação não encontrada.');
-      }
-      transaction.update(reference, {'purchaseFor': normalized});
+  Future<TransactionModel> _updatePersistedContext(
+    TransactionModel original,
+    WalletModel wallet,
+    Map<String, dynamic> patch,
+  ) async {
+    final result = await _financialCallable('updateTransactionDetails', {
+      'transactionId': original.id,
+      'walletId': wallet.id,
+      'shared': wallet.isShared,
+      'patch': patch,
     });
-    return original.copyWith(purchaseFor: normalized);
+    return TransactionModel.fromMap(
+      Map<String, dynamic>.from(result['transaction'] as Map),
+    );
   }
 
   /// Splits a recurring template at the selected occurrence instead of
@@ -455,162 +367,24 @@ class TransactionMaintenanceService {
       throw StateError('Altere a divisão financeira recriando o lançamento.');
     }
 
-    final recurringId = original.recurringId?.trim();
-    final frequencyValue = original.recurringFrequency;
-    if (recurringId == null ||
-        recurringId.isEmpty ||
-        frequencyValue == null ||
-        frequencyValue.trim().isEmpty) {
-      throw StateError('A recorrência está incompleta.');
-    }
-    final recurrence = const RecurringTransactionService();
-    if (!recurrence.isOccurrenceDate(
-      transaction: original,
-      occurrenceDate: occurrenceDate,
-    )) {
-      throw StateError('A ocorrência selecionada não pertence à recorrência.');
-    }
-
-    final frequency = RecurringTransactionFrequency.fromValue(frequencyValue);
-    final startDate = original.recurringStartDate ?? original.date;
-    final occurrences = recurrence.generateOccurrences(
-      transaction: original,
-      rangeStart: startDate,
-      rangeEnd: occurrenceDate,
-      limit: 10000,
-    );
-    final index = occurrences.indexWhere(
-      (item) => _sameDay(item, occurrenceDate),
-    );
-    if (index == -1) {
-      throw StateError('Não foi possível localizar a ocorrência selecionada.');
-    }
-    final previous = index == 0 ? null : occurrences[index - 1];
-    final next = recurrence.calculateNextOccurrence(
-      currentDate: occurrences[index],
-      frequency: frequency,
-    );
-    final editedOccurrence = original.copyWith(
-      id: _recurringOccurrenceId(original.id, occurrences[index]),
-      description: normalizedDescription,
-      value: value,
-      date: date,
-      category: normalizedCategory.isEmpty
-          ? original.category
-          : normalizedCategory,
-      subcategory: normalizedSubcategory.isEmpty
-          ? original.subcategory
-          : normalizedSubcategory,
-      notes: notes?.trim(),
-      isRecurring: false,
-      financialStatus: 'pending',
-      clearFinancialSettledAt: true,
-    );
-    final futureSource = scope == RecurringEditScope.thisAndFollowing
-        ? editedOccurrence
-        : original;
-    final transactionReference = _transactionReference(
-      userId: userId,
-      wallet: wallet,
-      transactionId: original.id,
-    );
-    final occurrenceReference = _transactionReference(
-      userId: userId,
-      wallet: wallet,
-      transactionId: editedOccurrence.id,
-    );
-    await _firestore.runTransaction((firestoreTransaction) async {
-      // Recurrence occurrence IDs are deterministic. Read each candidate date
-      // before writing so an already materialized occurrence is not projected
-      // a second time by the new future template.
-      var futureOccurrenceDate = next;
-      var skippedMaterializedOccurrences = 0;
-      while (true) {
-        final futureOccurrenceId = _recurringOccurrenceId(
-          original.id,
-          futureOccurrenceDate,
-        );
-        final futureOccurrenceReference = _transactionReference(
-          userId: userId,
-          wallet: wallet,
-          transactionId: futureOccurrenceId,
-        );
-        final futureOccurrenceSnapshot = await firestoreTransaction.get(
-          futureOccurrenceReference,
-        );
-        if (!futureOccurrenceSnapshot.exists ||
-            futureOccurrenceSnapshot.data() == null) {
-          break;
-        }
-        final persistedFutureOccurrence = TransactionModel.fromMap(
-          futureOccurrenceSnapshot.data()!,
-        );
-        if (persistedFutureOccurrence.isRecurring) {
-          break;
-        }
-        skippedMaterializedOccurrences++;
-        if (skippedMaterializedOccurrences >= 100) {
-          throw StateError(
-            'Há muitas ocorrências já registradas nesta série. '
-            'Revise a recorrência antes de continuar.',
-          );
-        }
-        futureOccurrenceDate = recurrence.calculateNextOccurrence(
-          currentDate: futureOccurrenceDate,
-          frequency: frequency,
-        );
-      }
-      final shouldKeepFutureSeries =
-          original.recurringNeverEnds ||
-          (original.recurringEndDate != null &&
-              !futureOccurrenceDate.isAfter(original.recurringEndDate!));
-
-      final existingOccurrence = await firestoreTransaction.get(
-        occurrenceReference,
-      );
-      if (existingOccurrence.exists && existingOccurrence.data() != null) {
-        final persisted = TransactionModel.fromMap(existingOccurrence.data()!);
-        if (persisted.isFinanciallySettled) {
-          throw StateError(
-            'Uma ocorrência já efetivada não pode ser reescrita.',
-          );
-        }
-      }
-      if (previous == null) {
-        firestoreTransaction.delete(transactionReference);
-      } else {
-        firestoreTransaction.update(
-          transactionReference,
-          original
-              .copyWith(recurringEndDate: previous, recurringNeverEnds: false)
-              .toMap(),
-        );
-      }
-      firestoreTransaction.set(occurrenceReference, editedOccurrence.toMap());
-      if (shouldKeepFutureSeries) {
-        final futureTemplate = futureSource.copyWith(
-          id: _firestore.collection('transactions').doc().id,
-          date: futureOccurrenceDate,
-          isRecurring: true,
-          recurringId: recurringId,
-          recurringStartDate: futureOccurrenceDate,
-          recurringEndDate: original.recurringEndDate,
-          clearRecurringEndDate: original.recurringNeverEnds,
-          recurringNeverEnds: original.recurringNeverEnds,
-          financialStatus: 'pending',
-          clearFinancialSettledAt: true,
-        );
-        firestoreTransaction.set(
-          _transactionReference(
-            userId: userId,
-            wallet: wallet,
-            transactionId: futureTemplate.id,
-          ),
-          futureTemplate.toMap(),
-        );
-      }
+    final result = await _financialCallable('editRecurringOccurrence', {
+      'transactionId': original.id,
+      'walletId': wallet.id,
+      'shared': wallet.isShared,
+      'occurrenceDay': occurrenceDate.toIso8601String().substring(0, 10),
+      'scope': scope.name,
+      'patch': {
+        'description': normalizedDescription,
+        'value': value,
+        'date': date.toIso8601String(),
+        'category': normalizedCategory.isEmpty ? original.category : normalizedCategory,
+        'subcategory': normalizedSubcategory.isEmpty ? original.subcategory : normalizedSubcategory,
+        'notes': notes?.trim(),
+      },
     });
-    return editedOccurrence;
+    return TransactionModel.fromMap(
+      Map<String, dynamic>.from(result['transaction'] as Map),
+    );
   }
 
   Future<void> deleteTransaction(TransactionModel transaction) async {
@@ -634,31 +408,23 @@ class TransactionMaintenanceService {
       await _deleteRegularTransaction(
         transaction: transaction,
         wallet: wallet,
-        userId: userId,
       );
     }
 
-    if (wallet.isShared) {
-      await _settlementSynchronizer.synchronize(
-        walletId: wallet.id,
-        wallet: wallet,
-      );
-    }
+    // The backend only deletes independent pending transactions without
+    // member shares. No settlement changes result from this operation.
   }
 
   Future<void> _deleteRegularTransaction({
     required TransactionModel transaction,
     required WalletModel wallet,
-    required String userId,
   }) async {
-    final transactionReference = _transactionReference(
-      userId: userId,
-      wallet: wallet,
-      transactionId: transaction.id,
-    );
-
-    if (!transaction.isFinanciallySettled) {
-      await transactionReference.delete();
+    if (transaction.isFinanciallyPending) {
+      await _financialCallable('deletePendingTransactions', {
+        'transactionId': transaction.id,
+        'walletId': wallet.id,
+        'shared': wallet.isShared,
+      });
       return;
     }
 
@@ -678,92 +444,6 @@ class TransactionMaintenanceService {
       'compra e registre um estorno auditável.',
     );
 
-    /*
-    final cardId = transaction.paymentSourceId?.trim();
-    if (cardId == null || cardId.isEmpty) {
-      throw StateError('A compra não possui um cartão de origem válido.');
-    }
-
-    final cardReference = _firestore.collection('creditCards').doc(cardId);
-    final chargeReference = cardReference
-        .collection('charges')
-        .doc(transaction.id);
-    final transactionReference = _transactionReference(
-      userId: userId,
-      wallet: wallet,
-      transactionId: transaction.id,
-    );
-
-    await _firestore.runTransaction((firestoreTransaction) async {
-      final cardDocument = await firestoreTransaction.get(cardReference);
-      final chargeDocument = await firestoreTransaction.get(chargeReference);
-      final transactionDocument = await firestoreTransaction.get(
-        transactionReference,
-      );
-
-      if (!transactionDocument.exists || transactionDocument.data() == null) {
-        return;
-      }
-      if (!cardDocument.exists || cardDocument.data() == null) {
-        throw StateError('Cartão não encontrado.');
-      }
-      if (!chargeDocument.exists || chargeDocument.data() == null) {
-        throw StateError('Cobrança do cartão não encontrada.');
-      }
-
-      final card = CreditCardModel.fromMap({
-        ...cardDocument.data()!,
-        'id': cardDocument.id,
-      });
-      if (card.isBalance) {
-        final amount = transaction.value;
-        firestoreTransaction.update(cardReference, {
-          'balanceAmount': FieldValue.increment(amount),
-        });
-        firestoreTransaction.delete(chargeReference);
-        firestoreTransaction.delete(transactionReference);
-        return;
-      }
-
-      final invoiceId = chargeDocument.data()!['invoiceId']?.toString().trim();
-      if (invoiceId == null || invoiceId.isEmpty) {
-        throw StateError('Fatura da compra não encontrada.');
-      }
-      final invoiceReference = cardReference
-          .collection('invoices')
-          .doc(invoiceId);
-      final invoiceDocument = await firestoreTransaction.get(invoiceReference);
-      if (!invoiceDocument.exists || invoiceDocument.data() == null) {
-        throw StateError('Fatura da compra não encontrada.');
-      }
-
-      final invoice = CreditCardInvoiceModel.fromMap(invoiceDocument.data()!);
-      if (invoice.isPaid) {
-        throw StateError(
-          'Esta fatura já foi paga. Excluir a compra exigiria um estorno; '
-          'registre o estorno em vez de apagar o histórico.',
-        );
-      }
-
-      final amount = transaction.value;
-      final newTotal = (invoice.total - amount)
-          .clamp(0, double.infinity)
-          .toDouble();
-      firestoreTransaction.update(cardReference, {
-        'usedLimit': FieldValue.increment(-amount),
-      });
-      if (newTotal <= 0.004) {
-        firestoreTransaction.delete(invoiceReference);
-      } else {
-        firestoreTransaction.update(invoiceReference, {
-          'total': newTotal,
-          'updatedAt': DateTime.now().toIso8601String(),
-        });
-      }
-      firestoreTransaction.delete(chargeReference);
-      firestoreTransaction.delete(transactionReference);
-    });
-    */
   }
 
   Future<WalletModel> _requireTransactionWallet(String walletId) async {
@@ -772,26 +452,6 @@ class TransactionMaintenanceService {
       throw StateError('Carteira da transação não encontrada.');
     }
     return wallet;
-  }
-
-  Future<WalletModel> _resolveFinancialWallet(
-    TransactionModel transaction,
-  ) async {
-    final sourceId = transaction.paymentSourceId?.trim();
-    if (sourceId != null && sourceId.isNotEmpty) {
-      final wallet = await _walletRepository.getWalletById(sourceId);
-      if (wallet != null && wallet.hasMember(_requireUserId())) return wallet;
-    }
-
-    final payerId = transaction.paidByMemberId?.trim();
-    if (payerId != null && payerId.isNotEmpty) {
-      final wallet = await _walletRepository.getFinancialWalletForMember(
-        payerId,
-      );
-      if (wallet != null) return wallet;
-    }
-
-    throw StateError('Carteira financeira da transação não encontrada.');
   }
 
   void _validateCanManage(
@@ -817,12 +477,6 @@ class TransactionMaintenanceService {
     }
   }
 
-  double _balanceEffect(TransactionModel transaction) {
-    return transaction.type == 'income'
-        ? transaction.value
-        : -transaction.value;
-  }
-
   bool _sameAmount(double first, double second) {
     return (first * 100).round() == (second * 100).round();
   }
@@ -831,13 +485,6 @@ class TransactionMaintenanceService {
     return first.millisecondsSinceEpoch == second.millisecondsSinceEpoch;
   }
 
-  bool _sameDay(DateTime first, DateTime second) =>
-      first.year == second.year &&
-      first.month == second.month &&
-      first.day == second.day;
-
-  String _recurringOccurrenceId(String templateId, DateTime date) =>
-      '$templateId-${date.toIso8601String()}';
 
   String _requireUserId() {
     final userId = _auth.currentUser?.uid.trim();
@@ -847,36 +494,284 @@ class TransactionMaintenanceService {
     return userId;
   }
 
-  DocumentReference<Map<String, dynamic>> _transactionReference({
-    required String userId,
-    required WalletModel wallet,
-    required String transactionId,
-  }) {
-    if (wallet.isShared) {
-      return _firestore
-          .collection('wallets')
-          .doc(wallet.id)
-          .collection('transactions')
-          .doc(transactionId);
+  Future<TransactionModel> _amendSettledTransaction({
+    required TransactionModel original,
+    required Map<String, dynamic> amendment,
+    required String? reason,
+  }) async {
+    final normalizedReason = reason?.trim() ?? '';
+    if (normalizedReason.isEmpty) {
+      throw ArgumentError('Informe o motivo da correção financeira.');
     }
-    return _firestore
-        .collection('users')
-        .doc(userId)
-        .collection('transactions')
-        .doc(transactionId);
+    final request = <String, dynamic>{
+      'expectedRevision': original.financialRevision,
+      'transactionId': original.id,
+      'transactionWalletId': original.walletId,
+      'amendment': amendment,
+      'reason': normalizedReason,
+    };
+    // The revision may have advanced on the server before a restarted app can
+    // reload it. The pending command is therefore identified by the immutable
+    // user intent, not by the locally cached revision.
+    final fingerprint = financialAmendmentFingerprint({
+      'transactionId': original.id,
+      'amendment': amendment,
+      'reason': normalizedReason,
+    });
+    final pending = await _financialCommandStore.find(
+      transactionId: original.id,
+      amendmentFingerprint: fingerprint,
+    );
+    final uid = _requireUserId();
+    final unresolved = await _financialCommandStore.findUnresolved(
+      uid: uid, walletId: original.walletId,
+    );
+    if (unresolved != null && unresolved.amendmentFingerprint != fingerprint) {
+      throw StateError('Há uma emenda anterior sem resultado confirmado. Recupere-a antes de continuar.');
+    }
+    if (pending != null && (pending.uid != uid ||
+        pending.walletId != original.walletId || pending.payload == null)) {
+      throw StateError('A identidade da emenda pendente não pode ser recuperada com segurança.');
+    }
+    final commandId = pending?.commandId ?? const Uuid().v4();
+    final payload = pending?.payload ?? <String, dynamic>{
+      'commandId': commandId, ...request,
+    };
+    if (pending == null) {
+      await _financialCommandStore.save(
+        PendingFinancialCommand(
+          commandId: commandId,
+          transactionId: original.id,
+          amendmentFingerprint: fingerprint,
+          uid: uid,
+          walletId: original.walletId,
+          payload: payload,
+        ),
+      );
+    }
+    var result = await _financialCallable('amendSettledTransaction', payload);
+    if (_requireUserId() != uid) {
+      throw StateError('Sessão alterada durante a emenda financeira.');
+    }
+    result = await _reconcileIfRequired(result);
+    _requireCompletedFinancialCommand(result);
+    if (_requireUserId() != uid) {
+      throw StateError('Sessão alterada durante a emenda financeira.');
+    }
+    await _financialCommandStore.remove(commandId);
+    return TransactionModel.fromMap(
+      Map<String, dynamic>.from(
+        Map<String, dynamic>.from(result)['transaction'] as Map,
+      ),
+    );
   }
 
-  DocumentReference<Map<String, dynamic>> _financialWalletReference({
-    required String userId,
+  /// Replays exactly the durable request after a process restart. The backend
+  /// rechecks current membership and the original actor before returning data.
+  Future<TransactionModel?> recoverPendingSettledAmendment({
     required String walletId,
-  }) {
-    if (walletId == 'principal') {
-      return _firestore
-          .collection('users')
-          .doc(userId)
-          .collection('wallets')
-          .doc('principal');
+  }) async {
+    final uid = _requireUserId();
+    final pending = await _financialCommandStore.findUnresolved(
+      uid: uid, walletId: walletId,
+    );
+    if (pending == null || pending.payload?['amendment'] == null) return null;
+    final payload = pending.payload;
+    if (payload == null || payload['commandId'] != pending.commandId ||
+        payload['transactionId'] != pending.transactionId ||
+        payload['transactionWalletId'] != walletId ||
+        financialAmendmentFingerprint({
+          'transactionId': pending.transactionId,
+          'amendment': payload['amendment'],
+          'reason': payload['reason'],
+        }) != pending.amendmentFingerprint) {
+      throw StateError('Comando de emenda persistido inconsistente.');
     }
-    return _firestore.collection('wallets').doc(walletId);
+    var result = await _financialCallable('amendSettledTransaction', payload);
+    if (_requireUserId() != uid) throw StateError('Sessão alterada durante a recuperação financeira.');
+    result = await _reconcileIfRequired(result);
+    _requireCompletedFinancialCommand(result);
+    if (_requireUserId() != uid) throw StateError('Sessão alterada durante a recuperação financeira.');
+    await _financialCommandStore.remove(pending.commandId);
+    return TransactionModel.fromMap(
+      Map<String, dynamic>.from(result['transaction'] as Map),
+    );
   }
+
+  Future<TransactionModel> _amendReopenedCreditCardPurchase({
+    required TransactionModel original,
+    required TransactionModel updated,
+    required String? reason,
+    required Map<String, int>? memberSharesCents,
+  }) async {
+    final normalizedReason = reason?.trim() ?? '';
+    if (normalizedReason.isEmpty) {
+      throw ArgumentError('Informe o motivo da correção financeira.');
+    }
+    final cardId = original.paymentSourceId?.trim() ?? '';
+    if (cardId.isEmpty) {
+      throw StateError('A compra não possui cartão de origem.');
+    }
+    final uid = _requireUserId();
+    final existing = await _financialCommandStore.findUnresolved(
+      uid: uid, walletId: original.walletId,
+    );
+    if (existing != null) {
+      throw StateError('Há uma correção financeira pendente. Aguarde a recuperação antes de editar novamente.');
+    }
+    final correctionContext = await _financialCallable(
+      'getInvoicePurchaseCorrectionContext', {
+        'cardId': cardId,
+        'transactionId': original.id,
+        'transactionWalletId': original.walletId,
+      },
+    );
+    final invoiceId = correctionContext['invoiceId']?.toString().trim() ?? '';
+    if (invoiceId.isEmpty) {
+      throw StateError('A cobrança não possui fatura vinculada.');
+    }
+    final expectedRevision = correctionContext['expectedRevision'];
+    if (expectedRevision is! int || expectedRevision < 0) {
+      throw StateError('A revisão da fatura não pôde ser confirmada.');
+    }
+    final payload = <String, dynamic>{
+      'cardId': cardId,
+      'invoiceId': invoiceId,
+      'transactionId': original.id,
+      'transactionWalletId': original.walletId,
+      'newAmountCents': (updated.value * 100).round(),
+      'reason': normalizedReason,
+      if (memberSharesCents case final shares?) 'memberShares': shares,
+      'metadata': {
+        'description': updated.description,
+        'date': updated.date.toIso8601String(),
+        'dueDate': updated.dueDate?.toIso8601String(),
+        'category': updated.category,
+        'subcategory': updated.subcategory,
+        'notes': updated.notes,
+      },
+    };
+    final fingerprint = financialAmendmentFingerprint({
+      'operation': 'invoicePurchaseAmendment',
+      ...payload,
+    });
+    final unresolved = await _financialCommandStore.findUnresolved(
+      uid: uid, walletId: original.walletId,
+    );
+    if (unresolved != null && unresolved.amendmentFingerprint != fingerprint) {
+      throw StateError('Há uma correção financeira pendente. Recupere-a antes de continuar.');
+    }
+    final pending = unresolved ?? await _financialCommandStore.find(
+      transactionId: original.id, amendmentFingerprint: fingerprint,
+    );
+    if (pending != null && (pending.uid != uid ||
+        pending.walletId != original.walletId || pending.payload == null ||
+        pending.payload!['cardId'] != cardId ||
+        pending.payload!['invoiceId'] != invoiceId)) {
+      throw StateError('A correção pendente não pode ser recuperada com segurança.');
+    }
+    final commandId = pending?.commandId ?? const Uuid().v4();
+    final request = pending?.payload ?? <String, dynamic>{
+      ...payload, 'commandId': commandId,
+      'expectedRevision': expectedRevision,
+    };
+    if (pending == null) {
+      await _financialCommandStore.save(
+        PendingFinancialCommand(
+          commandId: commandId,
+          transactionId: original.id,
+          amendmentFingerprint: fingerprint,
+          uid: uid,
+          walletId: original.walletId,
+          payload: request,
+        ),
+      );
+    }
+    var result = await _financialCallable('amendReopenedCreditCardPurchase', request);
+    if (_requireUserId() != uid) throw StateError('Sessão alterada durante a correção.');
+    result = await _reconcileIfRequired(result);
+    _requireCompletedFinancialCommand(result);
+    if (_requireUserId() != uid) throw StateError('Sessão alterada durante a reconciliação.');
+    await _financialCommandStore.remove(commandId);
+    return TransactionModel.fromMap(
+      Map<String, dynamic>.from(result['transaction'] as Map),
+    );
+  }
+
+  /// Reenvia a correção persistida, sem reconstruir valores a partir da fatura
+  /// que pode ter avançado depois da perda da resposta.
+  Future<TransactionModel?> recoverPendingInvoicePurchaseAmendment({
+    required String walletId,
+  }) async {
+    final uid = _requireUserId();
+    final pending = await _financialCommandStore.findUnresolved(
+      uid: uid, walletId: walletId,
+    );
+    if (pending == null || pending.payload?['cardId'] == null) return null;
+    final request = pending.payload!;
+    if (request['commandId'] != pending.commandId ||
+        request['transactionId'] != pending.transactionId ||
+        request['transactionWalletId'] != walletId ||
+        request['invoiceId']?.toString().isEmpty != false ||
+        request['expectedRevision'] is! int ||
+        financialAmendmentFingerprint({
+          'operation': 'invoicePurchaseAmendment',
+          ...Map<String, dynamic>.from(request)
+            ..remove('commandId')
+            ..remove('expectedRevision'),
+        }) != pending.amendmentFingerprint) {
+      throw StateError('Comando de correção de fatura inconsistente.');
+    }
+    var result = await _financialCallable('amendReopenedCreditCardPurchase', request);
+    if (_requireUserId() != uid) throw StateError('Sessão alterada durante a recuperação.');
+    result = await _reconcileIfRequired(result);
+    _requireCompletedFinancialCommand(result);
+    if (_requireUserId() != uid) throw StateError('Sessão alterada durante a reconciliação.');
+    await _financialCommandStore.remove(pending.commandId);
+    return TransactionModel.fromMap(Map<String, dynamic>.from(result['transaction'] as Map));
+  }
+
+  void _requireCompletedFinancialCommand(dynamic data) {
+    final response = Map<String, dynamic>.from(data as Map);
+    if (response['reconciliationStatus'] == 'pending' ||
+        response['reconciliationStatus'] == 'failed' ||
+        response['completed'] == false) {
+      throw const FinancialReconciliationPendingException();
+    }
+  }
+
+  Future<Map<String, dynamic>> _reconcileIfRequired(
+    Map<String, dynamic> result,
+  ) async {
+    if (result['reconciliationStatus'] != 'pending') return result;
+    final reconciliationId =
+        result['reconciliationId']?.toString().trim() ?? '';
+    if (reconciliationId.isEmpty) {
+      throw const FinancialReconciliationPendingException();
+    }
+    final response = await _financialCallable('reconcileSettlementAmendment', {
+      'reconciliationId': reconciliationId,
+    });
+    final reconciliation = Map<String, dynamic>.from(
+      response['reconciliation'] as Map? ?? const <String, dynamic>{},
+    );
+    final status = reconciliation['status']?.toString();
+    return <String, dynamic>{
+      ...result,
+      'reconciliationStatus': status,
+      'completed': status == 'applied' || status == 'notRequired',
+    };
+  }
+
+  static Future<Map<String, dynamic>> _defaultFinancialCallable(
+    String name,
+    Map<String, dynamic> data,
+  ) async {
+    final result = await FirebaseFunctions.instance
+        .httpsCallable(name)
+        .call(data);
+    return Map<String, dynamic>.from(result.data as Map);
+  }
+
+
 }

@@ -9,9 +9,11 @@ import '../../domain/financial_split/financial_split_result.dart';
 import '../../domain/financial_split/financial_split_rules.dart';
 import '../../domain/financial_split/financial_split_service.dart';
 import '../../domain/models/payment_method.dart';
+import '../../domain/purchase/models/purchase_model.dart';
 import '../../domain/purchase/services/balance_settlement_synchronizer.dart';
 import '../../domain/services/shared_transaction_confirmation_service.dart';
 import '../../domain/services/recurring_transaction_service.dart';
+import '../../domain/services/pending_settlement_creation_store.dart';
 import '../../domain/usecases/create_installment_transactions_usecase.dart';
 import '../../domain/usecases/create_recurring_transaction_usecase.dart';
 
@@ -21,6 +23,8 @@ class CreateTransactionResult {
   final WalletModel? financialWallet;
   final FinancialSplitResult financialSplit;
   final List<TransactionModel> transactions;
+  /// The source transaction may be committed while this projection is pending.
+  final String settlementReconciliationStatus;
 
   const CreateTransactionResult({
     required this.transaction,
@@ -28,6 +32,7 @@ class CreateTransactionResult {
     this.financialWallet,
     required this.financialSplit,
     this.transactions = const [],
+    this.settlementReconciliationStatus = 'notRequired',
   });
 }
 
@@ -41,6 +46,7 @@ class CreateTransactionUseCase {
   final CreateRecurringTransactionUseCase? _createRecurringTransactionUseCase;
   final CreateInstallmentTransactionsUseCase
   _createInstallmentTransactionsUseCase;
+  final PendingSettlementCreationStore _pendingCreationStore;
 
   CreateTransactionUseCase({
     required TransactionRepository transactionRepository,
@@ -53,6 +59,8 @@ class CreateTransactionUseCase {
     CreateRecurringTransactionUseCase? createRecurringTransactionUseCase,
     CreateInstallmentTransactionsUseCase createInstallmentTransactionsUseCase =
         const CreateInstallmentTransactionsUseCase(),
+    PendingSettlementCreationStore pendingCreationStore =
+        const PendingSettlementCreationStore(),
   }) : _transactionRepository = transactionRepository,
        _walletRepository = walletRepository,
        _creditCardRepository = creditCardRepository ?? CreditCardRepository(),
@@ -61,7 +69,8 @@ class CreateTransactionUseCase {
        _confirmationService = confirmationService,
        _createRecurringTransactionUseCase = createRecurringTransactionUseCase,
        _createInstallmentTransactionsUseCase =
-           createInstallmentTransactionsUseCase;
+           createInstallmentTransactionsUseCase,
+       _pendingCreationStore = pendingCreationStore;
 
   Future<CreateTransactionResult> call({
     required String transactionId,
@@ -96,7 +105,12 @@ class CreateTransactionUseCase {
     String? createdByUserId,
     String? plannedPayerMemberId,
     bool paymentPending = false,
+    PurchaseModel? cardReceipt,
   }) async {
+    if (cardReceipt != null &&
+        (paymentPending || paymentMethod?.isCreditCard != true || isInstallment || isRecurring)) {
+      throw StateError('O comprovante precisa corresponder a uma única compra no cartão.');
+    }
     final normalizedTransactionId = transactionId.trim();
     final normalizedDescription = description.trim();
     final normalizedWalletId = walletId.trim();
@@ -136,6 +150,8 @@ class CreateTransactionUseCase {
 
     var usesBalanceCard = false;
     var creditCardHasCycle = false;
+    var sharedCardPurchase = false;
+    var cardOwnerMemberId = normalizedPaidByMemberId;
     if (paymentMethod?.isCreditCard ?? false) {
       final card = await _creditCardRepository.getAuthorizedCardById(
         cardId: normalizedPaymentSourceId!,
@@ -144,6 +160,11 @@ class CreateTransactionUseCase {
       if (card == null || !card.isActive) {
         throw Exception('Cartão indisponível.');
       }
+      sharedCardPurchase =
+          transactionWallet.isShared &&
+          card.sharedWithHousehold &&
+          transactionWallet.memberIds.contains(card.ownerMemberId);
+      cardOwnerMemberId = card.ownerMemberId;
       usesBalanceCard = card.isBalance;
       if (usesBalanceCard && isInstallment) {
         throw Exception('Cartão de saldo não permite compras parceladas.');
@@ -166,20 +187,27 @@ class CreateTransactionUseCase {
     // Compras em cartão não movimentam uma carteira externa no momento do
     // lançamento. Crédito cria uma fatura e cartão de saldo movimenta o saldo
     // do próprio instrumento; portanto, ambos podem existir sem walletId.
-    final financialWallet = paymentPending || (paymentMethod?.isCreditCard ?? false)
+    final financialWallet =
+        paymentPending || (paymentMethod?.isCreditCard ?? false)
         ? null
         : await _resolveFinancialWallet(
             paidByMemberId: normalizedPaidByMemberId,
             financialWalletId: normalizedFinancialWalletId,
           );
 
-    final resolvedSplitType =
-        splitType ??
-        FinancialSplitRules.automaticSplitTypeForPurchase(purchaseFor);
+    // A compra em cartão compartilhado nunca cria responsabilidade automática.
+    // Sem valores explicitamente definidos pelo titular, o backend materializa
+    // pendingOwnerDefinition; o cartão continua com seu titular como pagador.
+    final resolvedSplitType = sharedCardPurchase
+        ? (customMemberShares == null ? 'none' : 'custom')
+        : (splitType ??
+              FinancialSplitRules.automaticSplitTypeForPurchase(purchaseFor));
 
     final financialSplit = _financialSplitService.calculateSplit(
       value: value,
-      payerMemberId: normalizedPaidByMemberId,
+      payerMemberId: sharedCardPurchase
+          ? cardOwnerMemberId
+          : normalizedPaidByMemberId,
       partnerMemberId: partnerMemberId,
       purchaseFor: purchaseFor,
       splitType: resolvedSplitType,
@@ -210,7 +238,9 @@ class CreateTransactionUseCase {
           : normalizedConsumerId,
       category: normalizedCategory,
       subcategory: normalizedSubcategory,
-      paidByMemberId: paymentPending ? null : normalizedPaidByMemberId,
+      paidByMemberId: paymentPending
+          ? null
+          : (sharedCardPurchase ? cardOwnerMemberId : normalizedPaidByMemberId),
       plannedPayerMemberId: paymentPending ? normalizedPlannedPayerId : null,
       createdByUserId: createdByUserId?.trim(),
       purchaseFor: financialSplit.purchaseFor,
@@ -279,8 +309,55 @@ class CreateTransactionUseCase {
           .toList(growable: false);
     }
     final transaction = transactions.first;
+    late final String settlementSourceKind;
+    late final String settlementSourceKey;
+    final cardOperation = !paymentPending && (paymentMethod?.isCreditCard ?? false);
+    final appliesImmediately = !cardOperation && !paymentPending &&
+        transaction.isFinanciallySettled && financialWallet != null &&
+        (paymentMethod == null || paymentMethod.affectsBalanceImmediately);
+    settlementSourceKind = cardOperation
+        ? (usesBalanceCard ? 'balance-card-purchase' : 'credit-card-purchase')
+        : (appliesImmediately ? 'financial-creation' : 'unposted-creation');
+    settlementSourceKey = cardOperation
+        ? '$normalizedPaymentSourceId:${transactions.last.id}'
+        : (transactions.map((item) => item.id).toList()..sort()).join(':');
+    PendingSettlementCreation? pendingCreation;
+    if (transactionWallet.isShared &&
+        (confirmationDecision.shouldSynchronizeSettlement || cardOperation) &&
+        transactions.any((item) => !item.isFinanciallyPending &&
+            !item.isFinanciallyReversed && item.paidByMemberId != null &&
+            item.memberShares.isNotEmpty)) {
+      final uid = _transactionRepository.authenticatedUid;
+      if (uid == null || uid.isEmpty) throw StateError('Sessão não autenticada.');
+      final commands = cardOperation
+          ? transactions.map((item) => <String, dynamic>{
+              'name': usesBalanceCard
+                  ? 'registerBalanceCardPurchase' : 'registerCreditCardPurchase',
+              'payload': <String, dynamic>{'cardId': normalizedPaymentSourceId,
+                'transactionWalletId': transactionWallet.id,
+                'transaction': item.toMap(),
+                if (cardReceipt != null) 'receipt': cardReceipt.toMap()},
+            }).toList(growable: false)
+          : <Map<String, dynamic>>[{'name': appliesImmediately
+              ? 'createFinancialTransactions' : 'createUnpostedTransactions',
+            'payload': <String, dynamic>{
+              if (appliesImmediately) ...{
+                'transactionWalletId': transactionWallet.id,
+                'financialWalletId': financialWallet.id,
+              } else 'sharedWalletId': transactionWallet.id,
+              'transactions': transactions.map((item) => item.copyWith(
+                createdByUserId: item.createdByUserId?.trim().isNotEmpty == true
+                    ? item.createdByUserId!.trim() : uid,
+              ).toMap()).toList(growable: false),
+            }}];
+      pendingCreation = PendingSettlementCreation(uid: uid,
+        walletId: transactionWallet.id, sourceKind: settlementSourceKind,
+        sourceKey: settlementSourceKey, commands: commands);
+      await _pendingCreationStore.stage(pendingCreation);
+    }
 
-    if (!paymentPending && (paymentMethod?.isCreditCard ?? false)) {
+    try {
+    if (cardOperation) {
       // Cada parcela é idempotente pelo próprio transactionId.
       // O limite total fica comprometido e cada parcela entra
       // na fatura correspondente à sua data.
@@ -290,21 +367,18 @@ class CreateTransactionUseCase {
             cardId: normalizedPaymentSourceId!,
             transactionModel: installment,
             transactionWallet: transactionWallet,
+            receipt: cardReceipt,
           );
         } else {
           await _creditCardRepository.registerPurchase(
             cardId: normalizedPaymentSourceId!,
             transactionModel: installment,
             transactionWallet: transactionWallet,
+            receipt: cardReceipt,
           );
         }
       }
     } else {
-      final appliesImmediately =
-          !paymentPending &&
-          transaction.isFinanciallySettled &&
-          financialWallet != null &&
-          (paymentMethod == null || paymentMethod.affectsBalanceImmediately);
       if (appliesImmediately) {
         await _transactionRepository.createTransactionsWithFinancialImpact(
           transactions,
@@ -318,13 +392,37 @@ class CreateTransactionUseCase {
         );
       }
     }
+    } catch (_) {
+      if (pendingCreation != null) {
+        throw StateError('O resultado da transação ainda não foi confirmado. Atualize os acertos antes de tentar outra ação.');
+      }
+      rethrow;
+    }
 
+    var settlementReconciliationStatus = 'notRequired';
     if (transactionWallet.isShared &&
         confirmationDecision.shouldSynchronizeSettlement) {
-      await _settlementSynchronizer.synchronize(
-        walletId: transactionWallet.id,
-        wallet: transactionWallet,
-      );
+      try {
+        settlementReconciliationStatus = await _settlementSynchronizer.synchronize(
+          walletId: transactionWallet.id,
+          sourceKind: settlementSourceKind,
+          sourceKey: settlementSourceKey,
+          wallet: transactionWallet,
+        );
+      } catch (_) {
+        // A source already committed must never be reported as rolled back.
+        settlementReconciliationStatus = 'unknown';
+      }
+    }
+    if (pendingCreation != null &&
+        (settlementReconciliationStatus == 'applied' ||
+            settlementReconciliationStatus == 'notRequired')) {
+      try {
+        await _pendingCreationStore.clear(pendingCreation);
+      } catch (_) {
+        // The backend already committed. A later recovery replays this exact command.
+        settlementReconciliationStatus = 'unknown';
+      }
     }
 
     return CreateTransactionResult(
@@ -333,6 +431,7 @@ class CreateTransactionUseCase {
       financialWallet: financialWallet,
       financialSplit: financialSplit,
       transactions: List<TransactionModel>.unmodifiable(transactions),
+      settlementReconciliationStatus: settlementReconciliationStatus,
     );
   }
 

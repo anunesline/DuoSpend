@@ -53,11 +53,13 @@ class _BalanceSettlementPageState extends State<BalanceSettlementPage> {
         child: AnimatedBuilder(
           animation: _controller,
           builder: (context, child) {
+            final receiptNotice = _controller.receiptNoticeFor(widget.walletId);
+            final reconciliationNotice = _controller.reconciliationNotice;
             if (_controller.isLoading && !_controller.hasSettlements) {
               return const Center(child: CircularProgressIndicator());
             }
 
-            if (_controller.errorMessage != null &&
+            if (receiptNotice == null && reconciliationNotice == null && _controller.errorMessage != null &&
                 !_controller.hasSettlements) {
               return _ErrorState(
                 message: _controller.errorMessage!,
@@ -78,7 +80,26 @@ class _BalanceSettlementPageState extends State<BalanceSettlementPage> {
                     padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
                     sliver: SliverList(
                       delegate: SliverChildListDelegate([
-                        if (_controller.errorMessage != null) ...[
+                        if (reconciliationNotice != null) ...[
+                          Text(reconciliationNotice),
+                          TextButton(
+                            onPressed: _controller.isLoading ? null : () {
+                              _controller.loadSettlements(walletId: widget.walletId);
+                            },
+                            child: const Text('Atualizar acertos'),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+                        if (receiptNotice != null) ...[
+                          Text(receiptNotice),
+                          TextButton(
+                            onPressed: _controller.isLoading ? null : () {
+                              _controller.loadSettlements(walletId: widget.walletId);
+                            },
+                            child: const Text('Atualizar acertos'),
+                          ),
+                          const SizedBox(height: 16),
+                        ] else if (_controller.errorMessage != null) ...[
                           _InlineErrorCard(
                             message: _controller.errorMessage!,
                             onDismiss: _controller.clearError,
@@ -135,7 +156,7 @@ class _BalanceSettlementPageState extends State<BalanceSettlementPage> {
                 onCancelDeclaration: () {
                   _cancelPaymentDeclaration(settlement);
                 },
-                onConfirmReceipt: () {
+                onConfirmReceipt: _controller.isReceiptUnknown(settlement) ? null : () {
                   _confirmReceipt(settlement);
                 },
               ),
@@ -277,6 +298,10 @@ class _BalanceSettlementPageState extends State<BalanceSettlementPage> {
       return;
     }
 
+    if (!success && _controller.isReceiptUnknown(settlement)) {
+      _showMessage(_controller.receiptNoticeFor(widget.walletId)!);
+      return;
+    }
     _showResultMessage(
       success: success,
       successMessage: 'Recebimento confirmado e acerto concluído.',
@@ -482,7 +507,7 @@ class _PendingSettlementCard extends StatelessWidget {
   final bool isProcessing;
   final VoidCallback onDeclarePayment;
   final VoidCallback onCancelDeclaration;
-  final VoidCallback onConfirmReceipt;
+  final VoidCallback? onConfirmReceipt;
 
   const _PendingSettlementCard({
     required this.settlement,

@@ -25,6 +25,7 @@ class WalletDetailsData {
   final List<CreditCardModel> cards;
   final List<CreditCardInvoiceModel> invoices;
   final List<SavingsGoal> goals;
+  final bool goalsUnavailable;
 
   const WalletDetailsData({
     required this.wallet,
@@ -32,18 +33,21 @@ class WalletDetailsData {
     this.cards = const [],
     this.invoices = const [],
     this.goals = const [],
+    this.goalsUnavailable = false,
   });
 
   static Future<WalletDetailsData> load(
     WalletModel wallet, {
     FirebaseFirestore? firestore,
     FirebaseAuth? auth,
+    Future<List<SavingsGoal>> Function(String)? goalsLoader,
+    CreditCardRepository? creditCardsRepository,
   }) async {
-    final cardsRepository = CreditCardRepository(
+    final cardsRepository = creditCardsRepository ?? CreditCardRepository(
       firestore: firestore,
       auth: auth,
     );
-    final (freshWallet, transactions, allCards, goals) = await (
+    final (freshWallet, transactions, allCards, goalsResult) = await (
       WalletRepository(
         firestore: firestore,
         auth: auth,
@@ -53,10 +57,7 @@ class WalletDetailsData {
         auth: auth,
       ).getTransactionsByWallet(wallet.id, wallet: wallet),
       cardsRepository.getCards(),
-      SavingsGoalRepository(
-        firestore: firestore,
-        auth: auth,
-      ).getGoalsByWallet(wallet.id),
+      _optionalGoals(wallet.id, goalsLoader),
     ).wait;
     if (freshWallet == null) {
       throw StateError('Carteira indisponível.');
@@ -70,20 +71,37 @@ class WalletDetailsData {
       transactions: transactions,
       cards: cards,
       invoices: invoices.expand((items) => items).toList(),
-      goals: goals,
+      goals: goalsResult ?? const [],
+      goalsUnavailable: goalsResult == null,
     );
+  }
+
+  static Future<List<SavingsGoal>?> _optionalGoals(
+    String walletId,
+    Future<List<SavingsGoal>> Function(String)? loader,
+  ) async {
+    if (loader == null) return const [];
+    try {
+      return await loader(walletId);
+    } catch (error) {
+      debugPrint('Não foi possível carregar as metas da carteira: $error');
+      return null;
+    }
   }
 }
 
 /// Read-only view state. Financial projections use the existing calendar engine.
 class WalletDetailsController extends ChangeNotifier {
   final Future<WalletDetailsData> Function(WalletModel) _loader;
+  final Future<List<SavingsGoal>> Function(String)? _goalsLoader;
   final DateTime Function() _clock;
   final _calendar = const FinancialCalendarService();
   late WalletDetailsData data;
   late DateTime periodStart;
   late DateTime periodEnd;
   bool loading = true;
+  bool loadingGoals = false;
+  List<SavingsGoal>? _liveGoals;
   bool valuesVisible = true;
   String? error;
   bool _disposed = false;
@@ -92,13 +110,19 @@ class WalletDetailsController extends ChangeNotifier {
   WalletDetailsController({
     required WalletModel wallet,
     Future<WalletDetailsData> Function(WalletModel)? loader,
+    Future<List<SavingsGoal>> Function(String)? goalsLoader,
     DateTime Function()? clock,
   }) : _loader = loader ?? WalletDetailsData.load,
+       _goalsLoader =
+           goalsLoader ?? (loader == null ? _loadGoalsFromBackend : null),
        _clock = clock ?? DateTime.now {
     data = WalletDetailsData(wallet: wallet);
     periodStart = DateTime(today.year, today.month);
     periodEnd = monthEnd;
   }
+
+  static Future<List<SavingsGoal>> _loadGoalsFromBackend(String walletId) =>
+      SavingsGoalRepository().getGoalsByWallet(walletId);
 
   DateTime get today {
     final now = _clock();
@@ -111,7 +135,10 @@ class WalletDetailsController extends ChangeNotifier {
     final version = ++_loadVersion;
     loading = true;
     error = null;
+    loadingGoals = _goalsLoader != null;
+    _liveGoals = null;
     notifyListeners();
+    if (_goalsLoader != null) unawaited(_refreshGoals(version));
     try {
       final result = await _loader(data.wallet);
       if (_disposed || version != _loadVersion) return;
@@ -125,6 +152,17 @@ class WalletDetailsController extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  Future<void> _refreshGoals(int version) async {
+    final goals = await WalletDetailsData._optionalGoals(
+      data.wallet.id,
+      _goalsLoader,
+    );
+    if (_disposed || version != _loadVersion) return;
+    _liveGoals = goals;
+    loadingGoals = false;
+    notifyListeners();
   }
 
   void selectPeriod(DateTime start, DateTime end) {
@@ -218,7 +256,12 @@ class WalletDetailsController extends ChangeNotifier {
     return invoices.isEmpty ? null : invoices.first;
   }
 
-  int get activeGoalCount => data.goals.where((goal) => goal.isActive).length;
+  int? get activeGoalCount {
+    final goals = _goalsLoader != null
+        ? _liveGoals
+        : (data.goalsUnavailable ? null : data.goals);
+    return goals?.where((goal) => goal.isActive).length;
+  }
 
   FinancialReport get categoryReport => const FinancialReportService().build(
     transactions: data.transactions,

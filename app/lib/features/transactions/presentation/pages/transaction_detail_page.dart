@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 
 import '../../../../core/design_system/duo_card.dart';
 import '../../../../core/design_system/duo_colors.dart';
@@ -71,6 +72,8 @@ class TransactionDetailEditDraft {
     required this.dueDate,
     required this.walletId,
     required this.payerMemberId,
+    this.financialReason,
+    this.invoiceMemberSharesCents,
   });
 
   final String description;
@@ -81,6 +84,8 @@ class TransactionDetailEditDraft {
   final DateTime? dueDate;
   final String walletId;
   final String? payerMemberId;
+  final String? financialReason;
+  final Map<String, int>? invoiceMemberSharesCents;
 }
 
 class TransactionDetailPage extends StatefulWidget {
@@ -97,6 +102,7 @@ class TransactionDetailPage extends StatefulWidget {
   final ValueChanged<TransactionModel>? onTransactionChanged;
   final Key? contentKey;
   final TransactionDetailEditController? editController;
+  final String? currentUserId;
   final ValueChanged<bool>? onEditingChanged;
   final bool shrinkWrap;
   final bool showIdentityHeader;
@@ -118,6 +124,7 @@ class TransactionDetailPage extends StatefulWidget {
     this.onTransactionChanged,
     this.contentKey,
     this.editController,
+    this.currentUserId,
     this.onEditingChanged,
     this.shrinkWrap = false,
     this.showIdentityHeader = true,
@@ -131,6 +138,12 @@ class TransactionDetailPage extends StatefulWidget {
 
 class _TransactionDetailPageState extends State<TransactionDetailPage>
     with TransactionDetailActions<TransactionDetailPage> {
+  String? get _currentUserId {
+    final injectedUserId = widget.currentUserId;
+    if (injectedUserId != null) return injectedUserId;
+    if (Firebase.apps.isEmpty) return null;
+    return FirebaseAuth.instance.currentUser?.uid;
+  }
   late TransactionModel _transaction;
   WalletModel? _transactionWallet;
   List<WalletModel> _availableSourceWallets = const [];
@@ -233,17 +246,14 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
         if ((_transaction.paidByMemberId ?? '').trim().isNotEmpty)
           _transaction.paidByMemberId!.trim(),
       };
-      final memberNames = await UserRepository().getUserProfileSummaries(
-        identityIds,
-      );
+      final memberNames = wallet == null
+          ? await UserRepository().getUserProfileSummaries(identityIds)
+          : await UserRepository().getWalletProfileSummaries(wallet, identityIds);
       if (!mounted) return;
       setState(() {
         _transactionWallet = wallet;
         _availableSourceWallets = wallets
-            .where(
-              (item) =>
-                  item.hasMember(FirebaseAuth.instance.currentUser?.uid ?? ''),
-            )
+            .where((item) => item.hasMember(_currentUserId ?? ''))
             .toList(growable: false);
         _memberNames = memberNames;
         _assignmentError = null;
@@ -265,19 +275,21 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
   }
 
   Future<void> _loadCustomCategories(WalletModel? wallet) async {
-    final userId = FirebaseAuth.instance.currentUser?.uid;
+    final userId = _currentUserId;
     if (userId == null || userId.isEmpty) return;
-    final scopeId = wallet?.isShared == true ? 'wallet:${wallet!.id}' : 'user:$userId';
+    final scopeId = wallet?.isShared == true
+        ? 'wallet:${wallet!.id}'
+        : 'user:$userId';
     try {
       final categories = await CustomCategoryTaxonomy.load(scopeId: scopeId);
       if (mounted) setState(() => _availableCategories = categories);
     } catch (_) {}
   }
 
-  List<String> get _categoryNames => [
+  List<String> get _categoryNames => {
     _transaction.category,
     ..._availableCategories.map((item) => item.name),
-  ].toSet().toList();
+  }.toList();
 
   void _startPendingEdit() {
     if (!_pendingEditRequest || !mounted) return;
@@ -364,6 +376,29 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
       _showMessage('Confira descrição, valor, categoria e carteira.');
       return;
     }
+    final needsFinancialReason =
+        (_transaction.isFinanciallySettled ||
+            _transaction.paymentMethod == 'creditCard') &&
+        value != _transaction.value;
+    final financialReason = needsFinancialReason
+        ? await _requestFinancialReason()
+        : null;
+    if (needsFinancialReason && financialReason == null) return;
+    Map<String, int>? invoiceMemberSharesCents;
+    if (_transaction.paymentMethod == 'creditCard' &&
+        _transaction.memberShares.isNotEmpty &&
+        value != _transaction.value) {
+      final wallet = _transactionWallet;
+      if (wallet == null) {
+        _showMessage('Carteira da compra não está disponível.');
+        return;
+      }
+      invoiceMemberSharesCents = await requestInvoiceCorrectionShares(
+        transaction: _transaction, wallet: wallet,
+        memberNames: _memberNames, correctedAmountCents: (value * 100).round(),
+      );
+      if (invoiceMemberSharesCents == null || !mounted) return;
+    }
     final draft = TransactionDetailEditDraft(
       description: _descriptionController.text.trim(),
       value: value,
@@ -373,6 +408,8 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
       dueDate: _editDueDate,
       walletId: _editWalletId!,
       payerMemberId: _editPayerId,
+      financialReason: financialReason,
+      invoiceMemberSharesCents: invoiceMemberSharesCents,
     );
     setState(() => _saving = true);
     try {
@@ -494,7 +531,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
               leading: const Icon(Icons.add),
               title: const Text('+ Nova categoria'),
               onTap: () async {
-                final userId = FirebaseAuth.instance.currentUser?.uid;
+                final userId = _currentUserId;
                 if (userId == null) return;
                 final scopeId = _transactionWallet?.isShared == true
                     ? 'wallet:${_transactionWallet!.id}'
@@ -504,9 +541,16 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
                   scopeId: scopeId,
                 );
                 if (created == null || !mounted) return;
-                final categories = await CustomCategoryTaxonomy.load(scopeId: scopeId);
+                final categories = await CustomCategoryTaxonomy.load(
+                  scopeId: scopeId,
+                );
                 setState(() => _availableCategories = categories);
-                await _saveField(_fieldDraft(category: created.name, subcategory: 'Sem subcategoria'));
+                await _saveField(
+                  _fieldDraft(
+                    category: created.name,
+                    subcategory: 'Sem subcategoria',
+                  ),
+                );
               },
             ),
             for (final category in categories)
@@ -570,7 +614,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
               leading: const Icon(Icons.add),
               title: const Text('+ Nova subcategoria'),
               onTap: () async {
-                final userId = FirebaseAuth.instance.currentUser?.uid;
+                final userId = _currentUserId;
                 final parent = _availableCategories.firstWhere(
                   (item) => item.name == _transaction.category,
                   orElse: () => const TaxonomyItem(id: '', name: '', icon: ''),
@@ -586,7 +630,9 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
                   parentName: parent.name,
                 );
                 if (created == null || !mounted) return;
-                final categories = await CustomCategoryTaxonomy.load(scopeId: scopeId);
+                final categories = await CustomCategoryTaxonomy.load(
+                  scopeId: scopeId,
+                );
                 setState(() => _availableCategories = categories);
                 await _saveField(_fieldDraft(subcategory: created.name));
               },
@@ -785,6 +831,8 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
       category: draft.category,
       subcategory: draft.subcategory,
       notes: draft.notes,
+      financialReason: draft.financialReason,
+      invoiceMemberSharesCents: draft.invoiceMemberSharesCents,
     );
     if (draft.walletId != original.walletId) {
       final destination = _availableSourceWallets.firstWhere(
@@ -870,7 +918,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
   Future<void> _editFinancialAssignment() async {
     if (processingTransaction || _loadingAssignment) return;
     final wallet = _transactionWallet;
-    final userId = FirebaseAuth.instance.currentUser?.uid;
+    final userId = _currentUserId;
     if (wallet == null || userId == null) {
       _showMessage('Não foi possível validar a carteira desta transação.');
       return;
@@ -1044,12 +1092,15 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
       ),
     );
     if (confirmed != true || !mounted) return;
+    final financialReason = await _requestFinancialReason();
+    if (financialReason == null || !mounted) return;
     setState(() => processingTransaction = true);
     try {
       final updated = await maintenanceService.updateFinancialAssignment(
         original: _transaction,
         payerMemberId: result.$1,
         financialWalletId: result.$2,
+        financialReason: financialReason,
       );
       if (!mounted) return;
       setState(() {
@@ -1065,6 +1116,42 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
   }
 
   bool get _isIncome => _transaction.type == 'income';
+
+  Future<String?> _requestFinancialReason() async {
+    final controller = TextEditingController();
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Motivo da correção financeira'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          minLines: 2,
+          maxLines: 4,
+          decoration: const InputDecoration(
+            labelText: 'Justificativa',
+            helperText: 'Obrigatória e registrada no histórico.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final value = controller.text.trim();
+              if (value.isNotEmpty) Navigator.pop(dialogContext, value);
+            },
+            child: const Text('Confirmar'),
+          ),
+        ],
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 320));
+    controller.dispose();
+    return reason;
+  }
 
   String get _formattedValue {
     final prefix = _isIncome ? '+' : '-';
@@ -1097,7 +1184,7 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
 
   Future<void> _openConsumption() async {
     if (processingTransaction) return;
-    final userId = FirebaseAuth.instance.currentUser?.uid;
+    final userId = _currentUserId;
     if (userId == null) return;
     setState(() => processingTransaction = true);
     try {
@@ -1168,15 +1255,20 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
                 key: const ValueKey('edit-value'),
                 controller: _valueController,
                 enabled:
-                    !_transaction.hasFinancialSplit &&
-                    _transaction.paymentMethod != 'creditCard',
+                    (!_transaction.hasFinancialSplit &&
+                        _transaction.paymentMethod != 'creditCard') ||
+                    (_transaction.paymentMethod == 'creditCard' &&
+                        _transaction.memberShares.isNotEmpty),
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
                 decoration: InputDecoration(
                   labelText: 'Valor',
                   prefixText: 'R\$ ',
-                  helperText: _transaction.hasFinancialSplit
+                  helperText: _transaction.paymentMethod == 'creditCard' &&
+                          _transaction.memberShares.isNotEmpty
+                      ? 'Corrigir exige fatura reaberta e nova divisão explícita.'
+                      : _transaction.hasFinancialSplit
                       ? 'Valores divididos exigem refazer a divisão.'
                       : _transaction.paymentMethod == 'creditCard'
                       ? 'O valor pertence à fatura do cartão.'
@@ -1631,6 +1723,13 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
                           : '${_transaction.category} • ${_transaction.subcategory}',
                       onTap: widget.showEditActions ? null : _pickCategory,
                     ),
+                    const Divider(),
+                    _DetailRow(
+                      icon: Icons.sell_outlined,
+                      label: 'Subcategoria',
+                      value: _transaction.subcategory,
+                      onTap: widget.showEditActions ? null : _pickSubcategory,
+                    ),
                     if (_transaction.dueDate != null) ...[
                       const Divider(),
                       _DetailRow(
@@ -1680,7 +1779,9 @@ class _TransactionDetailPageState extends State<TransactionDetailPage>
                             )
                           : 'Definida ao registrar o pagamento',
                     ),
-                    if ((_transaction.paymentMethod ?? '').trim().isNotEmpty) ...[
+                    if ((_transaction.paymentMethod ?? '')
+                        .trim()
+                        .isNotEmpty) ...[
                       const Divider(),
                       _DetailRow(
                         icon: Icons.payments_outlined,

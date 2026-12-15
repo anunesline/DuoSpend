@@ -95,21 +95,24 @@ void main() {
     await tester.pump();
     expect(controller.total, 17.8);
     expect(edits, 0);
-    expect(find.textContaining('17,80'), findsNWidgets(2));
-    await tester.tap(find.byType(Checkbox));
-    await tester.pump();
+    expect(find.textContaining('17,80'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('item-selection-item-true')));
+    await tester.pumpAndSettle();
     expect(controller.items, isEmpty);
     expect(find.text('0 itens selecionados'), findsOneWidget);
-    await tester.tap(find.byType(Checkbox));
-    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('item-selection-item-false')));
+    await tester.pumpAndSettle();
     expect(controller.total, 17.8);
     expect(controller.items.single.id, 'item');
     await tester.tap(find.text('Arroz integral'));
     await tester.pump();
     expect(edits, 1);
-    await tester.enterText(find.byType(TextField), 'inexistente');
+    await tester.enterText(
+      find.byKey(const ValueKey('transaction-items-search')),
+      'inexistente',
+    );
     await tester.pump();
-    expect(find.text('Nenhum item encontrado.'), findsOneWidget);
+    expect(find.text('Cadastrar “inexistente” na compra'), findsOneWidget);
     expect(controller.total, 17.8);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();

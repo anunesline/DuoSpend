@@ -151,11 +151,6 @@ class _PurchaseItemsEditorPageState extends State<PurchaseItemsEditorPage> {
     return discard ?? false;
   }
 
-  Future<void> _openConsumption() async {
-    if (_saving || !await _confirmDiscard() || !mounted) return;
-    Navigator.pop(context, PurchaseItemsEditorResult.openConsumption);
-  }
-
   void _toggleItem(String itemId) {
     setState(() {
       _expandedItemId = _expandedItemId == itemId ? null : itemId;
@@ -240,8 +235,9 @@ class _RestrictionNotice extends StatelessWidget {
     child: const Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Tooltip(
-          message: 'Quantidade, unidade e preço permanecem apenas para consulta neste editor.',
+        Tooltip(
+          message:
+              'Quantidade, unidade e preço permanecem apenas para consulta neste editor.',
           child: Icon(Icons.info_outline, color: OrbitHomeTokens.purple),
         ),
         SizedBox(width: 10),
@@ -336,7 +332,11 @@ class _ItemEditorCard extends StatelessWidget {
             decoration: const InputDecoration(labelText: 'Tipo de gasto'),
             items: [
               const DropdownMenuItem<TaxonomyItem>(
-                value: TaxonomyItem(id: '__new_category__', name: '+ Nova categoria', icon: '＋'),
+                value: TaxonomyItem(
+                  id: '__new_category__',
+                  name: '+ Nova categoria',
+                  icon: '＋',
+                ),
                 child: Text('+ Nova categoria'),
               ),
               ..._menuItems(categories),
@@ -363,7 +363,11 @@ class _ItemEditorCard extends StatelessWidget {
             decoration: const InputDecoration(labelText: 'Contexto da compra'),
             items: [
               const DropdownMenuItem<TaxonomyItem>(
-                value: TaxonomyItem(id: '__new_subcategory__', name: '+ Nova subcategoria', icon: '＋'),
+                value: TaxonomyItem(
+                  id: '__new_subcategory__',
+                  name: '+ Nova subcategoria',
+                  icon: '＋',
+                ),
                 child: Text('+ Nova subcategoria'),
               ),
               ..._menuItems(_categoryFor(draft, categories).children),
@@ -389,11 +393,16 @@ class _ItemEditorCard extends StatelessWidget {
             DropdownButtonFormField<TaxonomyItem>(
               key: ValueKey('purchase-item-product-category-${draft.id}'),
               value: _productCategoryFor(draft, categories),
-              decoration: const InputDecoration(labelText: 'Categoria do produto'),
+              decoration: const InputDecoration(
+                labelText: 'Categoria do produto',
+              ),
               items: _menuItems(_subcategoryFor(draft, categories).children),
               onChanged: (value) {
                 if (value == null) return;
-                draft.changeProductCategory(_subcategoryFor(draft, categories), value);
+                draft.changeProductCategory(
+                  _subcategoryFor(draft, categories),
+                  value,
+                );
                 onChanged();
               },
             ),
@@ -413,7 +422,23 @@ class _ItemEditorCard extends StatelessWidget {
           ),
         ],
       ),
-      units: const ['un', 'kg', 'g', 'L', 'ml', 'lata', 'garrafa', 'pacote', 'caixa', 'frasco', 'sachê', 'bandeja', 'pote', 'rolo', 'dúzia'],
+      units: const [
+        'un',
+        'kg',
+        'g',
+        'L',
+        'ml',
+        'lata',
+        'garrafa',
+        'pacote',
+        'caixa',
+        'frasco',
+        'sachê',
+        'bandeja',
+        'pote',
+        'rolo',
+        'dúzia',
+      ],
       onQuantityChanged: (_) {},
       onUnitChanged: (_) {},
       onUnitPriceChanged: (_) {},
@@ -421,34 +446,54 @@ class _ItemEditorCard extends StatelessWidget {
   }
 
   Future<void> _scanBarcode(BuildContext context) async {
-    final value = await (scanBarcode?.call(context) ?? Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => const ProductBarcodeScannerPage()),
-    ));
+    final value =
+        await (scanBarcode?.call(context) ??
+            Navigator.of(context).push<String>(
+              MaterialPageRoute(
+                builder: (_) => const ProductBarcodeScannerPage(),
+              ),
+            ));
     if (value == null || value.trim().isEmpty) return;
     draft.barcode.text = value.trim();
   }
 
-  static List<DropdownMenuItem<TaxonomyItem>> _menuItems(List<TaxonomyItem> items) => [
-    for (final item in items) DropdownMenuItem(value: item, child: Text('${item.icon} ${item.name}')),
+  static List<DropdownMenuItem<TaxonomyItem>> _menuItems(
+    List<TaxonomyItem> items,
+  ) => [
+    for (final item in items)
+      DropdownMenuItem(value: item, child: Text('${item.icon} ${item.name}')),
   ];
 
-  static TaxonomyItem _categoryFor(_ItemDraft draft, List<TaxonomyItem> categories) => categories.firstWhere(
+  static TaxonomyItem _categoryFor(
+    _ItemDraft draft,
+    List<TaxonomyItem> categories,
+  ) => categories.firstWhere(
     (item) => item.name == draft.financialCategory,
     orElse: () => categories.first,
   );
 
-  static TaxonomyItem _subcategoryFor(_ItemDraft draft, List<TaxonomyItem> categories) {
+  static TaxonomyItem _subcategoryFor(
+    _ItemDraft draft,
+    List<TaxonomyItem> categories,
+  ) {
     final category = _categoryFor(draft, categories);
     return category.children.firstWhere(
       (item) => item.name == draft.financialSubcategory,
-      orElse: () => category.children.isNotEmpty ? category.children.first : TaxonomyItem(id: '', name: 'Sem subcategoria', icon: ''),
+      orElse: () => category.children.isNotEmpty
+          ? category.children.first
+          : TaxonomyItem(id: '', name: 'Sem subcategoria', icon: ''),
     );
   }
 
-  static TaxonomyItem _productCategoryFor(_ItemDraft draft, List<TaxonomyItem> allCategories) {
+  static TaxonomyItem _productCategoryFor(
+    _ItemDraft draft,
+    List<TaxonomyItem> allCategories,
+  ) {
     final categories = _subcategoryFor(draft, allCategories).children;
     return categories.firstWhere(
-      (item) => item.id == draft.productCategoryId || item.name == draft.productCategoryName,
+      (item) =>
+          item.id == draft.productCategoryId ||
+          item.name == draft.productCategoryName,
       orElse: () => categories.first,
     );
   }
@@ -462,9 +507,9 @@ class _LegacyItemEditorCard extends StatelessWidget {
     required this.expanded,
     required this.onToggle,
     required this.onChanged,
-    this.categories = DuoTaxonomy.items,
-    this.onCreateCategory,
-    this.scanBarcode,
+    required this.categories,
+    required this.onCreateCategory,
+    required this.scanBarcode,
   });
 
   final _ItemDraft draft;
@@ -607,7 +652,11 @@ class _LegacyItemEditorCard extends StatelessWidget {
                   decoration: const InputDecoration(labelText: 'Tipo de gasto'),
                   items: [
                     const DropdownMenuItem<TaxonomyItem>(
-                      value: TaxonomyItem(id: '__new_category__', name: '+ Nova categoria', icon: '＋'),
+                      value: TaxonomyItem(
+                        id: '__new_category__',
+                        name: '+ Nova categoria',
+                        icon: '＋',
+                      ),
                       child: Text('+ Nova categoria'),
                     ),
                     ..._menuItems(categories),
@@ -637,7 +686,11 @@ class _LegacyItemEditorCard extends StatelessWidget {
                   ),
                   items: [
                     const DropdownMenuItem<TaxonomyItem>(
-                      value: TaxonomyItem(id: '__new_subcategory__', name: '+ Nova subcategoria', icon: '＋'),
+                      value: TaxonomyItem(
+                        id: '__new_subcategory__',
+                        name: '+ Nova subcategoria',
+                        icon: '＋',
+                      ),
                       child: Text('+ Nova subcategoria'),
                     ),
                     ..._menuItems(_categoryFor(draft).children),
@@ -646,7 +699,10 @@ class _LegacyItemEditorCard extends StatelessWidget {
                     if (value == null) return;
                     if (value.id == '__new_subcategory__') {
                       final category = _categoryFor(draft);
-                      final created = await onCreateCategory?.call(category.id, category.name);
+                      final created = await onCreateCategory?.call(
+                        category.id,
+                        category.name,
+                      );
                       if (created != null) {
                         draft.changeSubcategory(category, created);
                         onChanged();
@@ -684,7 +740,23 @@ class _LegacyItemEditorCard extends StatelessWidget {
                   quantity: draft.quantity,
                   unit: draft.unit,
                   unitPrice: draft.unitPrice,
-                  units: const ['un', 'kg', 'g', 'L', 'ml', 'lata', 'garrafa', 'pacote', 'caixa', 'frasco', 'sachê', 'bandeja', 'pote', 'rolo', 'dúzia'],
+                  units: const [
+                    'un',
+                    'kg',
+                    'g',
+                    'L',
+                    'ml',
+                    'lata',
+                    'garrafa',
+                    'pacote',
+                    'caixa',
+                    'frasco',
+                    'sachê',
+                    'bandeja',
+                    'pote',
+                    'rolo',
+                    'dúzia',
+                  ],
                   onQuantityChanged: (_) {},
                   onUnitChanged: (_) {},
                   onUnitPriceChanged: (_) {},
@@ -779,36 +851,6 @@ class _SectionTitle extends StatelessWidget {
       color: OrbitHomeTokens.muted,
       fontSize: 12,
       fontWeight: FontWeight.w700,
-    ),
-  );
-}
-
-class _InfoLine extends StatelessWidget {
-  const _InfoLine({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: const TextStyle(color: OrbitHomeTokens.muted, fontSize: 12),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
     ),
   );
 }
@@ -1026,13 +1068,17 @@ class _ItemDraft implements OrbitItemEditorDraft {
     consumptions: item.consumptions,
   );
 
+  @override
   final String id;
   final int index;
   final String originalName;
   final String originalBrand;
   final String? originalBarcode;
+  @override
   final double quantity;
+  @override
   final String unit;
+  @override
   final double unitPrice;
   final double totalPrice;
   final String originalFinancialCategory;
@@ -1052,12 +1098,16 @@ class _ItemDraft implements OrbitItemEditorDraft {
   final TextEditingController barcode;
 
   @override
-  String get title => name.text.trim().isEmpty ? 'Item ${index + 1}' : name.text.trim();
+  String get title =>
+      name.text.trim().isEmpty ? 'Item ${index + 1}' : name.text.trim();
 
   @override
-  String get subtitle => [financialCategory, financialSubcategory, productCategoryName]
-      .where((value) => value.trim().isNotEmpty && !value.startsWith('Sem '))
-      .join(' · ');
+  String get subtitle =>
+      [financialCategory, financialSubcategory, productCategoryName]
+          .where(
+            (value) => value.trim().isNotEmpty && !value.startsWith('Sem '),
+          )
+          .join(' · ');
 
   bool get hasChanges =>
       name.text.trim() != originalName ||

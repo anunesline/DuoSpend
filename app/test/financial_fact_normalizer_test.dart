@@ -453,7 +453,10 @@ void main() {
     expect(februaryCurrent.economic?.amount, 100);
     expect(februaryCurrent.cash, isNull);
     expect(februaryFuture.economic, isNull);
-    expect(februaryFuture.commitment, isNull);
+    expect(
+      februaryFuture.commitment?.kind,
+      FinancialCommitmentKind.installment,
+    );
 
     final marchCurrent = factAt(DateTime(2026, 3, 31), 'installment-3');
     expect(marchCurrent.economic, isNull);

@@ -14,7 +14,7 @@ import 'package:app/features/receipt_scanner/domain/models/receipt_scan_item.dar
 import 'package:app/features/receipt_scanner/domain/models/receipt_transaction_draft.dart';
 import 'package:app/features/transactions/data/repositories/balance_settlement_repository.dart';
 import 'package:app/features/transactions/data/repositories/transaction_repository.dart';
-import 'package:app/features/transactions/data/repositories/firebase_purchase_repository.dart';
+import 'fixtures/fake_purchase_repository.dart';
 import 'package:app/features/transactions/data/models/transaction_item_model.dart';
 import 'package:app/features/transactions/data/models/transaction_model.dart';
 import 'package:app/features/transactions/domain/financial_split/financial_split_service.dart';
@@ -25,6 +25,8 @@ import 'package:app/features/transactions/domain/purchase/commands/create_purcha
 import 'package:app/features/transactions/presentation/controllers/purchase_controller.dart';
 import 'package:app/features/transactions/transaction/usecases/create_transaction_usecase.dart';
 import 'package:app/features/transactions/presentation/controllers/transaction_controller.dart';
+
+import 'support/fake_credit_card_callable.dart';
 
 class _DelayedTransactionRepository extends TransactionRepository {
   final Completer<void> release = Completer<void>();
@@ -86,6 +88,56 @@ void main() {
   MockFirebaseAuth auth() =>
       MockFirebaseAuth(mockUser: MockUser(uid: userId), signedIn: true);
 
+  FinancialCallable financialCallable(FakeFirebaseFirestore firestore) {
+    return (name, payload) async {
+      if (name == 'createUnpostedTransactions') {
+        final walletId = payload['sharedWalletId'] as String?;
+        final reference = walletId == null
+            ? firestore.collection('users').doc(userId)
+            : firestore.collection('wallets').doc(walletId);
+        final rows = payload['transactions'] as List;
+        for (final row in rows) {
+          final data = Map<String, dynamic>.from(row as Map);
+          await reference.collection('transactions').doc(data['id'] as String).set(data);
+        }
+        return {'count': rows.length};
+      }
+      if (name != 'settleFinancialObligation') {
+        throw StateError('Callable financeiro inesperado: $name');
+      }
+      final transactionId = payload['transactionId'] as String;
+      final financialWalletId = payload['financialWalletId'] as String;
+      final transactionReference = firestore
+          .collection('users')
+          .doc(userId)
+          .collection('transactions')
+          .doc(transactionId);
+      final transactionData = (await transactionReference.get()).data()!;
+      final transaction = TransactionModel.fromMap(transactionData);
+      if (transaction.isFinanciallySettled) {
+        return {'transaction': transaction.toMap()};
+      }
+      final settledAt = payload['settledAt'] == null
+          ? DateTime.now()
+          : DateTime.parse(payload['settledAt'] as String);
+      final settled = transaction.copyWith(
+        financialStatus: 'settled',
+        financialSettledAt: settledAt,
+      );
+      final walletReference = firestore
+          .collection('wallets')
+          .doc(financialWalletId);
+      final walletData = (await walletReference.get()).data()!;
+      final balance = (walletData['balance'] as num).toDouble();
+      final delta = transaction.type == 'expense'
+          ? -transaction.value
+          : transaction.value;
+      await walletReference.update({'balance': balance + delta});
+      await transactionReference.set(settled.toMap());
+      return {'transaction': settled.toMap()};
+    };
+  }
+
   WalletModel individualWallet({required String id, double balance = 1000}) =>
       WalletModel(
         id: id,
@@ -136,6 +188,7 @@ void main() {
     final transactionRepository = TransactionRepository(
       firestore: firestore,
       auth: signedInAuth,
+      financialCallable: financialCallable(firestore),
     );
     return CreateTransactionUseCase(
       transactionRepository: transactionRepository,
@@ -146,6 +199,7 @@ void main() {
       creditCardRepository: CreditCardRepository(
         firestore: firestore,
         auth: signedInAuth,
+        callable: fakeCreditCardCallable(firestore, ownerId: userId),
       ),
       financialSplitService: const FinancialSplitService(),
       settlementSynchronizer: BalanceSettlementSynchronizer(
@@ -180,7 +234,7 @@ void main() {
         );
         final sync = _RecordingShoppingListSynchronizer();
         final purchases = PurchaseController(
-          purchaseRepository: FirebasePurchaseRepository(
+          purchaseRepository: fakePurchaseRepository(
             firestore: firestore,
             auth: signedInAuth,
           ),
@@ -350,6 +404,7 @@ void main() {
         final repository = TransactionRepository(
           firestore: firestore,
           auth: auth(),
+          financialCallable: financialCallable(firestore),
         );
         final beforePayment = await firestore
             .collection('wallets')
@@ -421,6 +476,7 @@ void main() {
         final repository = TransactionRepository(
           firestore: firestore,
           auth: auth(),
+          financialCallable: financialCallable(firestore),
         );
 
         expect(created.transaction.createdAt, createdAt);

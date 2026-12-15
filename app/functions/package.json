@@ -6,8 +6,8 @@
     "node": "20"
   },
   "scripts": {
-    "test": "node --test test/moderation.test.js test/invite.test.js test/card-access.test.js test/membership.test.js",
-    "test:e2e": "node --test test/invite-callable.e2e.test.js test/card-sharing-callable.e2e.test.js test/financial-reversal.e2e.test.js"
+    "test": "node --test test/moderation.test.js test/invite.test.js test/card-access.test.js test/membership.test.js test/financial-ledger.test.js test/invoice-ledger.test.js",
+    "test:e2e": "node --test test/invite-callable.e2e.test.js test/card-sharing-callable.e2e.test.js test/financial-reversal.e2e.test.js test/financial-amendment.e2e.test.js test/settlement-reconciliation.e2e.test.js test/settlement-source.e2e.test.js test/shared-card-purchase.e2e.test.js test/invoice-reopening.e2e.test.js test/card-credit-ledger.e2e.test.js test/card-credit-recovery.e2e.test.js"
   },
   "dependencies": {
     "firebase-admin": "^12.0.0",

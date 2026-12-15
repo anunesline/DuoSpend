@@ -21,11 +21,46 @@ class FirestoreConsumptionEventRepository
     }
 
     final reference = _events.doc(eventId);
-    await _firestore.runTransaction((transaction) async {
-      final existing = await transaction.get(reference);
-      if (existing.exists) return;
-      transaction.set(reference, event.toMap());
-    });
+    final data = event.toMap();
+    try {
+      final existing = await reference.get();
+      if (existing.exists) {
+        _assertSameOriginal(existing.data()!, data);
+        return;
+      }
+    } on FirebaseException catch (error) {
+      // The candidate rule deliberately denies get on a missing event:
+      // there is no scope to authorize until the create payload exists.
+      if (error.code != 'permission-denied') rethrow;
+    }
+
+    try {
+      // An existing event is not writable under the candidate rule. A racing
+      // create therefore fails instead of overwriting append-only history.
+      await reference.set(data);
+    } on FirebaseException catch (error) {
+      if (error.code != 'permission-denied') rethrow;
+      final existing = await reference.get();
+      if (!existing.exists || existing.data() == null) rethrow;
+      _assertSameOriginal(existing.data()!, data);
+    }
+  }
+
+  static void _assertSameOriginal(
+    Map<String, dynamic> existing,
+    Map<String, dynamic> requested,
+  ) {
+    final original = ConsumptionEvent.fromMap(existing).toMap();
+    final replay = ConsumptionEvent.fromMap(requested).toMap();
+    const invalidationFields = {
+      'isActive', 'invalidatedAt', 'invalidatedByUserId', 'invalidationReason',
+    };
+    for (final entry in replay.entries) {
+      if (invalidationFields.contains(entry.key)) continue;
+      if (original[entry.key] != entry.value) {
+        throw StateError('Evento de consumo já existe com conteúdo diferente.');
+      }
+    }
   }
 
   @override
@@ -58,7 +93,8 @@ class FirestoreConsumptionEventRepository
   }
 
   @override
-  Future<List<ConsumptionEvent>> getByProduct({
+  Future<List<ConsumptionEvent>> getByScopeAndProduct({
+    required String scopeId,
     required String productId,
     DateTime? from,
     DateTime? until,
@@ -66,6 +102,7 @@ class FirestoreConsumptionEventRepository
   }) async {
     final snapshot = await _events
         .where('productId', isEqualTo: productId.trim())
+        .where('scopeId', isEqualTo: scopeId.trim())
         .get();
     return _filterAndSort(
       snapshot.docs.map(
@@ -75,25 +112,6 @@ class FirestoreConsumptionEventRepository
       until: until,
       includeInactive: includeInactive,
     );
-  }
-
-  @override
-  Future<List<ConsumptionEvent>> getByScopeAndProduct({
-    required String scopeId,
-    required String productId,
-    DateTime? from,
-    DateTime? until,
-    bool includeInactive = false,
-  }) async {
-    final events = await getByScope(
-      scopeId: scopeId,
-      from: from,
-      until: until,
-      includeInactive: includeInactive,
-    );
-    return events
-        .where((event) => event.productId == productId.trim())
-        .toList();
   }
 
   @override

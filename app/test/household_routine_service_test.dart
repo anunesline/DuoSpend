@@ -234,8 +234,9 @@ class _FakeTaskRepository implements HouseholdTaskRepository {
       if (task.routineId == routineId &&
           task.routineStepIndex == stepIndex &&
           task.scopeId == scopeId &&
-          task.isPending)
+          task.isPending) {
         return task;
+      }
     }
     return null;
   }

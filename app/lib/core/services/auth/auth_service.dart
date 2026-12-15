@@ -1,13 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
-import '../../../features/auth/data/models/user_model.dart';
-import '../../../features/auth/data/repositories/user_repository.dart';
-
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final GoogleSignIn _googleSignIn = GoogleSignIn();
-  final UserRepository _userRepository = UserRepository();
 
   User? get currentUser => _auth.currentUser;
 
@@ -42,25 +38,7 @@ class AuthService {
 
       print("4️⃣ Login Firebase realizado.");
 
-      final User? user = userCredential.user;
-
-      if (user != null) {
-        print("5️⃣ Criando usuário no Firestore...");
-
-        await _userRepository.createUser(
-          UserModel(
-            uid: user.uid,
-            name: user.displayName ?? "",
-            email: user.email ?? "",
-            photoUrl: user.photoURL ?? "",
-            createdAt: DateTime.now(),
-          ),
-        );
-
-        print("6️⃣ Usuário salvo no Firestore.");
-      }
-
-      return user;
+      return userCredential.user;
     } catch (e, s) {
       print("🚨 ERRO AUTH SERVICE");
       print(e);

@@ -14,6 +14,97 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/households/$(scopeId)).data.status == 'active'
         && request.auth.uid in get(/databases/$(database)/documents/households/$(scopeId)).data.memberIds;
     }
+    function sharedFinancialReader(walletId) {
+      let wallet = get(/databases/$(database)/documents/wallets/$(walletId));
+      return signedIn() && wallet.data.type == 'shared'
+        && wallet.data.memberIds is list
+        && wallet.data.ownerId in wallet.data.memberIds
+        && request.auth.uid in wallet.data.memberIds;
+    }
+    function ownsSoloBudgetWallet(uid, walletId) {
+      return walletId is string && walletId.size() > 0
+        && (walletId == 'principal'
+          ? ownsLegacyPrincipal(uid)
+          : ownsModernSoloWallet(uid, walletId));
+    }
+    function ownsLegacyPrincipal(uid) {
+      let wallet = get(/databases/$(database)/documents/users/$(uid)/wallets/principal);
+      return wallet.data.get('ownerId', '') in ['', uid]
+        && wallet.data.get('type', 'individual') == 'individual';
+    }
+    function ownsModernSoloWallet(uid, walletId) {
+      let wallet = get(/databases/$(database)/documents/wallets/$(walletId));
+      return wallet.data.type == 'individual' && wallet.data.ownerId == uid;
+    }
+    function validBudget(data, budgetId, uid) {
+      return data.keys().hasOnly([
+          'id', 'walletId', 'category', 'month', 'limitAmount', 'createdByUserId',
+          'status', 'createdAt', 'updatedAt', 'isRecurring', 'recurrenceEndMonth'
+        ])
+        && data.id == budgetId && data.createdByUserId == uid
+        && data.category is string && data.category.size() > 0
+        && data.month is string && data.createdAt is string && data.updatedAt is string
+        && data.limitAmount is number && data.limitAmount > 0
+        && (data.limitAmount - data.limitAmount) == 0
+        && data.status in ['active', 'paused', 'archived']
+        && data.isRecurring is bool
+        && (data.get('recurrenceEndMonth', null) == null || data.recurrenceEndMonth is string);
+    }
+    function validPrivateProduct(data, productId) {
+      return data.keys().hasOnly([
+          'id', 'name', 'normalizedName', 'brand', 'barcode', 'defaultUnit',
+          'productCategoryId', 'productCategoryName', 'taxonomyId',
+          'averagePrice', 'lastPrice', 'lastMerchantId', 'favorite',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll([
+          'id', 'name', 'normalizedName', 'brand', 'barcode', 'defaultUnit',
+          'productCategoryId', 'productCategoryName', 'taxonomyId',
+          'averagePrice', 'lastPrice', 'lastMerchantId', 'favorite',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == productId
+        && data.name is string && data.name.size() > 0
+        && data.normalizedName is string && data.normalizedName.size() > 0
+        && data.brand is string && data.barcode is string
+        && data.defaultUnit is string && data.defaultUnit.size() > 0
+        && data.productCategoryId is string && data.productCategoryName is string
+        && data.taxonomyId is string && data.lastMerchantId is string
+        && data.averagePrice is number && data.averagePrice >= 0
+        && data.lastPrice is number && data.lastPrice >= 0
+        && data.favorite is bool
+        && data.createdAt is string && data.updatedAt is string;
+    }
+    function validPriceObservation(data, productId, observationId) {
+      return data.keys().hasOnly([
+          'id', 'productId', 'purchaseId', 'purchasedAt', 'unitPrice',
+          'quantity', 'scopeId', 'merchantId', 'merchantName',
+          'productCategoryId', 'productCategoryName', 'canonicalProductId',
+          'variantId', 'brand', 'totalPrice'
+        ])
+        && data.keys().hasAll([
+          'id', 'productId', 'purchaseId', 'purchasedAt', 'unitPrice', 'quantity'
+        ])
+        && data.id == observationId && data.productId == productId
+        && data.purchaseId is string && data.purchaseId.size() > 0
+        && observationId == (data.get('variantId', null) == null
+          || data.get('variantId', '') == ''
+          ? productId + '_' + data.purchaseId
+          : productId + '_' + data.purchaseId + '_' + data.variantId)
+        && data.purchasedAt is string
+        && data.unitPrice is number && data.unitPrice > 0
+        && data.quantity is number && data.quantity > 0
+        && (data.get('scopeId', null) == null || data.scopeId is string)
+        && (data.get('merchantId', null) == null || data.merchantId is string)
+        && (data.get('merchantName', null) == null || data.merchantName is string)
+        && (data.get('productCategoryId', null) == null || data.productCategoryId is string)
+        && (data.get('productCategoryName', null) == null || data.productCategoryName is string)
+        && (data.get('canonicalProductId', null) == null || data.canonicalProductId is string)
+        && (data.get('variantId', null) == null || data.variantId is string)
+        && (data.get('brand', null) == null || data.brand is string)
+        && (data.get('totalPrice', null) == null
+          || (data.totalPrice is number && data.totalPrice > 0));
+    }
 
     // Candidate policy: client financial writes are denied; Functions use Admin SDK.
     match /users/{uid} {
@@ -36,15 +127,108 @@ service cloud.firestore {
           && request.resource.data.createdAt == resource.data.createdAt;
         allow delete: if false;
       }
-      match /wallets/{walletId} { allow read, write: if false; }
-      match /transactions/{transactionId} { allow read, write: if false; }
-      match /budgets/{budgetId} { allow read, write: if false; }
+      match /wallets/{walletId} {
+        // Bootstrap writes via Admin SDK. Only the canonical Solo point-read is
+        // available to the client; legacy empty metadata never grants access.
+        allow get: if isUser(uid) && walletId == 'principal'
+          && (!exists(/databases/$(database)/documents/users/$(uid)/wallets/$(walletId))
+            || (resource.data.get('ownerId', '') in ['', uid]
+              && resource.data.get('type', 'individual') == 'individual'));
+        allow list, write: if false;
+      }
+      match /transactions/{transactionId} {
+        allow get, list: if isUser(uid);
+        allow write: if false;
+      }
+      match /budgets/{budgetId} {
+        allow get, list: if isUser(uid);
+        allow create: if isUser(uid) && canWriteResetScope('user:' + uid)
+          && validBudget(request.resource.data, budgetId, uid)
+          && ownsSoloBudgetWallet(uid, request.resource.data.walletId);
+        allow update: if isUser(uid) && canWriteResetScope('user:' + uid)
+          && resource.data.createdByUserId == uid
+          && ownsSoloBudgetWallet(uid, resource.data.walletId)
+          && validBudget(request.resource.data, budgetId, uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'category', 'month', 'limitAmount', 'status', 'updatedAt',
+            'isRecurring', 'recurrenceEndMonth'
+          ]);
+        allow delete: if isUser(uid) && canWriteResetScope('user:' + uid)
+          && resource.data.createdByUserId == uid
+          && ownsSoloBudgetWallet(uid, resource.data.walletId);
+      }
       match /settlements/{settlementId} { allow read, write: if false; }
-      match /purchases/{purchaseId} { allow read, write: if false; }
+      match /products/{productId} {
+        // ProductBootstrap reads the user's learned products before Home opens.
+        allow get, list: if isUser(uid);
+        allow create: if isUser(uid) && canWriteResetScope('user:' + uid)
+          && validPrivateProduct(request.resource.data, productId);
+        allow update: if isUser(uid) && canWriteResetScope('user:' + uid)
+          && validPrivateProduct(request.resource.data, productId)
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if false;
+        match /priceHistory/{observationId} {
+          // Private observations are read by the owner's product intelligence.
+          allow get, list: if isUser(uid);
+          allow create: if isUser(uid) && canWriteResetScope('user:' + uid)
+            && exists(/databases/$(database)/documents/users/$(uid)/products/$(productId))
+            && validPriceObservation(request.resource.data, productId, observationId);
+          allow update: if isUser(uid) && canWriteResetScope('user:' + uid)
+            && exists(/databases/$(database)/documents/users/$(uid)/products/$(productId))
+            && validPriceObservation(request.resource.data, productId, observationId)
+            && request.resource.data.id == resource.data.id
+            && request.resource.data.productId == resource.data.productId
+            && request.resource.data.purchaseId == resource.data.purchaseId
+            && request.resource.data.purchasedAt == resource.data.purchasedAt;
+          allow delete: if false;
+        }
+      }
+      match /merchant_memory/{merchantId} {
+        allow get, list: if isUser(uid);
+        allow write: if false;
+      }
+      match /consumers/{consumerId} {
+        allow get, list: if isUser(uid);
+        allow create: if isUser(uid) && canWriteResetScope('user:' + uid)
+          && ownsLegacyPrincipal(uid) && consumerId.matches('orbit-solo-v1:.*')
+          && request.resource.data.walletId == 'principal'
+          && validConsumer(request.resource.data, consumerId);
+        allow update: if isUser(uid) && canWriteResetScope('user:' + uid)
+          && ownsLegacyPrincipal(uid) && consumerId.matches('orbit-solo-v1:.*')
+          && resource.data.walletId == 'principal'
+          && validConsumer(request.resource.data, consumerId)
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['name', 'type', 'icon', 'color', 'isActive', 'updatedAt']);
+        allow delete: if false;
+      }
+      match /purchases/{purchaseId} {
+        allow get, list: if isUser(uid);
+        allow write: if false;
+      }
       match /{document=**} { allow read, write: if false; }
     }
     match /wallets/{walletId} {
-      allow read: if walletMember(walletId);
+      allow get: if walletMember(walletId);
+      allow list: if signedIn()
+        && (resource.data.ownerId == request.auth.uid
+          || request.auth.uid in resource.data.memberIds);
+      // Empty shared wallet only. Membership changes are backend-owned.
+      allow create: if signedIn() && walletId != 'principal'
+        && request.resource.data.keys().hasOnly([
+          'id', 'name', 'balance', 'accountKind', 'bank', 'holder', 'pix',
+          'isArchived', 'type', 'ownerId', 'memberIds', 'divideExpensesEnabled',
+          'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.id == walletId
+        && request.resource.data.type == 'shared'
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.memberIds == [request.auth.uid]
+        && request.resource.data.balance == 0
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.createdAt is string
+        && request.resource.data.updatedAt is string;
       allow update: if walletMember(walletId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'name', 'accountKind', 'bank', 'holder', 'pix', 'isArchived',
@@ -64,63 +248,245 @@ service cloud.firestore {
           && request.resource.data.createdAt == resource.data.createdAt;
         allow delete: if false;
       }
-      match /transactions/{transactionId} { allow read, write: if false; }
-      match /budgets/{budgetId} { allow read, write: if false; }
+      match /transactions/{transactionId} {
+        allow get, list: if sharedFinancialReader(walletId);
+        allow write: if false;
+      }
+      match /budgets/{budgetId} {
+        allow get, list: if sharedFinancialReader(walletId);
+        allow create: if sharedFinancialReader(walletId)
+          && validBudget(request.resource.data, budgetId, request.auth.uid)
+          && request.resource.data.walletId == walletId;
+        allow update: if sharedFinancialReader(walletId)
+          && resource.data.createdByUserId == request.auth.uid
+          && resource.data.walletId == walletId
+          && validBudget(request.resource.data, budgetId, request.auth.uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'category', 'month', 'limitAmount', 'status', 'updatedAt',
+            'isRecurring', 'recurrenceEndMonth'
+          ]);
+        allow delete: if sharedFinancialReader(walletId)
+          && resource.data.createdByUserId == request.auth.uid
+          && resource.data.walletId == walletId;
+      }
       match /settlements/{settlementId} { allow read, write: if false; }
-      match /purchases/{purchaseId} { allow read, write: if false; }
+      match /purchases/{purchaseId} {
+        allow get, list: if sharedFinancialReader(walletId);
+        allow write: if false;
+      }
     }
     match /financialOperations/{operationId} { allow read, write: if false; }
     match /creditCards/{cardId} { allow read, write: if false; }
     match /creditCards/{cardId}/{subcollection}/{documentId} { allow read, write: if false; }
-    match /consumers/{consumerId} { allow read, write: if false; }
+    function consumerWalletAccess(walletId) {
+      let wallet = get(/databases/$(database)/documents/wallets/$(walletId));
+      return signedIn() && walletId != 'principal'
+        && ((wallet.data.type == 'individual' && wallet.data.ownerId == request.auth.uid)
+          || (wallet.data.type == 'shared' && wallet.data.memberIds is list
+            && wallet.data.ownerId in wallet.data.memberIds
+            && request.auth.uid in wallet.data.memberIds));
+    }
+    function validConsumer(data, id) {
+      return data.keys().hasOnly(['id', 'walletId', 'name', 'type', 'icon', 'color',
+          'isActive', 'createdAt', 'updatedAt'])
+        && data.id == id && data.walletId is string
+        && data.name is string && data.name.size() > 0
+        && data.type in ['person', 'house', 'pet', 'family']
+        && data.isActive is bool && data.createdAt is string
+        && (data.get('icon', null) == null || data.icon is string)
+        && (data.get('color', null) == null || data.color is string)
+        && (data.get('updatedAt', null) == null || data.updatedAt is string);
+    }
+    match /consumers/{consumerId} {
+      allow get, list: if consumerWalletAccess(resource.data.walletId);
+      allow create: if validConsumer(request.resource.data, consumerId)
+        && consumerWalletAccess(request.resource.data.walletId);
+      allow update: if consumerWalletAccess(resource.data.walletId)
+        && validConsumer(request.resource.data, consumerId)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['name', 'type', 'icon', 'color', 'isActive', 'updatedAt']);
+      allow delete: if false;
+    }
     match /consumption_events/{eventId} { allow read, write: if false; }
     match /households/{householdId} {
       allow read: if signedIn() && resource.data.status == 'active'
         && request.auth.uid in resource.data.memberIds;
       allow write: if false;
     }
+    function canWriteResetScope(scopeId) {
+      return signedIn() && (scopeId == 'user:' + request.auth.uid
+        ? (!exists(/databases/$(database)/documents/personalFinancialResets/$(request.auth.uid))
+          || get(/databases/$(database)/documents/personalFinancialResets/$(request.auth.uid)).data.status == 'completed')
+        : householdMember(scopeId));
+    }
+    function validHouseholdUpdatedAt(data) {
+      return data.get('updatedAt', '') is string
+        && data.get('updatedAt', '').size() <= 80;
+    }
+    function validHouseholdAssignee(scopeId, assigneeId) {
+      return assigneeId == null || (assigneeId is string &&
+        (scopeId == 'user:' + assigneeId ||
+          (exists(/databases/$(database)/documents/households/$(scopeId))
+            && get(/databases/$(database)/documents/households/$(scopeId)).data.status == 'active'
+            && assigneeId in get(/databases/$(database)/documents/households/$(scopeId)).data.memberIds)));
+    }
+    function validHouseholdListReference(data) {
+      return data.get('listId', null) == null ||
+        (data.listId is string
+          && exists(/databases/$(database)/documents/household_lists/$(data.listId))
+          && get(/databases/$(database)/documents/household_lists/$(data.listId)).data.scopeId == data.scopeId);
+    }
+    function validHouseholdRoutineReference(data) {
+      return data.get('routineId', null) == null ||
+        (data.routineId is string
+          && exists(/databases/$(database)/documents/household_routines/$(data.routineId))
+          && get(/databases/$(database)/documents/household_routines/$(data.routineId)).data.scopeId == data.scopeId);
+    }
+
     match /household_routines/{routineId} {
       allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
-      allow create: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
-      allow update: if (householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid) && request.resource.data.scopeId == resource.data.scopeId;
-      allow delete: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create: if canWriteResetScope(request.resource.data.scopeId)
+        && request.resource.data.get('id', routineId) == routineId
+        && validHouseholdUpdatedAt(request.resource.data);
+      allow update: if canWriteResetScope(resource.data.scopeId)
+        && request.resource.data.scopeId == resource.data.scopeId
+        && request.resource.data.get('id', routineId) == resource.data.get('id', routineId)
+        && request.resource.data.get('id', routineId) == routineId
+        && request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null)
+        && validHouseholdUpdatedAt(request.resource.data);
+      allow delete: if canWriteResetScope(resource.data.scopeId);
     }
     match /household_tasks/{taskId} {
       allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
-      allow create: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
-      allow update: if (householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid) && request.resource.data.scopeId == resource.data.scopeId;
-      allow delete: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create: if canWriteResetScope(request.resource.data.scopeId)
+        && request.resource.data.get('id', taskId) == taskId
+        && validHouseholdUpdatedAt(request.resource.data)
+        && validHouseholdAssignee(request.resource.data.scopeId, request.resource.data.get('assigneeId', null))
+        && validHouseholdListReference(request.resource.data)
+        && validHouseholdRoutineReference(request.resource.data);
+      allow update: if canWriteResetScope(resource.data.scopeId)
+        && request.resource.data.scopeId == resource.data.scopeId
+        && request.resource.data.get('id', taskId) == resource.data.get('id', taskId)
+        && request.resource.data.get('id', taskId) == taskId
+        && request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null)
+        && validHouseholdUpdatedAt(request.resource.data)
+        && validHouseholdAssignee(request.resource.data.scopeId, request.resource.data.get('assigneeId', null))
+        && validHouseholdListReference(request.resource.data)
+        && validHouseholdRoutineReference(request.resource.data);
+      allow delete: if canWriteResetScope(resource.data.scopeId);
     }
     match /household_lists/{listId} {
       allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
-      allow create: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
-      allow update: if (householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid) && request.resource.data.scopeId == resource.data.scopeId;
-      allow delete: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create: if canWriteResetScope(request.resource.data.scopeId)
+        && request.resource.data.get('id', listId) == listId
+        && validHouseholdUpdatedAt(request.resource.data);
+      allow update: if canWriteResetScope(resource.data.scopeId)
+        && request.resource.data.scopeId == resource.data.scopeId
+        && request.resource.data.get('id', listId) == resource.data.get('id', listId)
+        && request.resource.data.get('id', listId) == listId
+        && request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null)
+        && validHouseholdUpdatedAt(request.resource.data);
+      allow delete: if canWriteResetScope(resource.data.scopeId);
     }
     match /household_list_items/{itemId} {
       allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
-      allow create, update: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
-      allow delete: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create: if canWriteResetScope(request.resource.data.scopeId)
+        && request.resource.data.get('id', itemId) == itemId
+        && (request.resource.data.get('createdBy', null) == null
+          || request.resource.data.createdBy == request.auth.uid)
+        && validHouseholdUpdatedAt(request.resource.data)
+        && request.resource.data.listId is string
+        && validHouseholdListReference(request.resource.data);
+      allow update: if (canWriteResetScope(resource.data.scopeId))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'identityKey', 'status', 'updatedAt', 'completedAt',
+          'completedBy', 'quantity', 'unit', 'productId', 'financialReferenceId'
+        ])
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.id == itemId
+        && request.resource.data.listId == resource.data.listId
+        && request.resource.data.scopeId == resource.data.scopeId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy
+        && validHouseholdUpdatedAt(request.resource.data)
+        && validHouseholdListReference(request.resource.data);
+      allow delete: if canWriteResetScope(resource.data.scopeId);
     }
     match /household_list_purchase_events/{eventId} {
       allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
-      allow create: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create: if canWriteResetScope(request.resource.data.scopeId)
+        && request.resource.data.get('id', eventId) == eventId
+        && request.resource.data.listId is string
+        && request.resource.data.itemId is string
+        && existsAfter(/databases/$(database)/documents/household_list_items/$(request.resource.data.itemId))
+        && getAfter(/databases/$(database)/documents/household_list_items/$(request.resource.data.itemId)).data.listId == request.resource.data.listId
+        && getAfter(/databases/$(database)/documents/household_list_items/$(request.resource.data.itemId)).data.scopeId == request.resource.data.scopeId
+        && validHouseholdListReference(request.resource.data);
       allow update, delete: if false;
     }
     match /consumption_events/{eventId} {
       allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
-      allow create: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
-      allow update: if (householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid) && request.resource.data.scopeId == resource.data.scopeId;
+      allow create: if canWriteResetScope(request.resource.data.scopeId);
+      allow update: if (canWriteResetScope(resource.data.scopeId))
+        && resource.data.isActive == true
+        && request.resource.data.isActive == false
+        && request.resource.data.invalidatedAt is string
+        && request.resource.data.invalidatedAt.size() > 0
+        && (request.resource.data.invalidatedByUserId == null
+          || request.resource.data.invalidatedByUserId == request.auth.uid)
+        && (request.resource.data.invalidationReason == null
+          || request.resource.data.invalidationReason is string)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'isActive', 'invalidatedAt', 'invalidatedByUserId', 'invalidationReason'
+        ]);
       allow delete: if false;
     }
-    match /partnerInvites/{inviteId} { allow read, write: if false; }
+    function inviteEmailRecipient(invite) {
+      return signedIn() && request.auth.token.email_verified == true
+        && request.auth.token.email == invite.invitedEmail;
+    }
+    match /partnerInvites/{inviteId} {
+      allow get, list: if signedIn() && (
+        resource.data.inviterUserId == request.auth.uid
+        || resource.data.invitedUserId == request.auth.uid
+        || (resource.data.status == 'pending' && inviteEmailRecipient(resource.data))
+      );
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'id', 'walletId', 'inviterUserId', 'invitedEmail', 'invitedUserId',
+          'status', 'createdAt', 'updatedAt', 'acceptedAt', 'expiresAt'
+        ])
+        && request.resource.data.id == inviteId
+        && request.resource.data.inviterUserId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.invitedUserId == ''
+        && request.resource.data.get('acceptedAt', null) == null
+        && request.resource.data.invitedEmail is string
+        && request.resource.data.invitedEmail.size() > 0
+        && request.resource.data.invitedEmail.size() <= 254
+        && request.resource.data.createdAt is string
+        && request.resource.data.updatedAt is string
+        && (request.resource.data.get('expiresAt', null) == null
+          || request.resource.data.expiresAt is string)
+        && get(/databases/$(database)/documents/wallets/$(request.resource.data.walletId)).data.ownerId == request.auth.uid
+        && sharedFinancialReader(request.resource.data.walletId);
+      allow update: if signedIn() && resource.data.status == 'pending'
+        && request.resource.data.updatedAt is string
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && ((request.resource.data.status == 'cancelled'
+            && resource.data.inviterUserId == request.auth.uid)
+          || (request.resource.data.status == 'declined' && inviteEmailRecipient(resource.data)));
+      allow delete: if false;
+    }
     match /{document=**} { allow read, write: if false; }
 
     match /catalogProducts/{productId} {
-      allow read: if request.auth != null;
+      allow read: if request.auth != null && resource.data.reviewStatus == 'published';
       allow write: if false;
       match /variants/{variantId} {
-        allow read: if request.auth != null;
+        allow read: if request.auth != null
+          && resource.data.reviewStatus == 'published'
+          && get(/databases/$(database)/documents/catalogProducts/$(productId)).data.reviewStatus == 'published';
         allow write: if false;
       }
     }
@@ -128,7 +494,7 @@ service cloud.firestore {
       allow read, create: if request.auth != null && request.auth.uid == uid;
       allow update: if request.auth != null && request.auth.uid == uid
         && request.resource.data.reviewStatus == resource.data.reviewStatus;
-      allow delete: if request.auth != null && request.auth.uid == uid;
+      allow delete: if false;
     }
     match /catalogReviewQueue/{reviewId} { allow read, write: if false; }
     match /catalogModerationAudit/{auditId} { allow read, write: if false; }

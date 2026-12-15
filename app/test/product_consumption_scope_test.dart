@@ -1,5 +1,5 @@
 import 'package:app/features/household_routines/domain/services/household_scope_id.dart';
-import 'package:app/features/transactions/data/repositories/firebase_purchase_repository.dart';
+import 'fixtures/fake_purchase_repository.dart';
 import 'package:app/features/transactions/data/repositories/firestore_product_persistence_repository.dart';
 import 'package:app/features/transactions/data/repositories/firestore_product_price_history_repository.dart';
 import 'package:app/features/transactions/domain/purchase/commands/create_purchase_command.dart';
@@ -72,7 +72,7 @@ void main() {
   tearDown(ProductMemory.clear);
 
   test('command scope survives purchase save and price learning', () async {
-    final purchases = FirebasePurchaseRepository(
+    final purchases = fakePurchaseRepository(
       firestore: firestore,
       auth: MockFirebaseAuth(signedIn: true, mockUser: MockUser(uid: 'alice')),
     );

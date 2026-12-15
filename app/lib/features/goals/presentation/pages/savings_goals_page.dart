@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -56,6 +58,7 @@ class _SavingsGoalsPageState extends State<SavingsGoalsPage> {
       repository: widget.repository,
     );
     controller.loadGoals();
+    unawaited(controller.loadPendingMovement());
   }
 
   String _money(double value) => NumberFormat.currency(
@@ -548,6 +551,19 @@ class _SavingsGoalsPageState extends State<SavingsGoalsPage> {
     );
   }
 
+  Future<void> _recoverPendingMovement() async {
+    final result = await controller.recoverPendingMovement();
+    if (!mounted) return;
+    if (result != null) {
+      await controller.loadMovements(result);
+      if (!mounted) return;
+      _message(controller.pendingMovementNotice ?? 'Movimentação confirmada no servidor.');
+    } else {
+      _message(controller.errorMessage ?? controller.pendingMovementNotice ??
+          'Ainda não foi possível verificar a movimentação.');
+    }
+  }
+
   Future<void> _history(SavingsGoal goal) async {
     final movements = await controller.loadMovements(goal);
     if (!mounted) return;
@@ -816,13 +832,36 @@ class _SavingsGoalsPageState extends State<SavingsGoalsPage> {
                         }),
                       ),
                       const SizedBox(height: 14),
+                      if (controller.pendingMovementNotice case final notice?) ...[
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: DuoColors.orbitSurface,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: DuoColors.orbitAccent.withValues(alpha: .4)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(notice, style: const TextStyle(color: DuoColors.orbitTextPrimary)),
+                              if (controller.canRecoverPendingHere)
+                                TextButton.icon(
+                                  onPressed: controller.isProcessing ? null : _recoverPendingMovement,
+                                  icon: const Icon(Icons.sync_rounded),
+                                  label: const Text('Verificar ou retomar movimentação'),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
                       if (selectedSection == _GoalsSection.overview) ...[
                         if (selectedGoal == null)
                           _Empty(
                             filter: _GoalListFilter.active,
                             onCreate: _createGoal,
                           )
-                        else if (selectedGoal case final goal?) ...[
+                        else if (selectedGoal case final goal) ...[
                           OrbitGoalHeroCard(
                             goal: goal,
                             formatMoney: _money,

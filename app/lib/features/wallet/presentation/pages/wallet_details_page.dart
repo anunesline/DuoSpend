@@ -6,6 +6,7 @@ import '../../../financial_intelligence/presentation/pages/insights_page.dart';
 import '../../../finances/data/financial_accounts_repository.dart';
 import '../../../finances/presentation/account_detail_page.dart';
 import '../../../finances/presentation/account_form_page.dart';
+import '../../../goals/domain/models/savings_goal.dart';
 import '../../../goals/presentation/pages/savings_goals_page.dart';
 import '../../../home/data/models/wallet_model.dart';
 import '../../../home/presentation/widgets/orbit_home_primitives.dart';
@@ -43,6 +44,7 @@ class WalletDetailsPage extends StatefulWidget {
   final Future<void> Function()? onRoutines;
   final WalletDetailsController? controller;
   final Future<WalletDetailsData> Function(WalletModel)? dataLoader;
+  final Future<List<SavingsGoal>> Function(String)? goalsLoader;
   final FinancialAccountsRepository? accountsRepository;
   final bool valuesVisible;
   final VoidCallback? onHome, onFinance;
@@ -56,6 +58,7 @@ class WalletDetailsPage extends StatefulWidget {
     this.onRoutines,
     this.controller,
     this.dataLoader,
+    this.goalsLoader,
     this.accountsRepository,
     this.valuesVisible = true,
     this.onHome,
@@ -88,6 +91,7 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
         WalletDetailsController(
           wallet: widget.wallet,
           loader: widget.dataLoader,
+          goalsLoader: widget.goalsLoader,
         );
     _controller.valuesVisible = widget.valuesVisible;
     _controller.load();
@@ -253,8 +257,9 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
       helpText: 'Escolher período',
       saveText: 'Aplicar',
     );
-    if (mounted && range != null)
+    if (mounted && range != null) {
       _controller.selectPeriod(range.start, range.end);
+    }
   }
 
   String get _periodButton {
@@ -264,8 +269,9 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
     final isMonth =
         start.day == 1 && end == DateTime(start.year, start.month + 1, 0);
     if (isMonth && start == DateTime(now.year, now.month)) return 'Este mês';
-    if (isMonth && start == DateTime(now.year, now.month - 1))
+    if (isMonth && start == DateTime(now.year, now.month - 1)) {
       return 'Mês passado';
+    }
     return 'Período';
   }
 
@@ -1083,11 +1089,18 @@ class _WalletDetailsPageState extends State<WalletDetailsPage>
   }
 
   Widget _shortcuts() {
+    final goalCount = _controller.activeGoalCount;
     final items = <(IconData, String, String, Color, VoidCallback)>[
       (
         Icons.track_changes_rounded,
         'Metas',
-        '${_controller.activeGoalCount} metas',
+        _controller.loadingGoals
+            ? 'Carregando…'
+            : goalCount == null
+            ? 'Indisponíveis'
+            : goalCount == 1
+            ? '1 meta'
+            : '$goalCount metas',
         _purple,
         _goals,
       ),

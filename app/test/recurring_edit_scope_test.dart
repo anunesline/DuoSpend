@@ -61,6 +61,37 @@ void main() {
         firestore: firestore,
         auth: auth(),
         walletRepository: WalletRepository(firestore: firestore, auth: auth()),
+        financialCallable: (name, data) async {
+          expect(name, 'editRecurringOccurrence');
+          expect(data['walletId'], account.id);
+          expect(data['shared'], false);
+          final rows = firestore.collection('users/$userId/transactions');
+          final source = rows.doc(data['transactionId'] as String);
+          final before = (await source.get()).data()!;
+          final date = DateTime.parse(data['occurrenceDay'] as String);
+          final editedId = '${source.id}-${date.toIso8601String()}';
+          final edited = {...before, ...(data['patch'] as Map<String, dynamic>), 'id': editedId, 'isRecurring': false};
+          final following = rows.doc('future-template');
+          var next = DateTime(date.year, date.month + 1, date.day);
+          while ((await rows.doc('${source.id}-${next.toIso8601String()}').get()).exists) {
+            next = DateTime(next.year, next.month + 1, next.day);
+          }
+          final batch = firestore.batch();
+          if (date.month == 9) {
+            batch.delete(source);
+          } else {
+            batch.update(source, {'recurringNeverEnds': false,
+              'recurringEndDate': DateTime(date.year, date.month - 1, date.day).toIso8601String()});
+          }
+          batch.set(rows.doc(editedId), edited);
+          if (before['recurringNeverEnds'] == true || !next.isAfter(DateTime.parse(before['recurringEndDate'] as String))) {
+            batch.set(following, {...(data['scope'] == 'thisAndFollowing' ? edited : before),
+              'id': following.id, 'isRecurring': true, 'date': next.toIso8601String(),
+              'recurringStartDate': next.toIso8601String()});
+          }
+          await batch.commit();
+          return {'transaction': edited};
+        },
         settlementSynchronizer: BalanceSettlementSynchronizer(
           transactionRepository: TransactionRepository(
             firestore: firestore,

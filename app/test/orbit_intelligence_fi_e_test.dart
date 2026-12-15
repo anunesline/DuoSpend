@@ -302,13 +302,6 @@ class _Events implements ConsumptionEventRepository {
     bool includeInactive = false,
   }) async => [];
 
-  @override
-  Future<List<ConsumptionEvent>> getByProduct({
-    required String productId,
-    DateTime? from,
-    DateTime? until,
-    bool includeInactive = false,
-  }) async => [];
 
   @override
   Future<List<ConsumptionEvent>> getByScopeAndProduct({

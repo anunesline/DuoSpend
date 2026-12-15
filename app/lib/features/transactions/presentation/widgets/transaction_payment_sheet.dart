@@ -119,8 +119,8 @@ class TransactionPaymentCoordinator {
       wallet: transactionWallet,
       currentUserId: userId,
     );
-    final names = await _users.getUserProfileSummaries(
-      transactionWallet.memberIds,
+    final names = await _users.getWalletProfileSummaries(
+      transactionWallet, transactionWallet.memberIds,
     );
     return TransactionPaymentResources(
       currentUserId: userId,
@@ -578,6 +578,9 @@ class _TransactionPaymentSheetState extends State<TransactionPaymentSheet> {
   }
 
   String _instrumentLabel(CreditCardModel card) {
+    if (card.ownerMemberId != _resources?.currentUserId) {
+      return _cardLabel(card);
+    }
     final amount = card.isBalance ? card.availableBalance : card.availableLimit;
     final label = card.isBalance ? 'saldo' : 'limite disponível';
     return '${_cardLabel(card)} · $label R\$ ${amount.toStringAsFixed(2).replaceAll('.', ',')}';

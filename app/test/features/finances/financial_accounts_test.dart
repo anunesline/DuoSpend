@@ -2,6 +2,7 @@ import 'package:app/features/finances/data/financial_accounts_repository.dart';
 import 'package:app/features/finances/presentation/finance_widgets.dart';
 import 'package:app/features/home/data/models/wallet_model.dart';
 import 'package:app/features/home/data/repositories/wallet_repository.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,7 +17,90 @@ void main() {
       mockUser: MockUser(uid: 'user', displayName: 'Aline'),
       signedIn: true,
     );
-    repo = FinancialAccountsRepository(firestore: db, auth: auth);
+    repo = FinancialAccountsRepository(
+      firestore: db,
+      auth: auth,
+      callable: (name, payload) async {
+        final operationId = payload['operationId'] as String;
+        final operation = db
+            .collection('users')
+            .doc('user')
+            .collection('accountOperations')
+            .doc(operationId);
+        if ((await operation.get()).exists) return;
+
+        DocumentReference<Map<String, dynamic>> account(String id) =>
+            id == 'principal'
+            ? db.collection('users').doc('user').collection('wallets').doc(id)
+            : db.collection('wallets').doc(id);
+
+        if (name == 'depositIntoWallet') {
+          final wallet = account(payload['walletId'] as String);
+          await db.runTransaction((transaction) async {
+            if ((await transaction.get(operation)).exists) return;
+            final snapshot = await transaction.get(wallet);
+            final data = snapshot.data();
+            if (data == null) throw StateError('Conta não encontrada.');
+            transaction.update(wallet, {
+              'balance': ((data['balance'] as num?) ?? 0).toDouble() +
+                  (payload['amount'] as num).toDouble(),
+            });
+            transaction.set(operation, {'kind': name});
+            transaction.set(
+              db
+                  .collection('users')
+                  .doc('user')
+                  .collection('transactions')
+                  .doc(operationId),
+              {'type': 'income'},
+            );
+          });
+          return;
+        }
+
+        if (name == 'transferBetweenWallets') {
+          final from = account(payload['fromId'] as String);
+          final to = account(payload['toId'] as String);
+          await db.runTransaction((transaction) async {
+            if ((await transaction.get(operation)).exists) return;
+            final fromSnapshot = await transaction.get(from);
+            final toSnapshot = await transaction.get(to);
+            final fromData = fromSnapshot.data();
+            final toData = toSnapshot.data();
+            if (fromData == null || toData == null) {
+              throw StateError('Conta não encontrada.');
+            }
+            if (toData['isArchived'] == true) {
+              throw StateError('Esta conta está arquivada.');
+            }
+            final amount = (payload['amount'] as num).toDouble();
+            final fromBalance = ((fromData['balance'] as num?) ?? 0).toDouble();
+            if (fromBalance < amount) throw StateError('Saldo insuficiente.');
+            final toBalance = ((toData['balance'] as num?) ?? 0).toDouble();
+            transaction.update(from, {'balance': fromBalance - amount});
+            transaction.update(to, {'balance': toBalance + amount});
+            transaction.set(operation, {'kind': name});
+            transaction.set(
+              db
+                  .collection('users')
+                  .doc('user')
+                  .collection('accountTransfers')
+                  .doc(operationId),
+              {
+                'fromId': payload['fromId'],
+                'toId': payload['toId'],
+                'fromName': fromData['name'],
+                'toName': toData['name'],
+                'amount': amount,
+                'date': DateTime(2026).toIso8601String(),
+              },
+            );
+          });
+          return;
+        }
+        throw StateError('Callable inesperado: $name');
+      },
+    );
   });
   Future<WalletModel> create(
     String name, {
@@ -170,7 +254,11 @@ void main() {
       await repo.setPrimary('principal');
       expect((await repo.wallets.getHomeWallet())?.id, 'principal');
       expect((await repo.wallets.getWalletById('principal'))?.balance, 40);
-      await repo.wallets.updateBalance(50, walletId: 'principal');
+      await repo.deposit(
+        id: 'principal',
+        amount: 10,
+        operationId: 'legacy-adjustment',
+      );
       expect((await legacy.get()).data()?['balance'], 50);
       expect((await repo.wallets.getWalletById(modern.id))?.balance, 100);
       await repo.deposit(id: 'principal', amount: 5, operationId: 'legacy');

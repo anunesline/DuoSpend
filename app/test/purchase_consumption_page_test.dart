@@ -2,6 +2,7 @@ import 'package:app/features/auth/data/repositories/user_repository.dart';
 import 'package:app/features/consumption/application/purchase_consumption_loader.dart';
 import 'package:app/features/consumption/presentation/pages/purchase_consumption_page.dart';
 import 'package:app/features/transactions/data/repositories/firebase_purchase_repository.dart';
+import 'fixtures/fake_purchase_repository.dart';
 import 'package:app/features/transactions/domain/purchase/models/item_consumption.dart';
 import 'package:app/features/transactions/domain/purchase/models/purchase_item_model.dart';
 import 'package:app/features/transactions/domain/purchase/models/purchase_model.dart';
@@ -67,7 +68,7 @@ void main() {
   Future<({FakeFirebaseFirestore db, FirebasePurchaseRepository repository})>
   fixture(PurchaseModel purchase) async {
     final db = FakeFirebaseFirestore();
-    final repository = FirebasePurchaseRepository(
+    final repository = fakePurchaseRepository(
       firestore: db,
       auth: MockFirebaseAuth(mockUser: MockUser(uid: 'a'), signedIn: true),
     );

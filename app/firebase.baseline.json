@@ -1,0 +1,16 @@
+{
+  "firestore": {
+    "rules": "firestore.rules.test",
+    "predeploy": ["node block-emulator-deploy.cjs"]
+  },
+  "functions": {
+    "source": "functions",
+    "predeploy": ["node block-emulator-deploy.cjs"]
+  },
+  "emulators": {
+    "auth": { "host": "127.0.0.1", "port": 9099 },
+    "functions": { "host": "127.0.0.1", "port": 5001 },
+    "firestore": { "host": "127.0.0.1", "port": 8080 },
+    "ui": { "enabled": true, "port": 4000 }
+  }
+}

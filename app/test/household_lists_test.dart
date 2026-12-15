@@ -11,27 +11,121 @@ void main() {
       firestore: FakeFirebaseFirestore(),
     );
     final now = DateTime.utc(2026, 9, 5);
-    await repository.saveList(_list(
-      id: 'personal',
-      scopeId: 'user:aline',
-      name: 'Casa',
-      type: HouseholdListType.general,
-      now: now,
-    ));
-    await repository.saveList(_list(
-      id: 'shared',
-      scopeId: 'household:aline|matheus',
-      name: 'Mercado',
-      type: HouseholdListType.shopping,
-      now: now,
-    ));
+    await repository.saveList(
+      _list(
+        id: 'personal',
+        scopeId: 'user:aline',
+        name: 'Casa',
+        type: HouseholdListType.general,
+        now: now,
+      ),
+    );
+    await repository.saveList(
+      _list(
+        id: 'shared',
+        scopeId: 'household:aline|matheus',
+        name: 'Mercado',
+        type: HouseholdListType.shopping,
+        now: now,
+      ),
+    );
 
-    expect((await repository.getListsByScope('user:aline')).single.name, 'Casa');
     expect(
-      (await repository.getListsByScope('household:aline|matheus')).single.isShopping,
+      (await repository.getListsByScope('user:aline')).single.name,
+      'Casa',
+    );
+    expect(
+      (await repository.getListsByScope(
+        'household:aline|matheus',
+      )).single.isShopping,
       isTrue,
     );
   });
+
+  test(
+    'conversão direta é rejeitada sem alterar lista, itens ou histórico',
+    () async {
+      final firestore = FakeFirebaseFirestore();
+      final repository = FirestoreHouseholdListRepository(firestore: firestore);
+      final now = DateTime.utc(2026, 9, 5);
+      final solo = _list(
+        id: 'solo',
+        scopeId: 'user:aline',
+        name: 'Pessoal',
+        type: HouseholdListType.shopping,
+        now: now,
+      );
+      final shared = _list(
+        id: 'shared',
+        scopeId: 'household:aline|matheus',
+        name: 'Nós',
+        type: HouseholdListType.shopping,
+        now: now,
+      );
+      final item = _item(solo, now);
+      await repository.saveList(solo);
+      await repository.saveList(shared);
+      await repository.saveItem(item);
+    final purchased = item.markPurchased(at: now);
+    await repository.markItemPurchased(
+      item: purchased,
+      event: _event(purchased, 'history-1'),
+    );
+      final beforeList = (await firestore.doc('household_lists/solo').get())
+          .data();
+      final beforeItem =
+          (await firestore.doc('household_list_items/${item.id}').get()).data();
+      final beforeHistory =
+          (await firestore
+                  .doc('household_list_purchase_events/history-1')
+                  .get())
+              .data();
+
+      await expectLater(
+        repository.shareListWithScope(
+          list: solo,
+          targetScopeId: shared.scopeId,
+        ),
+        throwsA(isA<UnsupportedError>()),
+      );
+      expect(
+        (await firestore.doc('household_lists/solo').get()).data(),
+        beforeList,
+      );
+      expect(
+        (await firestore.doc('household_list_items/${item.id}').get()).data(),
+        beforeItem,
+      );
+      expect(
+        (await firestore.doc('household_list_purchase_events/history-1').get())
+            .data(),
+        beforeHistory,
+      );
+      expect(
+        (await repository.getListsByScope(solo.scopeId)).single.id,
+        solo.id,
+      );
+      expect(
+        (await repository.getListsByScope(shared.scopeId)).single.id,
+        shared.id,
+      );
+
+      await repository.saveList(
+        solo.copyWith(name: 'Pessoal editada', updatedAt: now),
+      );
+      await repository.saveList(
+        shared.copyWith(name: 'Nós editada', updatedAt: now),
+      );
+      expect(
+        (await repository.getListsByScope(solo.scopeId)).single.name,
+        'Pessoal editada',
+      );
+      expect(
+        (await repository.getListsByScope(shared.scopeId)).single.name,
+        'Nós editada',
+      );
+    },
+  );
 
   test('compra preserva evento histórico entre compras sucessivas', () async {
     final firestore = FakeFirebaseFirestore();
@@ -55,14 +149,17 @@ void main() {
       item: firstPurchase,
       event: _event(firstPurchase, 'event-1'),
     );
-    expect((await repository.getItemsByList(list.id)).single.completedAt,
-        DateTime.utc(2026, 9, 1, 10));
+    expect(
+      (await repository.getItemsByList(list.id)).single.completedAt,
+      DateTime.utc(2026, 9, 1, 10),
+    );
 
-    await repository.saveItem(firstPurchase.markPending(DateTime.utc(2026, 9, 2)));
-    final repurchased = (await repository.getItemsByList(list.id)).single.markPurchased(
-          at: DateTime.utc(2026, 9, 16),
-          by: 'aline',
-        );
+    await repository.saveItem(
+      firstPurchase.markPending(DateTime.utc(2026, 9, 2)),
+    );
+    final repurchased = (await repository.getItemsByList(
+      list.id,
+    )).single.markPurchased(at: DateTime.utc(2026, 9, 16), by: 'aline');
     await repository.markItemPurchased(
       item: repurchased,
       event: _event(repurchased, 'event-2'),
@@ -77,8 +174,10 @@ void main() {
       DateTime.utc(2026, 9, 1, 10),
       DateTime.utc(2026, 9, 16),
     ]);
-    expect((await repository.getItemsByList(list.id)).single.completedAt,
-        DateTime.utc(2026, 9, 16));
+    expect(
+      (await repository.getItemsByList(list.id)).single.completedAt,
+      DateTime.utc(2026, 9, 16),
+    );
     expect((await firestore.collection('transactions').get()).docs, isEmpty);
   });
 
@@ -93,6 +192,7 @@ void main() {
       type: HouseholdListType.shopping,
       now: DateTime.utc(2026, 9, 1),
     );
+    await repository.saveList(list);
     final item = _item(list, DateTime.utc(2026, 9, 1));
     await repository.saveItem(item);
     final purchased = item.markPurchased(at: DateTime.utc(2026, 9, 1));
@@ -105,7 +205,10 @@ void main() {
     final restored = (await repository.getItemsByList(list.id)).single;
     expect(restored.isPurchased, isFalse);
     expect(restored.completedAt, isNull);
-    expect(await repository.getPurchaseEvents(scopeId: list.scopeId), hasLength(1));
+    expect(
+      await repository.getPurchaseEvents(scopeId: list.scopeId),
+      hasLength(1),
+    );
     expect(
       await repository.getPurchaseEventsByList(
         scopeId: list.scopeId,
@@ -164,25 +267,34 @@ void main() {
 
   test('normalização respeita diferenças seguras de identidade', () {
     expect(HouseholdListItemIdentity.normalize(' LEITE  '), 'leite');
-    expect(HouseholdListItemIdentity.normalize('Leite integral'), 'leite integral');
-    expect(HouseholdListItemIdentity.normalize('Leite sem lactose'),
-        'leite sem lactose');
+    expect(
+      HouseholdListItemIdentity.normalize('Leite integral'),
+      'leite integral',
+    );
+    expect(
+      HouseholdListItemIdentity.normalize('Leite sem lactose'),
+      'leite sem lactose',
+    );
   });
 
   test('item preserva productId opcional sem associação por nome', () {
     final now = DateTime.utc(2026, 9, 1);
-    final linked = _item(_list(
-      id: 'market',
-      scopeId: 'user:aline',
-      name: 'Mercado',
-      type: HouseholdListType.shopping,
-      now: now,
-    ), now).edit(
-      displayName: 'Leite',
-      identityKey: 'leite',
-      productId: 'leite-integral-1l',
-      updatedAt: now,
-    );
+    final linked =
+        _item(
+          _list(
+            id: 'market',
+            scopeId: 'user:aline',
+            name: 'Mercado',
+            type: HouseholdListType.shopping,
+            now: now,
+          ),
+          now,
+        ).edit(
+          displayName: 'Leite',
+          identityKey: 'leite',
+          productId: 'leite-integral-1l',
+          updatedAt: now,
+        );
     final legacy = HouseholdListItem.fromMap({
       'id': 'free-item',
       'listId': 'market',
@@ -194,8 +306,10 @@ void main() {
       'updatedAt': now.toIso8601String(),
     });
 
-    expect(HouseholdListItem.fromMap(linked.toMap()).productId,
-        'leite-integral-1l');
+    expect(
+      HouseholdListItem.fromMap(linked.toMap()).productId,
+      'leite-integral-1l',
+    );
     expect(legacy.productId, isNull);
     expect(legacy.identityKey, 'vela de aniversario');
   });
@@ -225,27 +339,26 @@ HouseholdList _list({
   required String name,
   required HouseholdListType type,
   required DateTime now,
-}) =>
-    HouseholdList(
-      id: id,
-      scopeId: scopeId,
-      name: name,
-      type: type,
-      status: HouseholdListStatus.active,
-      createdAt: now,
-      updatedAt: now,
-    );
+}) => HouseholdList(
+  id: id,
+  scopeId: scopeId,
+  name: name,
+  type: type,
+  status: HouseholdListStatus.active,
+  createdAt: now,
+  updatedAt: now,
+);
 
 HouseholdListItem _item(HouseholdList list, DateTime now) => HouseholdListItem(
-      id: 'milk',
-      listId: list.id,
-      scopeId: list.scopeId,
-      displayName: 'Leite',
-      identityKey: HouseholdListItemIdentity.normalize('Leite'),
-      status: HouseholdListItemStatus.pending,
-      createdAt: now,
-      updatedAt: now,
-    );
+  id: 'milk',
+  listId: list.id,
+  scopeId: list.scopeId,
+  displayName: 'Leite',
+  identityKey: HouseholdListItemIdentity.normalize('Leite'),
+  status: HouseholdListItemStatus.pending,
+  createdAt: now,
+  updatedAt: now,
+);
 
 HouseholdListItemPurchaseEvent _event(HouseholdListItem item, String id) =>
     HouseholdListItemPurchaseEvent(

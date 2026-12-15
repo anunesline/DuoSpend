@@ -4,7 +4,7 @@ import 'package:app/features/receipt_scanner/domain/models/receipt_scan_item.dar
 import 'package:app/features/receipt_scanner/domain/models/receipt_scan_result.dart';
 import 'package:app/features/receipt_scanner/domain/models/receipt_transaction_draft.dart';
 import 'package:app/features/transactions/data/models/product_model.dart';
-import 'package:app/features/transactions/data/repositories/firebase_purchase_repository.dart';
+import 'fixtures/fake_purchase_repository.dart';
 import 'package:app/features/transactions/domain/purchase/commands/create_purchase_command.dart';
 import 'package:app/features/transactions/domain/purchase/models/purchase_item_model.dart';
 import 'package:app/features/transactions/domain/purchase/models/purchase_model.dart';
@@ -104,7 +104,7 @@ Future<PurchaseModel> _savePurchase({
   required ReceiptTransactionDraft draft,
   String? manualMerchant,
 }) async {
-  final repository = FirebasePurchaseRepository(
+  final repository = fakePurchaseRepository(
     firestore: FakeFirebaseFirestore(),
     auth: MockFirebaseAuth(mockUser: MockUser(uid: 'user'), signedIn: true),
   );

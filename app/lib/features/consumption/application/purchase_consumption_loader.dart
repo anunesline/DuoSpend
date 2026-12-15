@@ -93,7 +93,7 @@ class PurchaseConsumptionLoader {
       );
     Map<String, UserProfileSummary> profiles = const {};
     try {
-      profiles = await users.getUserProfileSummaries(ids);
+      profiles = await users.getWalletProfileSummaries(wallet, ids);
     } catch (_) {
       // Missing profile/photo does not prevent assigning to verified members.
     }
@@ -137,7 +137,7 @@ class PurchaseConsumptionLoader {
       final memberIds = wallet.memberIds.toSet().toList()..sort();
       Map<String, UserProfileSummary> profiles = const {};
       try {
-        profiles = await users.getUserProfileSummaries(memberIds);
+        profiles = await users.getWalletProfileSummaries(wallet, memberIds);
       } catch (_) {}
       final purchaseId = transaction.isInstallment
           ? transaction.installmentGroupId?.trim()

@@ -277,36 +277,43 @@ service cloud.firestore {
     }
     match /household_routines/{routineId} {
       allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
-      allow create: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
-      allow update: if (householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid) && request.resource.data.scopeId == resource.data.scopeId;
-      allow delete: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create: if canWriteResetPilotScope(request.resource.data.scopeId);
+      allow update: if canWriteResetPilotScope(resource.data.scopeId) && request.resource.data.scopeId == resource.data.scopeId;
+      allow delete: if canWriteResetPilotScope(resource.data.scopeId);
+    }
+    function canWriteResetPilotScope(scopeId) {
+      return request.auth != null && (scopeId == 'user:' + request.auth.uid
+        ? (!exists(/databases/$(database)/documents/personalFinancialResets/$(request.auth.uid))
+          || get(/databases/$(database)/documents/personalFinancialResets/$(request.auth.uid)).data.status == 'completed')
+        : householdMember(scopeId));
     }
     match /household_tasks/{taskId} {
       allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
-      allow create: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
-      allow update: if (householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid) && request.resource.data.scopeId == resource.data.scopeId;
-      allow delete: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create: if canWriteResetPilotScope(request.resource.data.scopeId);
+      allow update: if canWriteResetPilotScope(resource.data.scopeId) && request.resource.data.scopeId == resource.data.scopeId;
+      allow delete: if canWriteResetPilotScope(resource.data.scopeId);
     }
     match /household_lists/{listId} {
       allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
-      allow create: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
-      allow update: if (householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid) && request.resource.data.scopeId == resource.data.scopeId;
-      allow delete: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create: if canWriteResetPilotScope(request.resource.data.scopeId);
+      allow update: if canWriteResetPilotScope(resource.data.scopeId) && request.resource.data.scopeId == resource.data.scopeId;
+      allow delete: if canWriteResetPilotScope(resource.data.scopeId);
     }
     match /household_list_items/{itemId} {
       allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
-      allow create, update: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
-      allow delete: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create: if canWriteResetPilotScope(request.resource.data.scopeId);
+      allow update: if canWriteResetPilotScope(resource.data.scopeId) && request.resource.data.scopeId == resource.data.scopeId;
+      allow delete: if canWriteResetPilotScope(resource.data.scopeId);
     }
     match /household_list_purchase_events/{eventId} {
       allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
-      allow create: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
+      allow create: if canWriteResetPilotScope(request.resource.data.scopeId);
       allow update, delete: if false;
     }
     match /consumption_events/{eventId} {
       allow read: if householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid;
-      allow create: if householdMember(request.resource.data.scopeId) || request.resource.data.scopeId == 'user:' + request.auth.uid;
-      allow update: if (householdMember(resource.data.scopeId) || resource.data.scopeId == 'user:' + request.auth.uid) && request.resource.data.scopeId == resource.data.scopeId;
+      allow create: if canWriteResetPilotScope(request.resource.data.scopeId);
+      allow update: if canWriteResetPilotScope(resource.data.scopeId) && request.resource.data.scopeId == resource.data.scopeId;
       allow delete: if false;
     }
     match /consumers/{consumerId} {

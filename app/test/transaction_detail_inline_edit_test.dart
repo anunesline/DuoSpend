@@ -74,6 +74,7 @@ void main() {
           '/': (_) => const Scaffold(body: Text('Origem')),
           '/detail': (_) => TransactionDetailPage(
             transaction: item,
+            currentUserId: aline,
             contextLoader: contextLoader ?? (_) async => context,
             saveEdits: save,
             paymentResourcesLoader: paymentLoader,
@@ -90,9 +91,11 @@ void main() {
     final button = find.byKey(const ValueKey('enter-inline-edit'));
     await tester.scrollUntilVisible(
       button,
-      300,
+      350,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
     await tester.tap(button);
     await tester.pumpAndSettle();
   }
@@ -103,8 +106,8 @@ void main() {
     await pumpDetail(tester, item: transaction());
     expect(find.text('Responsável previsto'), findsOneWidget);
     expect(find.text('Matheus'), findsOneWidget);
-    expect(find.text('Carteira de organização'), findsOneWidget);
-    expect(find.text('Não definida'), findsOneWidget);
+    expect(find.text('Conta de organização'), findsOneWidget);
+    expect(find.text('Definida ao registrar o pagamento'), findsOneWidget);
     expect(find.text('Quem pagou'), findsNothing);
   });
 
@@ -114,8 +117,62 @@ void main() {
     await pumpDetail(tester, item: transaction(settled: true));
     expect(find.text('Quem pagou'), findsOneWidget);
     expect(find.text('Matheus'), findsOneWidget);
-    expect(find.text('Liquidada em'), findsOneWidget);
+    expect(find.text('Efetivada em'), findsOneWidget);
     expect(find.text('Responsável previsto'), findsNothing);
+  });
+
+  testWidgets('correção compartilhada exige divisão explícita antes de salvar', (tester) async {
+    TransactionDetailEditDraft? persisted;
+    final cardPurchase = transaction(settled: true).copyWith(
+      paymentMethod: 'creditCard', paymentSourceId: 'card-owner',
+      category: 'Alimentação',
+      responsibilityStatus: 'defined', splitType: 'custom',
+      memberShares: const {aline: 100, matheus: 153.26},
+    );
+    await pumpDetail(tester, item: cardPurchase, save: (original, draft) async {
+      persisted = draft;
+      return original.copyWith(value: draft.value);
+    });
+    await enterEdit(tester);
+    await tester.enterText(find.byKey(const ValueKey('edit-value')), '300,00');
+    final save = find.byKey(const ValueKey('save-inline-edit'));
+    await tester.scrollUntilVisible(save, 300, scrollable: find.byType(Scrollable).first);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('Motivo da correção financeira'), findsOneWidget);
+    await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'Correção validada');
+    await tester.tap(find.text('Confirmar').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Nova divisão da compra'), findsOneWidget);
+    expect(persisted, isNull);
+    final inputs = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));
+    await tester.enterText(inputs.at(0), '-1');
+    await tester.tap(find.text('Revisar divisão'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nova divisão da compra'), findsOneWidget);
+    await tester.enterText(inputs.at(0), '');
+    await tester.tap(find.text('Revisar divisão'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nova divisão da compra'), findsOneWidget);
+    await tester.enterText(inputs.at(0), '200,00');
+    await tester.enterText(inputs.at(1), '180,00');
+    await tester.tap(find.text('Revisar divisão'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nova divisão da compra'), findsOneWidget);
+    await tester.enterText(inputs.at(0), '120,00');
+    await tester.enterText(inputs.at(1), '170,00');
+    await tester.tap(find.text('Revisar divisão'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nova divisão da compra'), findsOneWidget);
+    expect(persisted, isNull);
+    await tester.enterText(inputs.at(1), '180,00');
+    await tester.tap(find.text('Revisar divisão'));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirmar correção financeira?'), findsOneWidget);
+    expect(persisted, isNull);
+    await tester.tap(find.text('Confirmar').last);
+    await tester.pumpAndSettle();
+    expect(persisted?.invoiceMemberSharesCents, {aline: 12000, matheus: 18000});
   });
 
   testWidgets('editar abre inline e cancelar descarta alterações', (
@@ -215,7 +272,7 @@ void main() {
       },
     );
 
-    await tester.tap(find.text('Carteira de organização'));
+    await tester.tap(find.text('Conta de organização'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Inter').last);
     await tester.pumpAndSettle();
@@ -223,7 +280,7 @@ void main() {
     expect(saves, 1);
     expect(find.text('Inter'), findsWidgets);
 
-    await tester.tap(find.text('Carteira de organização'));
+    await tester.tap(find.text('Conta de organização'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Inter').last);
     await tester.pumpAndSettle();
@@ -251,8 +308,8 @@ void main() {
       );
 
       final subcategory = find.text('Subcategoria');
-    await tester.ensureVisible(subcategory);
-    await tester.pumpAndSettle();
+      await tester.ensureVisible(subcategory);
+      await tester.pumpAndSettle();
       await tester.tap(subcategory);
       await tester.pumpAndSettle();
 

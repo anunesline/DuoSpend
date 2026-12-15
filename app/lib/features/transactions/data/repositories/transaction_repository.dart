@@ -4,6 +4,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 
 import '../../../home/data/models/wallet_model.dart';
 import '../models/transaction_model.dart';
+import '../../domain/services/pending_settlement_creation_store.dart';
 
 typedef FinancialCallable = Future<Map<String, dynamic>> Function(
   String name,
@@ -11,18 +12,19 @@ typedef FinancialCallable = Future<Map<String, dynamic>> Function(
 );
 
 class TransactionRepository {
-  static const _financialOperationsCollection = 'financialOperations';
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
   final FinancialCallable? _financialCallable;
+  final PendingSettlementCreationStore _pendingCreationStore;
+  String? get authenticatedUid => _auth.currentUser?.uid;
 
   TransactionRepository({
     FirebaseFirestore? firestore,
     FirebaseAuth? auth,
-    FinancialCallable? financialCallable,
+    this._financialCallable,
+    this._pendingCreationStore = const PendingSettlementCreationStore(),
   }) : _firestore = firestore ?? FirebaseFirestore.instance,
-       _auth = auth ?? FirebaseAuth.instance,
-       _financialCallable = financialCallable;
+       _auth = auth ?? FirebaseAuth.instance;
 
   Future<Map<String, dynamic>> _callFinancialFunction(
     String name,
@@ -39,74 +41,23 @@ class TransactionRepository {
   Future<void> addTransaction(
     TransactionModel transaction, {
     WalletModel? wallet,
-  }) async {
-    final user = _requireAuthenticatedUser();
-    final persistedTransaction = transaction.copyWith(
-      createdByUserId:
-          transaction.createdByUserId?.trim().isNotEmpty == true
-          ? transaction.createdByUserId!.trim()
-          : user.uid,
-    );
-
-    if (wallet == null || !wallet.isShared) {
-      await _individualTransactionsReference(
-        user.uid,
-      ).doc(persistedTransaction.id).set(persistedTransaction.toMap());
-
-      return;
-    }
-
-    _validateSharedWalletAccess(wallet: wallet, userId: user.uid);
-
-    if (persistedTransaction.walletId.trim() != wallet.id.trim()) {
-      throw Exception(
-        'A transação não pertence à carteira compartilhada informada.',
-      );
-    }
-
-    await _sharedTransactionsReference(
-      wallet.id,
-    ).doc(persistedTransaction.id).set(persistedTransaction.toMap());
-  }
+  }) => addTransactions([transaction], wallet: wallet);
 
   Future<void> addTransactions(
     List<TransactionModel> transactions, {
     WalletModel? wallet,
   }) async {
-    if (transactions.isEmpty) {
-      return;
-    }
-
-    final user = _requireAuthenticatedUser();
-    final batch = _firestore.batch();
-
-    if (wallet != null && wallet.isShared) {
-      _validateSharedWalletAccess(wallet: wallet, userId: user.uid);
-    }
-
-    for (final transaction in transactions) {
-      if (wallet != null &&
-          wallet.isShared &&
-          transaction.walletId.trim() != wallet.id.trim()) {
-        throw Exception(
-          'Uma das parcelas não pertence à carteira compartilhada informada.',
-        );
-      }
-
-      final persistedTransaction = transaction.copyWith(
-        createdByUserId:
-            transaction.createdByUserId?.trim().isNotEmpty == true
-            ? transaction.createdByUserId!.trim()
-            : user.uid,
-      );
-      final reference = wallet != null && wallet.isShared
-          ? _sharedTransactionsReference(wallet.id).doc(persistedTransaction.id)
-          : _individualTransactionsReference(user.uid).doc(persistedTransaction.id);
-
-      batch.set(reference, persistedTransaction.toMap());
-    }
-
-    await batch.commit();
+    if (transactions.isEmpty) return;
+    final uid = _requireAuthenticatedUser().uid;
+    await _callFinancialFunction('createUnpostedTransactions', {
+      'sharedWalletId': wallet?.isShared == true ? wallet!.id : null,
+      'transactions': transactions.map((item) {
+        final author = item.createdByUserId?.trim();
+        return item.copyWith(
+          createdByUserId: author == null || author.isEmpty ? uid : author,
+        ).toMap();
+      }).toList(),
+    });
   }
 
   Future<List<TransactionModel>> createTransactionsWithFinancialImpact(
@@ -150,7 +101,7 @@ class TransactionRepository {
     required WalletModel financialWallet,
     DateTime? settledAt,
   }) async {
-    final user = _requireAuthenticatedUser();
+    _requireAuthenticatedUser();
     final data = await _callFinancialFunction(
       'settleFinancialObligation',
       {
@@ -192,18 +143,68 @@ class TransactionRepository {
     required WalletModel financialWallet,
     DateTime? settledAt,
   }) async {
-    _requireAuthenticatedUser();
-    final data = await _callFinancialFunction(
-      'settleRecurringOccurrence',
-      {
-        'occurrenceId': occurrenceId.trim(),
-        'occurrenceDate': occurrenceDate.toIso8601String(),
-        'recurringTemplateId': recurringTemplate.id,
-        'transactionWalletId': transactionWallet.id,
-        'financialWalletId': financialWallet.id,
-        'settledAt': settledAt?.toIso8601String(),
-      },
-    );
+    final uid = _requireAuthenticatedUser().uid;
+    final expected = <String, dynamic>{
+      'occurrenceId': occurrenceId.trim(),
+      'occurrenceDate': occurrenceDate.toIso8601String(),
+      'recurringTemplateId': recurringTemplate.id,
+      'transactionWalletId': transactionWallet.id,
+      'financialWalletId': financialWallet.id,
+    };
+    PendingSettlementCreation? pending;
+    Map<String, dynamic> payload;
+    if (transactionWallet.isShared) {
+      final previous = await _pendingCreationStore.load(uid, transactionWallet.id);
+      if (previous != null) {
+        if (previous.sourceKind != 'recurring-settlement' ||
+            previous.sourceKey != occurrenceId.trim() ||
+            previous.commands.length != 1 ||
+            previous.commands.single['name'] != 'settleRecurringOccurrence') {
+          throw StateError('Há outra operação financeira sem resultado confirmado. Atualize os acertos.');
+        }
+        payload = Map<String, dynamic>.from(
+            previous.commands.single['payload'] as Map);
+        if (expected.entries.any((entry) => payload[entry.key] != entry.value)) {
+          throw StateError('A operação pendente possui dados diferentes. Atualize os acertos.');
+        }
+        pending = previous;
+      } else {
+        payload = {...expected,
+          'settledAt': (settledAt ?? DateTime.now().toUtc()).toIso8601String()};
+        pending = PendingSettlementCreation(uid: uid,
+          walletId: transactionWallet.id, sourceKind: 'recurring-settlement',
+          sourceKey: occurrenceId.trim(), commands: [
+            {'name': 'settleRecurringOccurrence', 'payload': payload},
+          ]);
+      }
+      await _pendingCreationStore.stage(pending);
+    } else {
+      payload = {...expected, 'settledAt': settledAt?.toIso8601String()};
+    }
+    Map<String, dynamic> data;
+    try {
+      data = await _callFinancialFunction('settleRecurringOccurrence', payload);
+    } catch (_) {
+      if (pending != null) {
+        throw StateError('O resultado da ocorrência ainda não foi confirmado. '
+            'Atualize os acertos antes de tentar outra operação.');
+      }
+      rethrow;
+    }
+    if (pending != null) {
+      if (data['reconciliationStatus'] == 'notRequired') {
+        await _pendingCreationStore.clear(pending);
+      } else {
+        try {
+          await _pendingCreationStore.recover(pending,
+            callable: _callFinancialFunction,
+            currentUid: () => authenticatedUid);
+        } catch (_) {
+          throw StateError('A ocorrência foi registrada, mas a reconciliação '
+              'ainda não foi confirmada. Atualize os acertos.');
+        }
+      }
+    }
     return TransactionModel.fromMap(
       Map<String, dynamic>.from(data['transaction'] as Map),
     );
@@ -216,9 +217,7 @@ class TransactionRepository {
     final user = _requireAuthenticatedUser();
 
     if (wallet == null || !wallet.isShared) {
-      await _individualTransactionsReference(
-        user.uid,
-      ).doc(transaction.id).update(transaction.toMap());
+      await _updateDetails(transaction, shared: false, actor: user.uid);
 
       return;
     }
@@ -231,9 +230,30 @@ class TransactionRepository {
       );
     }
 
-    await _sharedTransactionsReference(
-      wallet.id,
-    ).doc(transaction.id).update(transaction.toMap());
+    await _updateDetails(transaction, shared: true, actor: user.uid);
+  }
+
+  Future<void> _updateDetails(TransactionModel transaction, {
+    required bool shared,
+    required String actor,
+  }) async {
+    final data = transaction.toMap();
+    final confirm = shared && transaction.confirmationRespondedByMemberId == actor &&
+        transaction.confirmationStatus.isResolved;
+    final fields = [
+      'description', 'category', 'subcategory', 'notes',
+      if (transaction.isFinanciallyPending) ...['date', 'dueDate', 'value'],
+      if (transaction.isRecurring) ...['recurringFrequency', 'recurringStartDate',
+        'recurringEndDate', 'recurringNeverEnds'],
+    ];
+    await _callFinancialFunction('updateTransactionDetails', {
+      'transactionId': transaction.id,
+      'walletId': transaction.walletId,
+      'shared': shared,
+      'patch': confirm
+          ? {'confirmationStatus': transaction.confirmationStatus.value}
+          : {for (final key in fields) key: data[key]},
+    });
   }
 
   Future<List<TransactionModel>> getTransactions() async {
@@ -387,8 +407,6 @@ class TransactionRepository {
       );
     }
 
-    late CollectionReference<Map<String, dynamic>> reference;
-
     if (wallet != null && wallet.isShared) {
       _validateSharedWalletAccess(wallet: wallet, userId: user.uid);
 
@@ -398,26 +416,13 @@ class TransactionRepository {
         );
       }
 
-      reference = _sharedTransactionsReference(normalizedWalletId);
-    } else {
-      reference = _individualTransactionsReference(user.uid);
     }
 
-    final snapshot = await reference
-        .where('recurringId', isEqualTo: normalizedRecurringId)
-        .get();
-
-    if (snapshot.docs.isEmpty) {
-      return;
-    }
-
-    final batch = _firestore.batch();
-
-    for (final document in snapshot.docs) {
-      batch.delete(document.reference);
-    }
-
-    await batch.commit();
+    await _callFinancialFunction('deletePendingTransactions', {
+      'walletId': normalizedWalletId,
+      'shared': wallet?.isShared ?? false,
+      'recurringId': normalizedRecurringId,
+    });
   }
 
   /// Procura a transação criada para representar
@@ -493,62 +498,6 @@ class TransactionRepository {
         (document) => TransactionModel.fromMap(document.data()),
       ),
     );
-  }
-
-  DocumentReference<Map<String, dynamic>> _financialWalletReference({
-    required String userId,
-    required String walletId,
-  }) {
-    if (walletId == 'principal') {
-      return _firestore
-          .collection('users')
-          .doc(userId)
-          .collection('wallets')
-          .doc('principal');
-    }
-
-    return _firestore.collection('wallets').doc(walletId);
-  }
-
-  DocumentReference<Map<String, dynamic>> _financialOperationReference(
-    String operationId,
-  ) => _firestore.collection(_financialOperationsCollection).doc(operationId);
-
-  void _validateExistingFinancialOperation({
-    required Map<String, dynamic> data,
-    required TransactionModel transaction,
-    required String sourceId,
-  }) {
-    final amount = data['amount'];
-    final persistedAmount = amount is num ? amount.toDouble() : double.nan;
-    final direction = transaction.type == 'income' ? 'credit' : 'debit';
-    if (data['transactionId']?.toString() != transaction.id ||
-        data['sourceType']?.toString() != 'wallet' ||
-        data['sourceId']?.toString() != sourceId ||
-        data['direction']?.toString() != direction ||
-        (persistedAmount * 100).round() != (transaction.value * 100).round()) {
-      throw StateError(
-        'Identificador financeiro já utilizado com outros dados.',
-      );
-    }
-  }
-
-  void _validateTransactionWalletForSettlement({
-    required WalletModel wallet,
-    required String userId,
-    required TransactionModel obligation,
-  }) {
-    if (wallet.id.trim() != obligation.walletId.trim()) {
-      throw StateError('A obrigação não pertence à carteira informada.');
-    }
-
-    if (wallet.isShared && !wallet.hasMember(userId)) {
-      throw StateError('O usuário não participa da carteira compartilhada.');
-    }
-
-    if (wallet.isIndividual && !wallet.isOwner(userId)) {
-      throw StateError('O usuário não é titular da carteira da transação.');
-    }
   }
 
   CollectionReference<Map<String, dynamic>> _individualTransactionsReference(

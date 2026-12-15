@@ -217,7 +217,14 @@ void main() {
       final routines = _RoutineRepository();
       final reminders = _ReminderRepository();
       final controller = _controller(tasks, routines, reminders: reminders);
-      final startsAt = DateTime(2026, 9, 30, 15, 30);
+      final tomorrow = DateTime.now().add(const Duration(days: 1));
+      final startsAt = DateTime(
+        tomorrow.year,
+        tomorrow.month,
+        tomorrow.day,
+        15,
+        30,
+      );
 
       final routine = await controller.createRoutine(
         scopeId: 'user:aline',

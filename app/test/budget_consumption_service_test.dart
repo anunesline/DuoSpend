@@ -156,7 +156,7 @@ void main() {
         ],
         walletIsShared: true,
       ).spentAmount,
-      0,
+      30,
     );
   });
 }

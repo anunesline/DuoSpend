@@ -4,13 +4,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:app/features/budgets/data/repositories/budget_repository.dart';
 import 'package:app/features/financial_intelligence/presentation/controllers/insights_controller.dart';
-import 'package:app/features/goals/data/repositories/savings_goal_repository.dart';
 import 'package:app/features/home/data/models/wallet_model.dart';
 import 'package:app/features/home/data/repositories/credit_card_repository.dart';
 import 'package:app/features/transactions/data/models/transaction_model.dart';
 import 'package:app/features/transactions/data/repositories/transaction_repository.dart';
 
+import 'support/fake_goal_listing.dart';
+import 'support/mock_wallet_read_transport.dart';
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   MockFirebaseAuth auth() => MockFirebaseAuth(
         mockUser: MockUser(uid: 'matheus'),
         signedIn: true,
@@ -45,23 +48,21 @@ void main() {
 
   test('Insights da carteira compartilhada não usa transações solo', () async {
     final firestore = FakeFirebaseFirestore();
+    await mockWalletReadTransport(firestore, auth());
     final transactionRepository = TransactionRepository(
       firestore: firestore,
       auth: auth(),
     );
-    await transactionRepository.addTransaction(
-      expense(id: 'shared-expense', walletId: sharedWallet.id, value: 100),
-      wallet: sharedWallet,
-    );
-    await transactionRepository.addTransaction(
-      expense(id: 'solo-expense', walletId: 'solo-wallet', value: 600),
-    );
+    await firestore.doc('wallets/${sharedWallet.id}/transactions/shared-expense')
+        .set(expense(id: 'shared-expense', walletId: sharedWallet.id, value: 100).toMap());
+    await firestore.doc('users/aline/transactions/solo-expense')
+        .set(expense(id: 'solo-expense', walletId: 'solo-wallet', value: 600).toMap());
 
     final controller = InsightsController(
       wallet: sharedWallet,
       transactionRepository: transactionRepository,
       budgetRepository: BudgetRepository(firestore: firestore, auth: auth()),
-      goalRepository: SavingsGoalRepository(firestore: firestore, auth: auth()),
+      goalRepository: fakeGoalListingRepository(firestore: firestore, auth: auth()),
       creditCardRepository: CreditCardRepository(
         firestore: firestore,
         auth: auth(),

@@ -8,11 +8,14 @@ import 'package:app/features/transactions/data/models/transaction_model.dart';
 import 'package:app/features/transactions/data/repositories/balance_settlement_repository.dart';
 import 'package:app/features/transactions/data/repositories/transaction_repository.dart';
 import 'package:app/features/transactions/domain/services/transaction_maintenance_service.dart';
+import 'package:app/features/transactions/domain/services/financial_command_store.dart';
 import 'package:app/features/transactions/domain/purchase/services/balance_settlement_synchronizer.dart';
 
 void main() {
   const user = 'aline';
   const partner = 'partner';
+
+  final commandStore = _MemoryFinancialCommandStore();
 
   final created = DateTime(2026, 8, 10, 12);
 
@@ -69,6 +72,8 @@ void main() {
   TransactionMaintenanceService createService(
     FakeFirebaseFirestore firestore, {
     String authenticatedUserId = user,
+    FinancialMaintenanceCallable? financialCallable,
+    FinancialCommandStore? financialCommandStore,
   }) {
     final signedIn = MockFirebaseAuth(
       mockUser: MockUser(uid: authenticatedUserId),
@@ -88,6 +93,46 @@ void main() {
           auth: signedIn,
         ),
       ),
+      financialCallable: financialCallable ?? (name, data) async {
+        if (name == 'migratePendingTransaction') {
+          final id = data['transactionId'];
+          final from = data['from'];
+          final to = data['to'];
+          final source = firestore.doc(data['fromShared'] == true
+              ? 'wallets/$from/transactions/$id'
+              : 'users/$authenticatedUserId/transactions/$id');
+          final target = firestore.doc(data['toShared'] == true
+              ? 'wallets/$to/transactions/$id'
+              : 'users/$authenticatedUserId/transactions/$id');
+          final record = (await source.get()).data();
+          if (record == null) throw StateError('Transação não encontrada.');
+          final moved = {...record, 'walletId': to};
+          final batch = firestore.batch();
+          if (source.path != target.path) batch.delete(source);
+          batch.set(target, moved);
+          batch.set(firestore.doc('financialOperations/$id:wallet-migration:$from:$to'), {
+            'operationType': 'transactionWalletMigration',
+            'sourceWalletId': from,
+            'destinationWalletId': to,
+          });
+          await batch.commit();
+          return {'transaction': moved};
+        }
+        expect(name, 'updateTransactionDetails');
+        final path = data['shared'] == true
+            ? 'wallets/${data['walletId']}/transactions/${data['transactionId']}'
+            : 'users/$authenticatedUserId/transactions/${data['transactionId']}';
+        final ref = firestore.doc(path);
+        final patch = Map<String, dynamic>.from(data['patch'] as Map);
+        expect(patch.keys, isNot(contains('financialStatus')));
+        expect(patch.keys, isNot(contains('paymentSourceId')));
+        await ref.update({
+          ...patch,
+          if (patch.containsKey('plannedPayerMemberId')) 'paidByMemberId': null,
+        });
+        return {'transaction': (await ref.get()).data()!};
+      },
+      financialCommandStore: financialCommandStore ?? commandStore,
     );
   }
 
@@ -240,19 +285,24 @@ void main() {
         status: 'settled',
       );
       final service = createService(data.firestore);
-      await service.migrateTransactionWallet(
-        original: original,
-        destinationWallet: data.destination,
-      );
-      await service.migrateTransactionWallet(
-        original: original,
-        destinationWallet: data.destination,
+      await expectLater(
+        service.migrateTransactionWallet(
+          original: original,
+          destinationWallet: data.destination,
+        ),
+        throwsA(isA<StateError>()),
       );
       final operations = await data.firestore
           .collection('financialOperations')
           .get();
-      expect(operations.docs, hasLength(1));
-      expect(operations.docs.single.data()['state'], 'applied');
+      expect(operations.docs, isEmpty);
+      final destination = await data.firestore
+          .collection('wallets')
+          .doc(data.destination.id)
+          .collection('transactions')
+          .doc(original.id)
+          .get();
+      expect(destination.exists, isFalse);
     },
   );
 
@@ -318,22 +368,45 @@ void main() {
           .collection('transactions')
           .doc(original.id)
           .set(original.toMap());
-      final service = createService(data.firestore);
+      final calls = <({String name, Map<String, dynamic> data})>[];
+      final service = createService(
+        data.firestore,
+        financialCallable: (name, request) async {
+          calls.add((name: name, data: request));
+          return {
+            'completed': true,
+            'reconciliationStatus': 'notRequired',
+            'transaction': original
+                .copyWith(
+                  paymentSourceId: secondSource.id,
+                  paidByMemberId: partner,
+                  financialRevision: 1,
+                )
+                .toMap(),
+          };
+        },
+      );
       final updated = await service.updateFinancialAssignment(
         original: original,
         payerMemberId: partner,
         financialWalletId: secondSource.id,
+        financialReason: 'Troca de responsável confirmada',
       );
       expect(updated.paymentSourceId, secondSource.id);
       expect(updated.paidByMemberId, partner);
+      expect(updated.financialRevision, 1);
+      expect(calls, hasLength(1));
+      expect(calls.single.name, 'amendSettledTransaction');
+      expect(calls.single.data['expectedRevision'], 0);
+      expect(calls.single.data['reason'], 'Troca de responsável confirmada');
+      expect(calls.single.data['amendment'], {
+        'paymentSourceId': secondSource.id,
+        'paidByMemberId': partner,
+      });
       final ledger = await data.firestore
           .collection('financialOperations')
           .get();
-      expect(ledger.docs, hasLength(1));
-      expect(
-        ledger.docs.single.data()['operationType'],
-        'financialAssignmentMigration',
-      );
+      expect(ledger.docs, isEmpty);
     },
   );
 
@@ -534,6 +607,9 @@ void main() {
             financialStatus: 'pending',
             clearFinancialSettledAt: true,
           );
+      await data.firestore
+          .doc('users/$user/transactions/${original.id}')
+          .set(original.toMap());
 
       final updated = await createService(data.firestore).updateTransaction(
         original: original,
@@ -592,4 +668,278 @@ void main() {
       throwsA(isA<StateError>()),
     );
   });
+  test(
+    'reutiliza commandId após timeout e reinício para a mesma emenda',
+    () async {
+      final data = await fixture(
+        sourceShared: true,
+        destinationShared: true,
+        transactionId: 'retry-after-restart',
+        status: 'settled',
+      );
+      final secondSource = wallet(
+        'retry-second-source',
+        shared: true,
+        members: [user, partner],
+      );
+      await data.firestore
+          .collection('wallets')
+          .doc(secondSource.id)
+          .set(secondSource.toMap());
+      final original = transaction(
+        id: 'retry-after-restart',
+        walletId: data.source.id,
+        status: 'settled',
+      ).copyWith(paymentSourceId: data.source.id);
+      await data.firestore
+          .collection('wallets')
+          .doc(data.source.id)
+          .collection('transactions')
+          .doc(original.id)
+          .set(original.toMap());
+      final store = _MemoryFinancialCommandStore();
+      final commands = <String>[];
+      var loseResponse = true;
+      Future<Map<String, dynamic>> callable(
+        String _,
+        Map<String, dynamic> request,
+      ) async {
+        commands.add(request['commandId'] as String);
+        if (loseResponse) {
+          loseResponse = false;
+          throw StateError('timeout after server acceptance');
+        }
+        return {
+          'completed': true,
+          'reconciliationStatus': 'notRequired',
+          'transaction': original.copyWith(financialRevision: 1).toMap(),
+        };
+      }
+
+      await expectLater(
+        createService(
+          data.firestore,
+          financialCallable: callable,
+          financialCommandStore: store,
+        ).updateFinancialAssignment(
+          original: original,
+          payerMemberId: partner,
+          financialWalletId: secondSource.id,
+          financialReason: 'Correção após conferência',
+        ),
+        throwsStateError,
+      );
+      await createService(
+        data.firestore,
+        financialCallable: callable,
+        financialCommandStore: store,
+      ).updateFinancialAssignment(
+        original: original,
+        payerMemberId: partner,
+        financialWalletId: secondSource.id,
+        financialReason: 'Correção após conferência',
+      );
+      expect(commands, hasLength(2));
+      expect(commands.first, commands.last);
+    },
+  );
+
+  test('emenda compartilhada reconcilia antes de retornar sucesso', () async {
+    final data = await fixture(
+      sourceShared: true,
+      destinationShared: true,
+      transactionId: 'reconcile-before-success',
+      status: 'settled',
+    );
+    final secondSource = wallet(
+      'reconcile-second-source',
+      shared: true,
+      members: [user, partner],
+    );
+    await data.firestore
+        .collection('wallets')
+        .doc(secondSource.id)
+        .set(secondSource.toMap());
+    final original = transaction(
+      id: 'reconcile-before-success',
+      walletId: data.source.id,
+      status: 'settled',
+    ).copyWith(paymentSourceId: data.source.id);
+    final calls = <String>[];
+    final store = _MemoryFinancialCommandStore();
+    final service = createService(
+      data.firestore,
+      financialCommandStore: store,
+      financialCallable: (name, request) async {
+        calls.add(name);
+        if (name == 'amendSettledTransaction') {
+          return {
+            'completed': false,
+            'reconciliationStatus': 'pending',
+            'reconciliationId': 'shared:reconcile-before-success:1',
+            'transaction': original.copyWith(financialRevision: 1).toMap(),
+          };
+        }
+        expect(name, 'reconcileSettlementAmendment');
+        expect(
+          request['reconciliationId'],
+          'shared:reconcile-before-success:1',
+        );
+        return {
+          'reconciliation': {'status': 'applied'},
+        };
+      },
+    );
+
+    final result = await service.updateFinancialAssignment(
+      original: original,
+      payerMemberId: partner,
+      financialWalletId: secondSource.id,
+      financialReason: 'Correção conferida',
+    );
+
+    expect(result.financialRevision, 1);
+    expect(calls, ['amendSettledTransaction', 'reconcileSettlementAmendment']);
+    expect(store._commands, isEmpty);
+  });
+
+  test('correção de compra em fatura persiste distribuição e recupera o mesmo comando', () async {
+    final data = await fixture(sourceShared: true, destinationShared: true,
+      transactionId: 'invoice-r7', status: 'settled');
+    final original = transaction(id: 'invoice-r7', walletId: data.source.id,
+      status: 'settled').copyWith(paymentMethod: 'creditCard',
+      paymentSourceId: 'card-r7', splitType: 'custom',
+      memberShares: const {user: 50, partner: 75.5});
+    await data.firestore.doc('creditCards/card-r7/charges/invoice-r7')
+      .set({'invoiceId': 'invoice-r7-2026'});
+    await data.firestore.doc('creditCards/card-r7/invoices/invoice-r7-2026')
+      .set({'status': 'reopened', 'invoiceRevision': 2});
+    final store = _MemoryFinancialCommandStore();
+    Map<String, dynamic>? firstPayload;
+    final firstService = createService(data.firestore,
+      financialCommandStore: store, financialCallable: (name, payload) async {
+        if (name == 'getInvoicePurchaseCorrectionContext') {
+          expect(payload['cardId'], 'card-r7');
+          return {'invoiceId': 'invoice-r7-2026', 'expectedRevision': 2};
+        }
+        expect(name, 'amendReopenedCreditCardPurchase');
+        firstPayload = Map<String, dynamic>.from(payload);
+        throw StateError('Resposta perdida após commit');
+      });
+    await expectLater(firstService.updateTransaction(original: original,
+      description: original.description, value: 150, date: original.date,
+      category: original.category, subcategory: original.subcategory,
+      notes: original.notes, financialReason: 'Correção conferida',
+      invoiceMemberSharesCents: const {user: 6000, partner: 9000}),
+      throwsStateError);
+    expect(store._commands, hasLength(1));
+    expect(store._commands.single.payload, firstPayload);
+    expect(firstPayload?['expectedRevision'], 2);
+    expect(firstPayload?['memberShares'], {user: 6000, partner: 9000});
+    final secondService = createService(data.firestore,
+      financialCommandStore: store, financialCallable: (name, payload) async {
+        expect(name, 'amendReopenedCreditCardPurchase');
+        expect(payload, firstPayload);
+        return {'completed': true, 'reconciliationStatus': 'notRequired',
+          'transaction': original.copyWith(value: 150, financialRevision: 1).toMap()};
+      });
+    final recovered = await secondService.recoverPendingInvoicePurchaseAmendment(
+      walletId: data.source.id);
+    expect(recovered?.value, 150);
+    expect(store._commands, isEmpty);
+  });
+
+  test('R7 mantém comando após falha de reconciliação e recupera sem nova correção', () async {
+    final data = await fixture(sourceShared: true, destinationShared: true,
+      transactionId: 'invoice-r7-reconcile', status: 'settled');
+    final original = transaction(id: 'invoice-r7-reconcile', walletId: data.source.id,
+      status: 'settled').copyWith(paymentMethod: 'creditCard',
+      paymentSourceId: 'card-r7-reconcile', splitType: 'custom',
+      memberShares: const {user: 50, partner: 75.5});
+    final store = _MemoryFinancialCommandStore();
+    Map<String, dynamic>? committedPayload;
+    final firstService = createService(data.firestore,
+      financialCommandStore: store, financialCallable: (name, payload) async {
+        if (name == 'getInvoicePurchaseCorrectionContext') {
+          return {'invoiceId': '2026-11', 'expectedRevision': 1};
+        }
+        if (name == 'amendReopenedCreditCardPurchase') {
+          committedPayload = Map<String, dynamic>.from(payload);
+          return {'completed': false, 'reconciliationStatus': 'pending',
+            'reconciliationId': 'r7-reconcile:1',
+            'transaction': original.copyWith(value: 150, financialRevision: 1).toMap()};
+        }
+        expect(name, 'reconcileSettlementAmendment');
+        throw StateError('Reconciliação indisponível após o commit');
+      });
+    await expectLater(firstService.updateTransaction(original: original,
+      description: original.description, value: 150, date: original.date,
+      category: original.category, subcategory: original.subcategory,
+      notes: original.notes, financialReason: 'Correção conferida',
+      invoiceMemberSharesCents: const {user: 6000, partner: 9000}),
+      throwsStateError);
+    expect(store._commands, hasLength(1));
+    expect(store._commands.single.payload, committedPayload);
+    final commandId = store._commands.single.commandId;
+    final calls = <String>[];
+    final recoveredService = createService(data.firestore,
+      financialCommandStore: store, financialCallable: (name, payload) async {
+        calls.add(name);
+        if (name == 'amendReopenedCreditCardPurchase') {
+          expect(payload, committedPayload);
+          expect(payload['commandId'], commandId);
+          return {'completed': false, 'reconciliationStatus': 'pending',
+            'reconciliationId': 'r7-reconcile:1', 'idempotent': true,
+            'transaction': original.copyWith(value: 150, financialRevision: 1).toMap()};
+        }
+        expect(name, 'reconcileSettlementAmendment');
+        expect(payload['reconciliationId'], 'r7-reconcile:1');
+        return {'reconciliation': {'status': 'applied'}};
+      });
+    final recovered = await recoveredService.recoverPendingInvoicePurchaseAmendment(
+      walletId: data.source.id);
+    expect(recovered?.value, 150);
+    expect(calls, ['amendReopenedCreditCardPurchase', 'reconcileSettlementAmendment']);
+    expect(store._commands, isEmpty);
+  });
+}
+
+class _MemoryFinancialCommandStore implements FinancialCommandStore {
+  final List<PendingFinancialCommand> _commands = [];
+
+  @override
+  Future<PendingFinancialCommand?> findUnresolved({
+    required String uid,
+    required String walletId,
+  }) async {
+    for (final command in _commands) {
+      if (command.uid == uid && command.walletId == walletId) return command;
+    }
+    return null;
+  }
+
+  @override
+  Future<PendingFinancialCommand?> find({
+    required String transactionId,
+    required String amendmentFingerprint,
+  }) async {
+    for (final command in _commands) {
+      if (command.transactionId == transactionId &&
+          command.amendmentFingerprint == amendmentFingerprint) {
+        return command;
+      }
+    }
+    return null;
+  }
+
+  @override
+  Future<void> remove(String commandId) async {
+    _commands.removeWhere((command) => command.commandId == commandId);
+  }
+
+  @override
+  Future<void> save(PendingFinancialCommand command) async {
+    await remove(command.commandId);
+    _commands.add(command);
+  }
 }

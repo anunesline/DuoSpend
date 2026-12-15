@@ -86,6 +86,13 @@ test('derives only partner from Firestore and uses Firebase token for reads', as
   assert.equal(payload.included_segments, undefined); assert.equal(payload.include_subscription_ids, undefined);
   assert.ok(!JSON.stringify(payload).includes('Private title'));
   assert.match(calls.find(c => c.url.includes('firestore')).options.headers.authorization, /^Bearer /);
+  const lookup = calls.find(c => c.url.endsWith(':runQuery'));
+  assert.deepEqual(JSON.parse(lookup.options.body).structuredQuery.where, {
+    compositeFilter: {op: 'AND', filters: [
+      {fieldFilter: {field: {fieldPath: 'type'}, op: 'EQUAL', value: field('shared')}},
+      {fieldFilter: {field: {fieldPath: 'memberIds'}, op: 'ARRAY_CONTAINS', value: field('alice')}},
+    ]},
+  });
 });
 test('same reminder returns success without another push', async () => {
   await request(); const retry = await request();
