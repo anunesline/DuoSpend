@@ -283,7 +283,7 @@ void main() {
   );
 
   test(
-    'tarefa Solo passa para Nós sem duplicar e aceita responsável coletivo',
+    'tarefa salva não troca de contexto Solo/Nós (scopeId imutável)',
     () async {
       final tasks = _TaskRepository();
       final routines = _RoutineRepository();
@@ -300,7 +300,7 @@ void main() {
       );
       await tasks.saveTask(task);
 
-      final updated = await controller.updateTask(
+      final moved = await controller.updateTask(
         task: task,
         scopeId: 'household:aline|matheus',
         scope: HouseholdTaskScope.shared,
@@ -311,14 +311,24 @@ void main() {
         repeatEveryDays: null,
       );
 
-      expect(updated?.id, task.id);
-      expect(updated?.scopeId, 'household:aline|matheus');
-      expect(updated?.assigneeId, isNull);
+      expect(moved, isNull);
+      expect(controller.errorMessage, contains('não muda depois de criada'));
       expect(tasks.tasks, hasLength(1));
-      expect(
-        (await tasks.getTasksByScope('household:aline|matheus')).single.id,
-        task.id,
+      expect(tasks.tasks.single.scopeId, 'user:aline');
+      expect(tasks.tasks.single.assigneeId, 'aline');
+
+      final edited = await controller.updateTask(
+        task: task,
+        scopeId: task.scopeId,
+        scope: task.scope,
+        title: 'Mercado da semana',
+        notes: null,
+        assigneeId: 'aline',
+        dueAt: null,
+        repeatEveryDays: null,
       );
+      expect(edited?.scopeId, 'user:aline');
+      expect(edited?.title, 'Mercado da semana');
     },
   );
 }

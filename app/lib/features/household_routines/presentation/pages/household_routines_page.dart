@@ -297,7 +297,17 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
                               const SizedBox(height: 16),
                               _EditorSettingsGroup(
                                 children: [
-                                  if (widget.sharedScopeId != null)
+                                  // The Firestore rules keep scopeId immutable:
+                                  // a saved task cannot move between Pessoal
+                                  // and Compartilhada.
+                                  if (widget.sharedScopeId != null && isEditing)
+                                    _EditorSettingRow(
+                                      icon: Icons.group_outlined,
+                                      label: 'Contexto',
+                                      value:
+                                          '${selectedScope == HouseholdTaskScope.shared ? 'Compartilhada' : 'Pessoal'} · definido na criação',
+                                    ),
+                                  if (widget.sharedScopeId != null && !isEditing)
                                     _EditorSettingRow(
                                       icon: Icons.group_outlined,
                                       label: 'Contexto',

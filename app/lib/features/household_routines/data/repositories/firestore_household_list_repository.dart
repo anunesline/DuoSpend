@@ -84,6 +84,8 @@ class FirestoreHouseholdListRepository implements HouseholdListRepository {
     return items;
   }
 
+  /// Writes the item and its history event in one batch. Used both for a
+  /// purchase and for its reversal (un-checking appends a "reverted" event).
   @override
   Future<void> markItemPurchased({
     required HouseholdListItem item,
@@ -122,9 +124,13 @@ class FirestoreHouseholdListRepository implements HouseholdListRepository {
     String? identityKey,
   }) async {
     final snapshot = await _events.where('scopeId', isEqualTo: scopeId).get();
+    // Reversed purchases (un-checked items) do not count as purchases.
     final events =
-        snapshot.docs
-            .map((doc) => HouseholdListItemPurchaseEvent.fromMap(doc.data()))
+        HouseholdListItemPurchaseEvent.effective(
+              snapshot.docs.map(
+                (doc) => HouseholdListItemPurchaseEvent.fromMap(doc.data()),
+              ),
+            )
             .where(
               (event) =>
                   identityKey == null || event.identityKey == identityKey,

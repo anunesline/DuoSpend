@@ -1,4 +1,5 @@
 import 'household_list.dart';
+import 'household_timestamp.dart';
 
 enum HouseholdListItemStatus { pending, purchased }
 
@@ -112,9 +113,9 @@ class HouseholdListItem {
         'displayName': displayName,
         'identityKey': identityKey,
         'status': status.name,
-        'createdAt': createdAt.toIso8601String(),
+        'createdAt': HouseholdTimestamp.encodeCreatedAt(createdAt),
         'createdBy': createdBy,
-        'updatedAt': updatedAt.toIso8601String(),
+        'updatedAt': HouseholdTimestamp.encodeUpdatedAt(updatedAt),
         'completedAt': completedAt?.toIso8601String(),
         'completedBy': completedBy,
         'quantity': quantity,
@@ -123,7 +124,12 @@ class HouseholdListItem {
         'financialReferenceId': financialReferenceId,
       };
 
-  factory HouseholdListItem.fromMap(Map<String, dynamic> map) => HouseholdListItem(
+  factory HouseholdListItem.fromMap(Map<String, dynamic> map) {
+    final times = HouseholdTimestamp.readPair(
+      map['createdAt'],
+      map['updatedAt'],
+    );
+    return HouseholdListItem(
         id: map['id']?.toString() ?? '',
         listId: map['listId']?.toString() ?? '',
         scopeId: map['scopeId']?.toString() ?? '',
@@ -136,9 +142,9 @@ class HouseholdListItem {
           (value) => value.name == map['status']?.toString(),
           orElse: () => HouseholdListItemStatus.pending,
         ),
-        createdAt: householdListDateFromValue(map['createdAt']) ?? DateTime.now(),
+        createdAt: times.createdAt,
         createdBy: map['createdBy']?.toString(),
-        updatedAt: householdListDateFromValue(map['updatedAt']) ?? DateTime.now(),
+        updatedAt: times.updatedAt,
         completedAt: householdListDateFromValue(map['completedAt']),
         completedBy: map['completedBy']?.toString(),
         quantity: map['quantity'] as num?,
@@ -146,6 +152,7 @@ class HouseholdListItem {
         productId: map['productId']?.toString(),
         financialReferenceId: map['financialReferenceId']?.toString(),
       );
+  }
 }
 
 class HouseholdListItemPurchaseEvent {
@@ -160,6 +167,11 @@ class HouseholdListItemPurchaseEvent {
   final String? source;
   final String? sourceReferenceId;
 
+  /// Set on a reversal event: the purchase event it cancels (A02/1B).
+  final String? revertsEventId;
+
+  static const reversalSource = 'reverted';
+
   const HouseholdListItemPurchaseEvent({
     required this.id,
     required this.itemId,
@@ -171,7 +183,10 @@ class HouseholdListItemPurchaseEvent {
     this.purchasedBy,
     this.source,
     this.sourceReferenceId,
+    this.revertsEventId,
   });
+
+  bool get isReversal => source == reversalSource;
 
   Map<String, dynamic> toMap() => {
         'id': id,
@@ -184,6 +199,7 @@ class HouseholdListItemPurchaseEvent {
         'purchasedBy': purchasedBy,
         'source': source,
         'sourceReferenceId': sourceReferenceId,
+        if (revertsEventId != null) 'revertsEventId': revertsEventId,
       };
 
   factory HouseholdListItemPurchaseEvent.fromMap(Map<String, dynamic> map) =>
@@ -198,7 +214,24 @@ class HouseholdListItemPurchaseEvent {
         purchasedBy: map['purchasedBy']?.toString(),
         source: map['source']?.toString(),
         sourceReferenceId: map['sourceReferenceId']?.toString(),
+        revertsEventId: map['revertsEventId']?.toString(),
       );
+
+  /// Purchase history as it stands: reversal events and the purchases they
+  /// cancel are removed. The stored history itself stays append-only.
+  static List<HouseholdListItemPurchaseEvent> effective(
+    Iterable<HouseholdListItemPurchaseEvent> events,
+  ) {
+    final all = events.toList();
+    final reverted = {
+      for (final event in all)
+        if (event.isReversal && event.revertsEventId != null)
+          event.revertsEventId!,
+    };
+    return all
+        .where((event) => !event.isReversal && !reverted.contains(event.id))
+        .toList();
+  }
 }
 
 class HouseholdListItemIdentity {

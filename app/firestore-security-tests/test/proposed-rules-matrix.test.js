@@ -125,21 +125,60 @@ test('T-G03/T-G04 active household members read while outsiders and removed memb
   await assertFails(getDoc(doc(alice, 'households/home')));
 });
 
+// --- Household tasks, routines, lists and items (A02 / Etapa 1B) ---
+const T0 = '2026-11-20T10:00:00.000Z';
+const T1 = '2026-11-20T11:00:00.000Z';
+const T2 = '2026-11-20T12:00:00.000Z';
+const T3 = '2026-11-20T13:00:00.000Z';
+
+const taskRow = (id, overrides = {}) => ({
+  id, scopeId: 'home', scope: 'shared', title: 'Dishes', notes: null,
+  assigneeId: null, status: 'pending', dueAt: null, repeatEveryDays: null,
+  createdAt: T0, updatedAt: T0, completedAt: null, completedByUserId: null,
+  listId: null, taskCategory: null, reminderMinutesBefore: null,
+  lastRemindedAt: null, lastRemindedByUserId: null, markedOverdueAt: null,
+  routineId: null, routineStepIndex: null, previousTaskId: null, ...overrides,
+});
+const routineRow = (id, overrides = {}) => ({
+  id, scopeId: 'home', name: 'Morning',
+  steps: [{title: 'Coffee', notes: null, delayMinutes: 0, assigneeId: null}],
+  repeatEveryDays: null, createdAt: T0, updatedAt: T0, ...overrides,
+});
+const listRow = (id, overrides = {}) => ({
+  id, scopeId: 'home', name: 'Groceries', type: 'shopping', status: 'active',
+  createdAt: T0, updatedAt: T0, financialReferenceId: null, ...overrides,
+});
+const eventRow = (id, overrides = {}) => ({
+  id, itemId: 'item-1', listId: 'list-1', scopeId: 'home', displayName: 'Milk',
+  identityKey: 'milk', purchasedAt: T1, purchasedBy: 'alice', source: null,
+  sourceReferenceId: null, revertsEventId: null, ...overrides,
+});
+const householdRows = [
+  ['household_lists', listRow, 'name'],
+  ['household_tasks', taskRow, 'title'],
+  ['household_routines', routineRow, 'name'],
+];
+
+async function unseed(path) {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await deleteDoc(doc(context.firestore(), path));
+  });
+}
+
 test('T-G10 personal routine scope is isolated to its owner', async () => {
   const alice = env.authenticatedContext('alice').firestore();
   const bob = env.authenticatedContext('bob').firestore();
-  await assertSucceeds(setDoc(doc(alice, 'household_routines/r1'), {
-    scopeId: 'user:alice', title: 'Private routine', createdBy: 'alice',
-  }));
+  await assertSucceeds(setDoc(doc(alice, 'household_routines/r1'),
+    routineRow('r1', {scopeId: 'user:alice', name: 'Private routine'})));
   await assertSucceeds(getDoc(doc(alice, 'household_routines/r1')));
   await assertFails(getDoc(doc(bob, 'household_routines/r1')));
 });
 
 test('T-G05 routine scope is immutable across personal and household scopes', async () => {
   await seed('households/home', {status: 'active', memberIds: ['alice']});
-  await seed('household_routines/r1', {scopeId: 'user:alice', title: 'Private'});
+  await seed('household_routines/r1', routineRow('r1', {scopeId: 'user:alice'}));
   const alice = env.authenticatedContext('alice').firestore();
-  await assertFails(updateDoc(doc(alice, 'household_routines/r1'), {scopeId: 'home'}));
+  await assertFails(updateDoc(doc(alice, 'household_routines/r1'), {scopeId: 'home', updatedAt: T1}));
 });
 
 test('A02 identity and creation time stay immutable for lists, tasks, and routines', async () => {
@@ -147,28 +186,25 @@ test('A02 identity and creation time stay immutable for lists, tasks, and routin
   const alice = env.authenticatedContext('alice').firestore();
   const bob = env.authenticatedContext('bob').firestore();
   const outsider = env.authenticatedContext('mallory').firestore();
-  for (const collection of ['household_lists', 'household_tasks', 'household_routines']) {
+  for (const [collection, row, field] of householdRows) {
     const path = `${collection}/entry`;
-    await seed(path, {id: 'entry', scopeId: 'home', createdAt: 't0', updatedAt: 't0', name: 'Original'});
-    await assertSucceeds(updateDoc(doc(alice, path), {name: 'Edited', updatedAt: 't1'}));
-    await assertSucceeds(updateDoc(doc(bob, path), {name: 'Shared edit', updatedAt: 't2'}));
+    await seed(path, row('entry'));
+    await assertSucceeds(updateDoc(doc(alice, path), {[field]: 'Edited', updatedAt: T1}));
+    await assertSucceeds(updateDoc(doc(bob, path), {[field]: 'Shared edit', updatedAt: T2}));
     for (const change of [
-      {id: 'other'}, {createdAt: 't3'}, {scopeId: 'user:alice'},
-      {name: 'Mixed', createdAt: 't3'},
-    ]) await assertFails(updateDoc(doc(alice, path), change));
-    await assertFails(updateDoc(doc(outsider, path), {name: 'Stolen'}));
+      {id: 'other'}, {createdAt: T3}, {scopeId: 'user:alice'}, {[field]: 'Mixed', createdAt: T3},
+    ]) await assertFails(updateDoc(doc(alice, path), {...change, updatedAt: T3}));
+    await assertFails(updateDoc(doc(outsider, path), {[field]: 'Stolen', updatedAt: T3}));
     await seed('households/home', {status: 'active', memberIds: ['bob']});
-    await assertFails(updateDoc(doc(alice, path), {name: 'Removed member'}));
+    await assertFails(updateDoc(doc(alice, path), {[field]: 'Removed member', updatedAt: T3}));
     await seed('households/home', {status: 'active', memberIds: ['alice', 'bob']});
-    await assertFails(setDoc(doc(alice, `${collection}/new`), {
-      id: 'different', scopeId: 'home', createdAt: 't0', updatedAt: 't0',
-    }));
+    await assertFails(setDoc(doc(alice, `${collection}/new`), row('different')));
   }
 });
 
 test('A02 item creation cannot forge author or document identity', async () => {
   await seed('households/home', {status: 'active', memberIds: ['alice']});
-  await seed('household_lists/list-1', {id: 'list-1', scopeId: 'home'});
+  await seed('household_lists/list-1', listRow('list-1'));
   const alice = env.authenticatedContext('alice').firestore();
   await assertSucceeds(setDoc(doc(alice, 'household_list_items/own'),
     listItem('own', {createdBy: 'alice'})));
@@ -178,49 +214,156 @@ test('A02 item creation cannot forge author or document identity', async () => {
     listItem('elsewhere', {createdBy: 'alice'})));
 });
 
-test('A02 timestamps accept client strings and reject invalid updates without bypassing identity', async () => {
+test('1B updatedAt is a required UTC ISO string that changes on every update', async () => {
+  await seed('households/home', {status: 'active', memberIds: ['alice']});
+  await seed('household_lists/list-1', listRow('list-1'));
   const alice = env.authenticatedContext('alice').firestore();
-  for (const collection of ['household_lists', 'household_tasks', 'household_routines']) {
-    const path = `${collection}/solo`;
-    const row = {id: 'solo', scopeId: 'user:alice',
-      createdAt: '2026-12-15T10:00:00.000', updatedAt: '2026-12-15T10:00:00.000'};
-    await assertSucceeds(setDoc(doc(alice, path), row));
-    await assertSucceeds(updateDoc(doc(alice, path), {updatedAt: '2026-12-15T10:01:00.000'}));
-    await assertFails(updateDoc(doc(alice, path), {updatedAt: 123}));
-    await assertFails(updateDoc(doc(alice, path), {createdAt: '2026-12-15T10:02:00.000', updatedAt: 'valid'}));
+  const rows = [
+    ...householdRows.map(([collection, row]) => [collection, row]),
+    ['household_list_items', listItem],
+  ];
+  for (const [collection, row] of rows) {
+    const id = `${collection}-ok`;
+    const {updatedAt, ...withoutUpdatedAt} = row(id);
+    const {createdAt, ...withoutCreatedAt} = row(id);
+    assert.ok(updatedAt && createdAt);
+    for (const invalid of [
+      withoutUpdatedAt, withoutCreatedAt,
+      row(id, {updatedAt: '2026-11-20T10:00:00.000'}),
+      row(id, {createdAt: '2026-11-20T10:00:00.000'}),
+      row(id, {updatedAt: ''}),
+      row(id, {updatedAt: 1763632800000}),
+      row(id, {updatedAt: '20/11/2026 10:00'}),
+    ]) await assertFails(setDoc(doc(alice, `${collection}/${id}`), invalid));
+    const path = `${collection}/${id}`;
+    await assertSucceeds(setDoc(doc(alice, path), row(id)));
+    await assertFails(updateDoc(doc(alice, path), {updatedAt: T0}));
+    await assertFails(updateDoc(doc(alice, path), {updatedAt: '2026-11-20T11:00:00.000'}));
+    await assertFails(updateDoc(doc(alice, path), {updatedAt: 42}));
+    await assertSucceeds(updateDoc(doc(alice, path), {updatedAt: '2026-11-20T11:00:00.123456Z'}));
+    await assertSucceeds(updateDoc(doc(alice, path), {updatedAt: T2}));
   }
 });
 
 test('A02 task assignments and list/routine links require the current shared scope', async () => {
   await seed('households/home', {status: 'active', memberIds: ['alice', 'bob']});
   await seed('households/other', {status: 'active', memberIds: ['mallory']});
-  await seed('household_lists/own', {id: 'own', scopeId: 'home'});
-  await seed('household_lists/foreign', {id: 'foreign', scopeId: 'other'});
-  await seed('household_routines/own', {id: 'own', scopeId: 'home'});
-  await seed('household_routines/foreign', {id: 'foreign', scopeId: 'other'});
+  await seed('household_lists/own', listRow('own'));
+  await seed('household_lists/foreign', listRow('foreign', {scopeId: 'other'}));
+  await seed('household_routines/own', routineRow('own'));
+  await seed('household_routines/foreign', routineRow('foreign', {scopeId: 'other'}));
   const alice = env.authenticatedContext('alice').firestore();
   const outsider = env.authenticatedContext('mallory').firestore();
   const path = 'household_tasks/linked';
-  const row = {id: 'linked', scopeId: 'home', scope: 'shared',
-    assigneeId: 'bob', listId: 'own', routineId: 'own',
-    createdAt: 't0', updatedAt: 't0'};
+  const row = taskRow('linked', {assigneeId: 'bob', listId: 'own', routineId: 'own', routineStepIndex: 0});
   await assertSucceeds(setDoc(doc(alice, path), row));
   for (const change of [
     {assigneeId: 'mallory'}, {listId: 'foreign'}, {listId: 'missing'},
     {routineId: 'foreign'}, {routineId: 'missing'}, {updatedAt: 42},
     {scopeId: 'other'}, {id: 'changed'}, {createdAt: 'changed'},
-  ]) await assertFails(updateDoc(doc(alice, path), change));
+  ]) await assertFails(updateDoc(doc(alice, path), {updatedAt: T1, ...change}));
   await assertFails(setDoc(doc(outsider, 'household_tasks/outsider'), {...row, id: 'outsider'}));
   await seed('households/home', {status: 'active', memberIds: ['alice']});
-  await assertFails(updateDoc(doc(alice, path), {assigneeId: 'bob'}));
+  await assertFails(setDoc(doc(alice, 'household_tasks/new-bob'), taskRow('new-bob', {assigneeId: 'bob'})));
+  await assertFails(updateDoc(doc(alice, path), {assigneeId: 'mallory', updatedAt: T1}));
   await seed('households/home', {status: 'active', memberIds: ['bob']});
-  await assertFails(updateDoc(doc(alice, path), {updatedAt: 't1'}));
+  await assertFails(updateDoc(doc(alice, path), {updatedAt: T1}));
+});
+
+test('1B task links are revalidated only when they change', async () => {
+  await seed('households/home', {status: 'active', memberIds: ['alice', 'bob']});
+  await seed('household_lists/own', listRow('own'));
+  await seed('household_routines/own', routineRow('own'));
+  await seed('household_tasks/linked', taskRow('linked', {
+    listId: 'own', routineId: 'own', routineStepIndex: 0, assigneeId: 'bob',
+  }));
+  await unseed('household_lists/own');
+  await unseed('household_routines/own');
+  const alice = env.authenticatedContext('alice').firestore();
+  await assertSucceeds(updateDoc(doc(alice, 'household_tasks/linked'), {
+    status: 'completed', completedAt: T1, completedByUserId: 'alice', updatedAt: T1,
+  }));
+  await assertSucceeds(updateDoc(doc(alice, 'household_tasks/linked'), {
+    markedOverdueAt: T2, updatedAt: T2,
+  }));
+  await assertFails(updateDoc(doc(alice, 'household_tasks/linked'), {listId: 'missing', updatedAt: T3}));
+  await assertFails(updateDoc(doc(alice, 'household_tasks/linked'), {routineId: 'missing', updatedAt: T3}));
+  await assertSucceeds(updateDoc(doc(alice, 'household_tasks/linked'), {listId: null, updatedAt: T3}));
+});
+
+test('1B task, routine, list and item writes accept only known fields and values', async () => {
+  await seed('households/home', {status: 'active', memberIds: ['alice']});
+  await seed('household_lists/list-1', listRow('list-1'));
+  const alice = env.authenticatedContext('alice').firestore();
+  for (const [path, invalid] of [
+    ['household_tasks/extra', taskRow('extra', {hidden: true})],
+    ['household_tasks/status', taskRow('status', {status: 'done'})],
+    ['household_tasks/scope', taskRow('scope', {scope: 'personal'})],
+    ['household_tasks/solo', taskRow('solo', {scopeId: 'user:alice', scope: 'shared'})],
+    ['household_tasks/no-scope', (({scope, ...row}) => row)(taskRow('no-scope'))],
+    ['household_routines/extra', routineRow('extra', {createdBy: 'alice'})],
+    ['household_routines/empty', routineRow('empty', {steps: []})],
+    ['household_routines/not-list', routineRow('not-list', {steps: 'Coffee'})],
+    ['household_lists/extra', listRow('extra', {ownerId: 'alice'})],
+    ['household_lists/type', listRow('type', {type: 'wishlist'})],
+    ['household_lists/status', listRow('status', {status: 'deleted'})],
+    ['household_lists/financial', listRow('financial', {financialReferenceId: 'tx-1'})],
+    ['household_list_items/extra', listItem('extra', {price: 10})],
+    ['household_list_items/status', listItem('status', {status: 'gone'})],
+  ]) await assertFails(setDoc(doc(alice, path), invalid));
+  await assertSucceeds(setDoc(doc(alice, 'household_tasks/solo-ok'),
+    taskRow('solo-ok', {scopeId: 'user:alice', scope: 'personal'})));
+  await assertSucceeds(setDoc(doc(alice, 'household_tasks/shared-ok'), taskRow('shared-ok')));
+  await assertFails(updateDoc(doc(alice, 'household_tasks/shared-ok'), {hidden: true, updatedAt: T1}));
+  await assertFails(updateDoc(doc(alice, 'household_tasks/shared-ok'), {status: 'archived', updatedAt: T1}));
+  await assertFails(updateDoc(doc(alice, 'household_tasks/shared-ok'), {scope: 'personal', updatedAt: T1}));
+  await assertSucceeds(updateDoc(doc(alice, 'household_tasks/shared-ok'), {status: 'cancelled', updatedAt: T1}));
+  await assertFails(updateDoc(doc(alice, 'household_lists/list-1'), {status: 'deleted', updatedAt: T1}));
+  await assertFails(updateDoc(doc(alice, 'household_lists/list-1'), {financialReferenceId: 'tx-1', updatedAt: T1}));
+  await assertSucceeds(updateDoc(doc(alice, 'household_lists/list-1'), {status: 'archived', updatedAt: T1}));
+});
+
+test('1B a legacy task without scope can be rewritten once scope is coherent', async () => {
+  await seed('households/home', {status: 'active', memberIds: ['alice']});
+  const {scope, ...legacy} = taskRow('legacy', {updatedAt: '2026-11-20T10:00:00.000'});
+  assert.equal(scope, 'shared');
+  await seed('household_tasks/legacy', legacy);
+  const alice = env.authenticatedContext('alice').firestore();
+  await assertFails(setDoc(doc(alice, 'household_tasks/legacy'), {...legacy, scope: 'personal', updatedAt: T1}));
+  await assertSucceeds(setDoc(doc(alice, 'household_tasks/legacy'), {...legacy, scope: 'shared', updatedAt: T1}));
+});
+
+test('1B authorship fields name the caller or keep the stored value', async () => {
+  await seed('households/home', {status: 'active', memberIds: ['alice', 'bob']});
+  await seed('household_tasks/task', taskRow('task'));
+  await seed('household_tasks/done-by-bob', taskRow('done-by-bob', {
+    status: 'completed', completedAt: T0, completedByUserId: 'bob', lastRemindedByUserId: 'bob',
+  }));
+  const alice = env.authenticatedContext('alice').firestore();
+  await assertFails(updateDoc(doc(alice, 'household_tasks/task'), {
+    status: 'completed', completedAt: T1, completedByUserId: 'bob', updatedAt: T1,
+  }));
+  await assertFails(updateDoc(doc(alice, 'household_tasks/task'), {
+    lastRemindedAt: T1, lastRemindedByUserId: 'bob', updatedAt: T1,
+  }));
+  await assertFails(setDoc(doc(alice, 'household_tasks/forged'), taskRow('forged', {
+    status: 'completed', completedByUserId: 'bob',
+  })));
+  await assertSucceeds(updateDoc(doc(alice, 'household_tasks/task'), {
+    status: 'completed', completedAt: T1, completedByUserId: 'alice', updatedAt: T1,
+  }));
+  await assertSucceeds(updateDoc(doc(alice, 'household_tasks/done-by-bob'), {
+    notes: 'Kept author', updatedAt: T1,
+  }));
+  await assertFails(updateDoc(doc(alice, 'household_tasks/done-by-bob'), {
+    completedByUserId: 'mallory', updatedAt: T2,
+  }));
 });
 
 test('A02 list item and append-only event links reject absent or cross-scope parents', async () => {
   await seed('households/home', {status: 'active', memberIds: ['alice']});
-  await seed('household_lists/home-list', {id: 'home-list', scopeId: 'home'});
-  await seed('household_lists/foreign-list', {id: 'foreign-list', scopeId: 'user:bob'});
+  await seed('household_lists/home-list', listRow('home-list'));
+  await seed('household_lists/foreign-list', listRow('foreign-list', {scopeId: 'user:bob'}));
   const alice = env.authenticatedContext('alice').firestore();
   const validItem = listItem('linked-item', {listId: 'home-list'});
   await assertSucceeds(setDoc(doc(alice, 'household_list_items/linked-item'), validItem));
@@ -228,15 +371,102 @@ test('A02 list item and append-only event links reject absent or cross-scope par
     listItem('wrong-list', {listId: 'foreign-list'})));
   await assertFails(setDoc(doc(alice, 'household_list_items/no-list'),
     listItem('no-list', {listId: 'missing'})));
-  const event = {id: 'linked-event', itemId: 'linked-item', listId: 'home-list',
-    scopeId: 'home', purchasedAt: 't0'};
-  await assertSucceeds(setDoc(doc(alice, 'household_list_purchase_events/linked-event'), event));
+  const event = eventRow('linked-event', {itemId: 'linked-item', listId: 'home-list'});
+  // A purchase event alone, with the item still pending, is rejected.
+  await assertFails(setDoc(doc(alice, 'household_list_purchase_events/linked-event'), event));
+  const purchase = writeBatch(alice);
+  purchase.update(doc(alice, 'household_list_items/linked-item'), {
+    status: 'purchased', completedAt: T1, completedBy: 'alice', updatedAt: T1,
+  });
+  purchase.set(doc(alice, 'household_list_purchase_events/linked-event'), event);
+  await assertSucceeds(purchase.commit());
   await assertFails(setDoc(doc(alice, 'household_list_purchase_events/bad-list'),
     {...event, id: 'bad-list', listId: 'foreign-list'}));
   await assertFails(setDoc(doc(alice, 'household_list_purchase_events/bad-item'),
     {...event, id: 'bad-item', itemId: 'missing'}));
-  await assertFails(updateDoc(doc(alice, 'household_list_purchase_events/linked-event'), {purchasedAt: 't1'}));
+  await assertFails(setDoc(doc(alice, 'household_list_purchase_events/forged-buyer'),
+    {...event, id: 'forged-buyer', purchasedBy: 'bob'}));
+  await assertFails(setDoc(doc(alice, 'household_list_purchase_events/extra'),
+    {...event, id: 'extra', price: 10}));
+  await assertFails(updateDoc(doc(alice, 'household_list_purchase_events/linked-event'), {purchasedAt: T2}));
   await assertFails(deleteDoc(doc(alice, 'household_list_purchase_events/linked-event')));
+});
+
+test('1B un-checking a purchase appends a reverted event for that purchase', async () => {
+  await seed('households/home', {status: 'active', memberIds: ['alice', 'bob']});
+  await seed('household_lists/list-1', listRow('list-1'));
+  await seed('household_list_items/item-1', listItem('item-1', {
+    status: 'purchased', completedAt: T1, completedBy: 'alice', updatedAt: T1,
+  }));
+  await seed('household_list_purchase_events/purchase', eventRow('purchase'));
+  const alice = env.authenticatedContext('alice').firestore();
+  const pending = {status: 'pending', completedAt: null, completedBy: null, updatedAt: T2};
+  const reverted = (id, overrides = {}) => eventRow(id, {
+    purchasedAt: T2, source: 'reverted', revertsEventId: 'purchase', ...overrides,
+  });
+  // The item must go back to pending in the same write.
+  await assertFails(setDoc(doc(alice, 'household_list_purchase_events/still-purchased'),
+    reverted('still-purchased')));
+  for (const [id, overrides] of [
+    ['missing-target', {revertsEventId: 'missing'}],
+    ['no-target', {revertsEventId: null}],
+    ['forged-actor', {purchasedBy: 'bob'}],
+    ['other-item', {revertsEventId: 'other'}],
+  ]) {
+    const batch = writeBatch(alice);
+    batch.update(doc(alice, 'household_list_items/item-1'), pending);
+    batch.set(doc(alice, `household_list_purchase_events/${id}`), reverted(id, overrides));
+    await assertFails(batch.commit());
+  }
+  const undo = writeBatch(alice);
+  undo.update(doc(alice, 'household_list_items/item-1'), pending);
+  undo.set(doc(alice, 'household_list_purchase_events/undo'), reverted('undo'));
+  await assertSucceeds(undo.commit());
+  // A reverted event cannot itself be reverted.
+  await seed('household_list_items/item-1', listItem('item-1', {status: 'pending', updatedAt: T2}));
+  await assertFails(setDoc(doc(alice, 'household_list_purchase_events/undo-undo'),
+    reverted('undo-undo', {revertsEventId: 'undo'})));
+});
+
+test('1B a purchase linked to a financial transaction may name the paying member', async () => {
+  await seed('households/home', {status: 'active', memberIds: ['alice', 'bob']});
+  await seed('household_lists/list-1', listRow('list-1'));
+  const alice = env.authenticatedContext('alice').firestore();
+  const purchase = (id, itemChange, eventOverrides) => {
+    const batch = writeBatch(alice);
+    batch.update(doc(alice, `household_list_items/${id}`), {
+      status: 'purchased', completedAt: T1, updatedAt: T1, ...itemChange,
+    });
+    batch.set(doc(alice, `household_list_purchase_events/${id}`), eventRow(id, {
+      itemId: id, purchasedBy: 'bob', source: 'financialTransaction',
+      sourceReferenceId: `tx:${id}`, ...eventOverrides,
+    }));
+    return batch.commit();
+  };
+  for (const id of ['paid-by-bob', 'wrong-ref', 'outsider', 'no-link']) {
+    await seed(`household_list_items/${id}`, listItem(id));
+  }
+  await assertSucceeds(purchase('paid-by-bob', {completedBy: 'bob', financialReferenceId: 'tx:paid-by-bob'}));
+  await assertFails(purchase('wrong-ref', {completedBy: 'bob', financialReferenceId: 'tx:other'}));
+  await assertFails(purchase('outsider', {completedBy: 'mallory', financialReferenceId: 'tx:outsider'},
+    {purchasedBy: 'mallory'}));
+  await assertFails(purchase('no-link', {completedBy: 'bob'}, {source: null, sourceReferenceId: null}));
+});
+
+test('1B items cannot be added to an archived list but stay editable after list removal', async () => {
+  await seed('households/home', {status: 'active', memberIds: ['alice']});
+  await seed('household_lists/archived', listRow('archived', {status: 'archived'}));
+  await seed('household_lists/active', listRow('active'));
+  const alice = env.authenticatedContext('alice').firestore();
+  await assertFails(setDoc(doc(alice, 'household_list_items/archived-item'),
+    listItem('archived-item', {listId: 'archived'})));
+  await assertSucceeds(setDoc(doc(alice, 'household_list_items/active-item'),
+    listItem('active-item', {listId: 'active'})));
+  await unseed('household_lists/active');
+  await assertSucceeds(updateDoc(doc(alice, 'household_list_items/active-item'), {
+    displayName: 'Orphan', identityKey: 'orphan', updatedAt: T1,
+  }));
+  await assertSucceeds(deleteDoc(doc(alice, 'household_list_items/active-item')));
 });
 
 test('LIST update permits mutable fields while preserving identity and scope', async () => {
@@ -259,7 +489,7 @@ test('LIST update rejects scope, list, author, creation time, and mixed protecte
     mixed: {displayName: 'Allowed field', createdBy: 'mallory'},
   })) {
     await seed(`household_list_items/${id}`, listItem(id));
-    await assertFails(updateDoc(doc(alice, `household_list_items/${id}`), change));
+    await assertFails(updateDoc(doc(alice, `household_list_items/${id}`), {...change, updatedAt: T1}));
   }
 });
 
@@ -268,7 +498,7 @@ test('LIST update rejects a change to the item id', async () => {
   await seed('household_list_items/item-1', listItem('item-1'));
   const alice = env.authenticatedContext('alice').firestore();
   await assertFails(updateDoc(doc(alice, 'household_list_items/item-1'), {
-    id: 'item-2',
+    id: 'item-2', updatedAt: T1,
   }));
 });
 
@@ -277,9 +507,9 @@ test('LIST update rejects outsider and member removed from the household', async
   await seed('household_list_items/item-1', listItem('item-1'));
   const outsider = env.authenticatedContext('mallory').firestore();
   const alice = env.authenticatedContext('alice').firestore();
-  await assertFails(updateDoc(doc(outsider, 'household_list_items/item-1'), {displayName: 'Stolen'}));
+  await assertFails(updateDoc(doc(outsider, 'household_list_items/item-1'), {displayName: 'Stolen', updatedAt: T1}));
   await seed('households/home', {status: 'active', memberIds: ['bob']});
-  await assertFails(updateDoc(doc(alice, 'household_list_items/item-1'), {displayName: 'After removal'}));
+  await assertFails(updateDoc(doc(alice, 'household_list_items/item-1'), {displayName: 'After removal', updatedAt: T1}));
 });
 
 test('LIST delete permits a current member and rejects outsiders and other scopes', async () => {
@@ -300,36 +530,48 @@ test('T-G05 list items cannot be moved from an unauthorized scope into an author
   await seed('household_list_items/item-1', listItem('item-1', {scopeId: 'user:bob', listId: 'list-bob'}));
   const alice = env.authenticatedContext('alice').firestore();
   await assertFails(updateDoc(doc(alice, 'household_list_items/item-1'), {
-    scopeId: 'alice-home', listId: 'list-alice', title: 'Captured item',
+    scopeId: 'alice-home', listId: 'list-alice', title: 'Captured item', updatedAt: T1,
   }));
 });
 
 test('A02 Solo list conversion is denied atomically while existing shared lists remain usable', async () => {
   await seed('households/home', {status: 'active', memberIds: ['alice', 'bob']});
-  await seed('household_lists/solo', {id: 'solo', scopeId: 'user:alice', name: 'Private'});
-  await seed('household_lists/shared', {id: 'shared', scopeId: 'home', name: 'Shared'});
+  await seed('household_lists/solo', listRow('solo', {scopeId: 'user:alice', name: 'Private'}));
+  await seed('household_lists/shared', listRow('shared', {name: 'Shared'}));
   await seed('household_list_items/solo-item', listItem('solo-item', {
     scopeId: 'user:alice', listId: 'solo',
   }));
-  await seed('household_list_purchase_events/history', {
-    id: 'history', listId: 'solo', scopeId: 'user:alice', purchasedAt: 't0',
-  });
+  await seed('household_list_purchase_events/history', eventRow('history', {
+    itemId: 'solo-item', listId: 'solo', scopeId: 'user:alice',
+  }));
   const alice = env.authenticatedContext('alice').firestore();
   const bob = env.authenticatedContext('bob').firestore();
   const outsider = env.authenticatedContext('mallory').firestore();
   const batch = writeBatch(alice);
-  batch.update(doc(alice, 'household_lists/solo'), {scopeId: 'home'});
-  batch.update(doc(alice, 'household_list_items/solo-item'), {scopeId: 'home'});
+  batch.update(doc(alice, 'household_lists/solo'), {scopeId: 'home', updatedAt: T1});
+  batch.update(doc(alice, 'household_list_items/solo-item'), {scopeId: 'home', updatedAt: T1});
   batch.update(doc(alice, 'household_list_purchase_events/history'), {scopeId: 'home'});
   await assertFails(batch.commit());
   assert.equal((await getDoc(doc(alice, 'household_lists/solo'))).data().scopeId, 'user:alice');
   assert.equal((await getDoc(doc(alice, 'household_list_items/solo-item'))).data().scopeId, 'user:alice');
   assert.equal((await getDoc(doc(alice, 'household_list_purchase_events/history'))).data().scopeId, 'user:alice');
-  await assertSucceeds(updateDoc(doc(alice, 'household_lists/solo'), {name: 'Edited private'}));
-  await assertSucceeds(updateDoc(doc(bob, 'household_lists/shared'), {name: 'Edited shared'}));
+  await assertSucceeds(updateDoc(doc(alice, 'household_lists/solo'), {name: 'Edited private', updatedAt: T1}));
+  await assertSucceeds(updateDoc(doc(bob, 'household_lists/shared'), {name: 'Edited shared', updatedAt: T1}));
   await assertFails(getDoc(doc(outsider, 'household_lists/shared')));
   await seed('households/home', {status: 'active', memberIds: ['alice']});
-  await assertFails(updateDoc(doc(bob, 'household_lists/shared'), {name: 'Removed member'}));
+  await assertFails(updateDoc(doc(bob, 'household_lists/shared'), {name: 'Removed member', updatedAt: T2}));
+});
+
+test('1B only the Solo owner deletes a routine; shared routines are never deleted', async () => {
+  await seed('households/home', {status: 'active', memberIds: ['alice', 'bob']});
+  await seed('household_routines/solo', routineRow('solo', {scopeId: 'user:alice'}));
+  await seed('household_routines/shared', routineRow('shared'));
+  const alice = env.authenticatedContext('alice').firestore();
+  const bob = env.authenticatedContext('bob').firestore();
+  await assertFails(deleteDoc(doc(bob, 'household_routines/solo')));
+  await assertFails(deleteDoc(doc(alice, 'household_routines/shared')));
+  await assertFails(deleteDoc(doc(bob, 'household_routines/shared')));
+  await assertSucceeds(deleteDoc(doc(alice, 'household_routines/solo')));
 });
 
 for (const [testId, collectionPath, key, value, fixture] of [
@@ -448,14 +690,13 @@ test('T-Q17 Worker uses real Firestore REST results before sending a reminder', 
 
 test('T-G07 purchase events are append-only', async () => {
   await seed('households/home', {status: 'active', memberIds: ['alice']});
-  await seed('household_lists/list-1', {id: 'list-1', scopeId: 'home'});
-  await seed('household_list_items/item-1', listItem('item-1'));
-  const alice = env.authenticatedContext('alice').firestore();
-  await assertSucceeds(setDoc(doc(alice, 'household_list_purchase_events/event-1'), {
-    id: 'event-1', itemId: 'item-1', scopeId: 'home', listId: 'list-1',
-    actorId: 'alice', createdAt: 't0',
+  await seed('household_lists/list-1', listRow('list-1'));
+  await seed('household_list_items/item-1', listItem('item-1', {
+    status: 'purchased', completedAt: T1, completedBy: 'alice', updatedAt: T1,
   }));
-  await assertFails(updateDoc(doc(alice, 'household_list_purchase_events/event-1'), {actorId: 'bob'}));
+  const alice = env.authenticatedContext('alice').firestore();
+  await assertSucceeds(setDoc(doc(alice, 'household_list_purchase_events/event-1'), eventRow('event-1')));
+  await assertFails(updateDoc(doc(alice, 'household_list_purchase_events/event-1'), {purchasedBy: 'bob'}));
   await assertFails(deleteDoc(doc(alice, 'household_list_purchase_events/event-1')));
 });
 
@@ -1021,15 +1262,15 @@ test('Q-05 active owner reset freezes Solo writes without freezing another owner
   const alice = env.authenticatedContext('alice').firestore();
   const bob = env.authenticatedContext('bob').firestore();
   const mine = doc(alice, 'household_tasks/mine');
-  await assertSucceeds(setDoc(mine, {scopeId: 'user:alice'}));
+  await assertSucceeds(setDoc(mine, taskRow('mine', {scopeId: 'user:alice', scope: 'personal'})));
   await seed('personalFinancialResets/alice', {status: 'running'});
   await assertSucceeds(getDoc(mine));
-  await assertFails(setDoc(doc(alice, 'household_tasks/new'), {scopeId: 'user:alice'}));
-  await assertFails(updateDoc(mine, {title: 'changed'}));
+  await assertFails(setDoc(doc(alice, 'household_tasks/new'), taskRow('new', {scopeId: 'user:alice', scope: 'personal'})));
+  await assertFails(updateDoc(mine, {title: 'changed', updatedAt: T1}));
   await assertFails(deleteDoc(mine));
-  await assertSucceeds(setDoc(doc(bob, 'household_tasks/bob'), {scopeId: 'user:bob'}));
+  await assertSucceeds(setDoc(doc(bob, 'household_tasks/bob'), taskRow('bob', {scopeId: 'user:bob', scope: 'personal'})));
   await seed('personalFinancialResets/alice', {status: 'completed'});
-  await assertSucceeds(updateDoc(mine, {title: 'changed'}));
+  await assertSucceeds(updateDoc(mine, {title: 'changed', updatedAt: T2}));
   await assertSucceeds(deleteDoc(mine));
 });
 

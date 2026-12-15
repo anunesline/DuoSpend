@@ -6,6 +6,7 @@ import '../../domain/models/household_routine.dart';
 import '../../domain/models/household_task.dart';
 import '../../domain/models/household_list.dart';
 import '../../domain/models/household_list_item.dart';
+import '../../domain/models/household_timestamp.dart';
 import '../../domain/repositories/household_list_repository.dart';
 import '../../domain/repositories/household_routine_repository.dart';
 import '../../domain/repositories/household_task_repository.dart';
@@ -183,7 +184,7 @@ class HouseholdRoutinesController extends ChangeNotifier {
       _setError('Informe o nome da lista.');
       return null;
     }
-    final now = DateTime.now();
+    final now = HouseholdTimestamp.now();
     final list = HouseholdList(
       id: uuid.v4(),
       scopeId: scopeId,
@@ -298,7 +299,7 @@ class HouseholdRoutinesController extends ChangeNotifier {
       _setError('Informe o item da lista.');
       return null;
     }
-    final now = DateTime.now();
+    final now = HouseholdTimestamp.now();
     final item = HouseholdListItem(
       id: uuid.v4(),
       listId: list.id,
@@ -382,7 +383,31 @@ class HouseholdRoutinesController extends ChangeNotifier {
           ),
         );
       } else {
-        await listRepository.saveItem(updated);
+        // Un-checking keeps the append-only history and records a reversal
+        // of the purchase it cancels, so history and intelligence stop
+        // counting it. Without a recorded purchase there is nothing to revert.
+        final purchase = item.isPurchased
+            ? await _latestPurchaseOf(item)
+            : null;
+        if (purchase == null) {
+          await listRepository.saveItem(updated);
+        } else {
+          await listRepository.markItemPurchased(
+            item: updated,
+            event: HouseholdListItemPurchaseEvent(
+              id: uuid.v4(),
+              itemId: item.id,
+              listId: item.listId,
+              scopeId: item.scopeId,
+              displayName: item.displayName,
+              identityKey: item.identityKey,
+              purchasedAt: now,
+              purchasedBy: _emptyToNull(completedBy),
+              source: HouseholdListItemPurchaseEvent.reversalSource,
+              revertsEventId: purchase.id,
+            ),
+          );
+        }
       }
       _replaceListItem(updated);
       notifyListeners();
@@ -391,6 +416,20 @@ class HouseholdRoutinesController extends ChangeNotifier {
       _setError('Não foi possível atualizar o item.');
       return false;
     }
+  }
+
+  Future<HouseholdListItemPurchaseEvent?> _latestPurchaseOf(
+    HouseholdListItem item,
+  ) async {
+    final events = await listRepository.getPurchaseEventsByList(
+      scopeId: item.scopeId,
+      listId: item.listId,
+    );
+    final purchases = HouseholdListItemPurchaseEvent.effective(
+      events,
+    ).where((event) => event.itemId == item.id).toList()
+      ..sort((a, b) => b.purchasedAt.compareTo(a.purchasedAt));
+    return purchases.isEmpty ? null : purchases.first;
   }
 
   Future<bool> deleteListItem(HouseholdListItem item) async {
@@ -427,7 +466,7 @@ class HouseholdRoutinesController extends ChangeNotifier {
       _setError('A recorrência deve ser maior que zero dias.');
       return null;
     }
-    final now = DateTime.now();
+    final now = HouseholdTimestamp.now();
     final task = HouseholdTask(
       id: uuid.v4(),
       scopeId: scopeId,
@@ -481,6 +520,14 @@ class HouseholdRoutinesController extends ChangeNotifier {
       _setError('Apenas tarefas pendentes podem ser editadas.');
       return null;
     }
+    final requestedScopeId = _emptyToNull(scopeId);
+    if ((requestedScopeId != null && requestedScopeId != task.scopeId) ||
+        (scope != null && scope != task.scope)) {
+      _setError(
+        'O contexto da tarefa (Pessoal ou Compartilhada) não muda depois de criada.',
+      );
+      return null;
+    }
     final normalizedTitle = title.trim();
     if (normalizedTitle.isEmpty) {
       _setError('Informe o nome da tarefa.');
@@ -493,8 +540,8 @@ class HouseholdRoutinesController extends ChangeNotifier {
 
     final updated = HouseholdTask(
       id: task.id,
-      scopeId: _emptyToNull(scopeId) ?? task.scopeId,
-      scope: scope ?? task.scope,
+      scopeId: task.scopeId,
+      scope: task.scope,
       title: normalizedTitle,
       notes: _emptyToNull(notes),
       assigneeId: _emptyToNull(assigneeId),
@@ -555,7 +602,7 @@ class HouseholdRoutinesController extends ChangeNotifier {
     )) {
       return null;
     }
-    final now = DateTime.now();
+    final now = HouseholdTimestamp.now();
     final routine = HouseholdRoutine(
       id: uuid.v4(),
       scopeId: scopeId,
@@ -567,8 +614,7 @@ class HouseholdRoutinesController extends ChangeNotifier {
     );
     try {
       _clearMessages();
-      await routineRepository.saveRoutine(routine);
-      final firstTask = await routineService.startRoutine(
+      final firstTask = await routineService.createRoutine(
         routine: routine,
         scope: scope,
         startsAt: startsAt,

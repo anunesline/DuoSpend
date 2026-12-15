@@ -563,4 +563,26 @@ void main() {
     await capture('shared-detail');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('editar tarefa mostra o contexto fixo, sem alternância Solo/Nós', (
+    tester,
+  ) async {
+    final h = _Harness();
+    await h.seed();
+    await _pump(tester, h);
+    final taskMenu = find.byTooltip('Opções da tarefa Organizar documentos');
+    await tester.scrollUntilVisible(
+      taskMenu,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(taskMenu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Editar tarefa').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Pessoal · definido na criação'), findsOneWidget);
+    expect(find.byType(SegmentedButton<HouseholdTaskScope>), findsNothing);
+    expect(find.text('Compartilhada'), findsNothing);
+  });
 }

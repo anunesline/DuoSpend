@@ -3,7 +3,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../domain/models/household_task.dart';
 import '../../domain/repositories/household_task_repository.dart';
 
-class FirestoreHouseholdTaskRepository implements HouseholdTaskRepository {
+class FirestoreHouseholdTaskRepository
+    implements HouseholdTaskRepository, HouseholdTaskCompletionStore {
   final FirebaseFirestore firestore;
 
   FirestoreHouseholdTaskRepository({FirebaseFirestore? firestore})
@@ -16,6 +17,42 @@ class FirestoreHouseholdTaskRepository implements HouseholdTaskRepository {
   Future<void> saveTask(HouseholdTask task) async {
     await _collection.doc(task.id).set(task.toMap());
   }
+
+  @override
+  Future<HouseholdTaskCompletionCommit> commitCompletion({
+    required String taskId,
+    required HouseholdTask Function(HouseholdTask current) complete,
+    HouseholdTask? next,
+  }) => firestore.runTransaction((transaction) async {
+    final taskReference = _collection.doc(taskId);
+    final nextReference = next == null ? null : _collection.doc(next.id);
+    // Every read happens before the first write of the transaction.
+    final snapshot = await transaction.get(taskReference);
+    final nextSnapshot = nextReference == null
+        ? null
+        : await transaction.get(nextReference);
+    final data = snapshot.data();
+    if (!snapshot.exists || data == null) {
+      throw StateError('Household task not found: $taskId');
+    }
+    final current = HouseholdTask.fromMap(data);
+    if (!current.isPending) {
+      return const HouseholdTaskCompletionCommit(completed: false);
+    }
+    transaction.set(taskReference, complete(current).toMap());
+    if (next == null) {
+      return const HouseholdTaskCompletionCommit(completed: true);
+    }
+    final storedNext = nextSnapshot?.data();
+    if (nextSnapshot != null && nextSnapshot.exists && storedNext != null) {
+      return HouseholdTaskCompletionCommit(
+        completed: true,
+        next: HouseholdTask.fromMap(storedNext),
+      );
+    }
+    transaction.set(nextReference!, next.toMap());
+    return HouseholdTaskCompletionCommit(completed: true, next: next);
+  });
 
   @override
   Future<void> deleteTask(String taskId) => _collection.doc(taskId).delete();

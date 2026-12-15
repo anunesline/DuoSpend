@@ -16,12 +16,19 @@ class HouseholdRoutineService {
     this.uuid = const Uuid(),
   });
 
+  /// Stable id of the task that follows [previousTaskId] (next routine step,
+  /// next routine cycle or next recurrence). Two devices completing the same
+  /// task therefore converge on one follow-up instead of creating duplicates.
+  String followUpTaskId(String previousTaskId) => uuid.v5(
+    Namespace.url.value,
+    'orbit:household_task:follow_up:$previousTaskId',
+  );
+
   Future<HouseholdTask> startRoutine({
     required HouseholdRoutine routine,
     required HouseholdTaskScope scope,
     required DateTime startsAt,
   }) async {
-    final firstStep = routine.stepAt(0)!;
     final existing = await taskRepository.findPendingRoutineStep(
       routineId: routine.id,
       stepIndex: 0,
@@ -29,16 +36,52 @@ class HouseholdRoutineService {
     );
     if (existing != null) return existing;
 
-    final task = _buildTask(
+    final task = firstTaskFor(
       routine: routine,
-      step: firstStep,
-      stepIndex: 0,
       scope: scope,
-      dueAt: startsAt,
-      createdAt: startsAt,
+      startsAt: startsAt,
     );
     await taskRepository.saveTask(task);
     return task;
+  }
+
+  /// First occurrence of a routine, without persisting it.
+  HouseholdTask firstTaskFor({
+    required HouseholdRoutine routine,
+    required HouseholdTaskScope scope,
+    required DateTime startsAt,
+  }) => _buildTask(
+    id: uuid.v4(),
+    routine: routine,
+    step: routine.stepAt(0)!,
+    stepIndex: 0,
+    scope: scope,
+    dueAt: startsAt,
+    createdAt: startsAt,
+  );
+
+  /// Saves a new routine and its first occurrence together when the store
+  /// supports it, so a routine is never left without its first step.
+  Future<HouseholdTask> createRoutine({
+    required HouseholdRoutine routine,
+    required HouseholdTaskScope scope,
+    required DateTime startsAt,
+  }) async {
+    final store = routineRepository;
+    if (store is HouseholdRoutineCreationStore) {
+      final firstTask = firstTaskFor(
+        routine: routine,
+        scope: scope,
+        startsAt: startsAt,
+      );
+      await (store as HouseholdRoutineCreationStore).createRoutineWithFirstTask(
+        routine: routine,
+        firstTask: firstTask,
+      );
+      return firstTask;
+    }
+    await routineRepository.saveRoutine(routine);
+    return startRoutine(routine: routine, scope: scope, startsAt: startsAt);
   }
 
   Future<HouseholdTask?> completeTask({
@@ -50,101 +93,123 @@ class HouseholdRoutineService {
     if (task == null) throw StateError('Household task not found: $taskId');
     if (!task.isPending) return null;
 
-    await taskRepository.saveTask(
-      task.complete(completedAt, completedByUserId: completedByUserId),
-    );
+    final plan = await _planFollowUp(task: task, completedAt: completedAt);
+    HouseholdTask complete(HouseholdTask current) =>
+        current.complete(completedAt, completedByUserId: completedByUserId);
 
+    final store = taskRepository;
+    if (store is HouseholdTaskCompletionStore) {
+      final commit = await (store as HouseholdTaskCompletionStore)
+          .commitCompletion(
+            taskId: task.id,
+            complete: complete,
+            next: plan.create,
+          );
+      if (!commit.completed) return null;
+      return commit.next ?? plan.existing;
+    }
+
+    await taskRepository.saveTask(complete(task));
+    final next = plan.create;
+    if (next != null) {
+      final stored = await taskRepository.getTaskById(next.id);
+      if (stored != null) return stored;
+      await taskRepository.saveTask(next);
+    }
+    return next ?? plan.existing;
+  }
+
+  /// Decides what follows [task]: an already pending occurrence to reuse
+  /// ([existing]) or a new task to create atomically with the completion.
+  Future<({HouseholdTask? existing, HouseholdTask? create})> _planFollowUp({
+    required HouseholdTask task,
+    required DateTime completedAt,
+  }) async {
+    const none = (existing: null, create: null);
     if (!task.belongsToRoutine) {
-      if (!task.isRecurring) return null;
+      if (!task.isRecurring) return none;
       final nextDueAt = completedAt.add(Duration(days: task.repeatEveryDays!));
-      final nextTask = HouseholdTask(
-        id: uuid.v4(),
-        scopeId: task.scopeId,
-        scope: task.scope,
-        title: task.title,
-        notes: task.notes,
-        assigneeId: task.assigneeId,
-        status: HouseholdTaskStatus.pending,
-        dueAt: nextDueAt,
-        repeatEveryDays: task.repeatEveryDays,
-        listId: task.listId,
-        taskCategory: task.taskCategory,
-        reminderMinutesBefore: task.reminderMinutesBefore,
-        createdAt: completedAt,
-        updatedAt: completedAt,
-        previousTaskId: task.id,
+      return (
+        existing: null,
+        create: HouseholdTask(
+          id: followUpTaskId(task.id),
+          scopeId: task.scopeId,
+          scope: task.scope,
+          title: task.title,
+          notes: task.notes,
+          assigneeId: task.assigneeId,
+          status: HouseholdTaskStatus.pending,
+          dueAt: nextDueAt,
+          repeatEveryDays: task.repeatEveryDays,
+          listId: task.listId,
+          taskCategory: task.taskCategory,
+          reminderMinutesBefore: task.reminderMinutesBefore,
+          createdAt: completedAt.toUtc(),
+          updatedAt: completedAt,
+          previousTaskId: task.id,
+        ),
       );
-      await taskRepository.saveTask(nextTask);
-      return nextTask;
     }
 
     final routine = await routineRepository.getRoutineById(task.routineId!);
-    if (routine == null) return null;
+    if (routine == null) return none;
 
     final currentStepIndex = task.routineStepIndex!;
     final nextStep = routine.nextStepAfter(currentStepIndex);
     if (nextStep != null) {
-      return _createNextStepIfNeeded(
-        routine: routine,
-        task: task,
-        step: nextStep,
+      final existing = await taskRepository.findPendingRoutineStep(
+        routineId: routine.id,
         stepIndex: currentStepIndex + 1,
-        completedAt: completedAt,
+        scopeId: task.scopeId,
+      );
+      if (existing != null && existing.id != task.id) {
+        return (existing: existing, create: null);
+      }
+      return (
+        existing: null,
+        create: _buildTask(
+          id: followUpTaskId(task.id),
+          routine: routine,
+          step: nextStep,
+          stepIndex: currentStepIndex + 1,
+          scope: task.scope,
+          dueAt: completedAt.add(nextStep.delayAfterPrevious),
+          createdAt: completedAt,
+          previousTaskId: task.id,
+        ),
       );
     }
 
-    if (!routine.isRecurring) return null;
+    if (!routine.isRecurring) return none;
 
     final existingFirst = await taskRepository.findPendingRoutineStep(
       routineId: routine.id,
       stepIndex: 0,
       scopeId: task.scopeId,
     );
-    if (existingFirst != null) return existingFirst;
+    // The task being completed is still pending at planning time; it is
+    // never its own follow-up (single-step recurring routines).
+    if (existingFirst != null && existingFirst.id != task.id) {
+      return (existing: existingFirst, create: null);
+    }
 
-    final firstStep = routine.stepAt(0)!;
-    final dueAt = completedAt.add(Duration(days: routine.repeatEveryDays!));
-    final nextCycle = _buildTask(
-      routine: routine,
-      step: firstStep,
-      stepIndex: 0,
-      scope: task.scope,
-      dueAt: dueAt,
-      createdAt: completedAt,
-      previousTaskId: task.id,
+    return (
+      existing: null,
+      create: _buildTask(
+        id: followUpTaskId(task.id),
+        routine: routine,
+        step: routine.stepAt(0)!,
+        stepIndex: 0,
+        scope: task.scope,
+        dueAt: completedAt.add(Duration(days: routine.repeatEveryDays!)),
+        createdAt: completedAt,
+        previousTaskId: task.id,
+      ),
     );
-    await taskRepository.saveTask(nextCycle);
-    return nextCycle;
-  }
-
-  Future<HouseholdTask> _createNextStepIfNeeded({
-    required HouseholdRoutine routine,
-    required HouseholdTask task,
-    required HouseholdRoutineStep step,
-    required int stepIndex,
-    required DateTime completedAt,
-  }) async {
-    final existing = await taskRepository.findPendingRoutineStep(
-      routineId: routine.id,
-      stepIndex: stepIndex,
-      scopeId: task.scopeId,
-    );
-    if (existing != null) return existing;
-
-    final nextTask = _buildTask(
-      routine: routine,
-      step: step,
-      stepIndex: stepIndex,
-      scope: task.scope,
-      dueAt: completedAt.add(step.delayAfterPrevious),
-      createdAt: completedAt,
-      previousTaskId: task.id,
-    );
-    await taskRepository.saveTask(nextTask);
-    return nextTask;
   }
 
   HouseholdTask _buildTask({
+    required String id,
     required HouseholdRoutine routine,
     required HouseholdRoutineStep step,
     required int stepIndex,
@@ -154,7 +219,7 @@ class HouseholdRoutineService {
     String? previousTaskId,
   }) {
     return HouseholdTask(
-      id: uuid.v4(),
+      id: id,
       scopeId: routine.scopeId,
       scope: scope,
       title: step.title,
@@ -162,7 +227,7 @@ class HouseholdRoutineService {
       assigneeId: step.assigneeId,
       status: HouseholdTaskStatus.pending,
       dueAt: dueAt,
-      createdAt: createdAt,
+      createdAt: createdAt.toUtc(),
       updatedAt: createdAt,
       routineId: routine.id,
       routineStepIndex: stepIndex,
