@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/design_system/duo_colors.dart';
 import '../../domain/models/household_task.dart';
+import '../../domain/models/household_task_event.dart';
 import '../../domain/services/household_scope_id.dart';
 import '../controllers/household_routines_controller.dart';
 import '../widgets/routines_context_menu.dart';
@@ -13,6 +14,7 @@ class HouseholdTaskDetailPage extends StatelessWidget {
   final Future<void> Function()? onEdit;
   final Future<void> Function()? onCancel;
   final Future<void> Function()? onRemind;
+  final Future<void> Function()? onReopen;
 
   const HouseholdTaskDetailPage({
     super.key,
@@ -22,6 +24,7 @@ class HouseholdTaskDetailPage extends StatelessWidget {
     this.onEdit,
     this.onCancel,
     this.onRemind,
+    this.onReopen,
   });
 
   bool get _isShared => task.scope == HouseholdTaskScope.shared;
@@ -113,6 +116,7 @@ class HouseholdTaskDetailPage extends StatelessWidget {
               onEdit: onEdit,
               onCancel: onCancel,
               onDelete: _canDelete ? () => _deleteTask(context) : null,
+              onReopen: onReopen,
             ),
             Expanded(
               child: ListView(
@@ -217,6 +221,11 @@ class HouseholdTaskDetailPage extends StatelessWidget {
                     canRemindPartner: canRemindPartner,
                     onRemind: onRemind,
                   ),
+                  _ReopenHistory(
+                    controller: controller,
+                    task: task,
+                    memberName: _memberNameFor,
+                  ),
                   if (task.isPending && !task.isManuallyMarkedOverdue) ...[
                     const SizedBox(height: 12),
                     _OverdueAction(
@@ -237,11 +246,13 @@ class _DetailHeader extends StatelessWidget {
   final Future<void> Function()? onEdit;
   final Future<void> Function()? onCancel;
   final Future<void> Function()? onDelete;
+  final Future<void> Function()? onReopen;
 
   const _DetailHeader({
     required this.onEdit,
     required this.onCancel,
     required this.onDelete,
+    this.onReopen,
   });
 
   @override
@@ -255,7 +266,10 @@ class _DetailHeader extends StatelessWidget {
           icon: const Icon(Icons.arrow_back_rounded, size: 22),
         ),
         const Spacer(),
-        if (onEdit != null || onCancel != null || onDelete != null)
+        if (onEdit != null ||
+            onCancel != null ||
+            onDelete != null ||
+            onReopen != null)
           RoutinesContextMenu(
             tooltip: 'Mais opções',
             onSelected: (value) async {
@@ -265,8 +279,24 @@ class _DetailHeader extends StatelessWidget {
                 if (context.mounted) Navigator.pop(context);
               }
               if (value == 'delete' && onDelete != null) await onDelete!();
+              if (value == 'reopen' && onReopen != null && context.mounted) {
+                final confirmed = await _confirmReopen(context);
+                if (confirmed && context.mounted) {
+                  await onReopen!();
+                  if (context.mounted) Navigator.pop(context);
+                }
+              }
             },
             items: [
+              if (onReopen != null)
+                const PopupMenuItem(
+                  value: 'reopen',
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.replay_rounded),
+                    title: Text('Reabrir tarefa'),
+                  ),
+                ),
               if (onEdit != null)
                 const PopupMenuItem(
                   value: 'edit',
@@ -831,7 +861,8 @@ String _timeLabel(DateTime date) {
   return '$hour:$minute';
 }
 
-String _shortEventDate(DateTime date) {
+String _shortEventDate(DateTime value) {
+  final date = value.toLocal();
   final day = date.day.toString().padLeft(2, '0');
   final month = date.month.toString().padLeft(2, '0');
   final hour = date.hour.toString().padLeft(2, '0');
@@ -880,4 +911,111 @@ String _durationBeforeLabel(int minutes) {
     return '$hours h antes';
   }
   return '${minutes}min antes';
+}
+
+Future<bool> _confirmReopen(BuildContext context) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Reabrir tarefa?'),
+      content: const Text(
+        'A tarefa volta para pendentes e a conclusão anterior fica registrada '
+        'no histórico. Se a próxima etapa ainda não foi iniciada, ela será '
+        'removida e criada de novo quando a tarefa for concluída.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Reabrir'),
+        ),
+      ],
+    ),
+  );
+  return confirmed == true;
+}
+
+/// Append-only reopen history: one line per reopen, oldest first.
+class _ReopenHistory extends StatefulWidget {
+  final HouseholdRoutinesController controller;
+  final HouseholdTask task;
+  final String? Function(String? id) memberName;
+
+  const _ReopenHistory({
+    required this.controller,
+    required this.task,
+    required this.memberName,
+  });
+
+  @override
+  State<_ReopenHistory> createState() => _ReopenHistoryState();
+}
+
+class _ReopenHistoryState extends State<_ReopenHistory> {
+  late final Future<List<HouseholdTaskEvent>> _events;
+
+  @override
+  void initState() {
+    super.initState();
+    _events = widget.task.reopenCount == 0
+        ? Future.value(const [])
+        : widget.controller.loadTaskHistory(widget.task);
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<HouseholdTaskEvent>>(
+    future: _events,
+    builder: (context, snapshot) {
+      final events = snapshot.data ?? const [];
+      if (events.isEmpty) return const SizedBox.shrink();
+      return Container(
+        margin: const EdgeInsets.only(top: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: DuoColors.orbitCardSurface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: DuoColors.orbitBorder.withValues(alpha: .52),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Histórico de reaberturas',
+              style: TextStyle(
+                color: DuoColors.orbitTextPrimary,
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            for (final event in events) ...[
+              const SizedBox(height: 10),
+              Text(
+                _reopenLine(event),
+                style: const TextStyle(
+                  color: DuoColors.orbitTextSecondary,
+                  fontSize: 12.5,
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    },
+  );
+
+  String _reopenLine(HouseholdTaskEvent event) {
+    final actor = widget.memberName(event.actorUserId) ?? 'Membro da casa';
+    final completedAt = event.previousCompletedAtValue;
+    final completedBy = widget.memberName(event.previousCompletedByUserId);
+    final previous = completedAt == null
+        ? ''
+        : ' · concluída antes em ${_shortEventDate(completedAt)}'
+              '${completedBy == null ? '' : ' por $completedBy'}';
+    return 'Reaberta por $actor em ${_shortEventDate(event.createdAt)}$previous';
+  }
 }

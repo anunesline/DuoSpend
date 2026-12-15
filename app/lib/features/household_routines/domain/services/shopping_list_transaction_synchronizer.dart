@@ -1,4 +1,3 @@
-import 'dart:convert';
 
 import '../../data/repositories/firestore_household_list_repository.dart';
 import '../models/household_list_item.dart';
@@ -127,7 +126,13 @@ class ShoppingListTransactionSynchronizer
           ? 'position-$index'
           : purchasedItem.id.trim();
       final sourceReferenceId = '$transactionId:$stableItemId';
-      final eventId = 'financial_${base64Url.encode(utf8.encode(sourceReferenceId))}';
+      // Deterministic and derivable by the Firestore rules (A02/1B): a purchase
+      // attributed to the paying partner is checked against this event, which
+      // is itself checked against the real transaction.
+      final eventId = HouseholdListItemPurchaseEvent.financialIdFor(
+        transactionId: transactionId,
+        listItemId: item.id,
+      );
       final changed = await repository.markItemPurchasedFromFinancialTransaction(
         item: item.markPurchased(
           at: purchasedAt,

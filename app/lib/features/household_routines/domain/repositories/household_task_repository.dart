@@ -1,4 +1,5 @@
 import '../models/household_task.dart';
+import '../models/household_task_event.dart';
 
 abstract class HouseholdTaskRepository {
   Future<void> saveTask(HouseholdTask task);
@@ -36,5 +37,46 @@ abstract class HouseholdTaskCompletionStore {
     required String taskId,
     required HouseholdTask Function(HouseholdTask current) complete,
     HouseholdTask? next,
+  });
+}
+
+/// Why a reopen did not happen.
+enum HouseholdTaskReopenRefusal { notCompleted, followUpAdvanced }
+
+class HouseholdTaskReopenCommit {
+  final HouseholdTask? task;
+  final HouseholdTaskEvent? event;
+  final List<String> removedFollowUpIds;
+  final HouseholdTaskReopenRefusal? refusal;
+
+  const HouseholdTaskReopenCommit.reopened({
+    required HouseholdTask this.task,
+    required HouseholdTaskEvent this.event,
+    this.removedFollowUpIds = const [],
+  }) : refusal = null;
+
+  const HouseholdTaskReopenCommit.refused(HouseholdTaskReopenRefusal this.refusal)
+    : task = null,
+      event = null,
+      removedFollowUpIds = const [];
+
+  bool get reopened => refusal == null;
+}
+
+/// Optional capability: reopens a completed task and appends its history
+/// entry in one atomic write, removing a follow-up (next step/occurrence)
+/// that is still pending. Refuses when a follow-up already advanced.
+abstract class HouseholdTaskHistoryStore {
+  Future<HouseholdTaskReopenCommit> commitReopen({
+    required String taskId,
+    required Iterable<String> followUpCandidateIds,
+    required String actorUserId,
+    required DateTime at,
+  });
+
+  /// Append-only history of [taskId], oldest first.
+  Future<List<HouseholdTaskEvent>> getTaskEvents({
+    required String taskId,
+    required String scopeId,
   });
 }

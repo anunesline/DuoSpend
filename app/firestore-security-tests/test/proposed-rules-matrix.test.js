@@ -392,65 +392,89 @@ test('A02 list item and append-only event links reject absent or cross-scope par
   await assertFails(deleteDoc(doc(alice, 'household_list_purchase_events/linked-event')));
 });
 
-test('1B un-checking a purchase appends a reverted event for that purchase', async () => {
+test('1B un-checking a purchase appends one reverted event for that purchase', async () => {
   await seed('households/home', {status: 'active', memberIds: ['alice', 'bob']});
   await seed('household_lists/list-1', listRow('list-1'));
   await seed('household_list_items/item-1', listItem('item-1', {
     status: 'purchased', completedAt: T1, completedBy: 'alice', updatedAt: T1,
   }));
   await seed('household_list_purchase_events/purchase', eventRow('purchase'));
+  await seed('household_list_purchase_events/other-purchase', eventRow('other-purchase', {itemId: 'item-2'}));
   const alice = env.authenticatedContext('alice').firestore();
-  const pending = {status: 'pending', completedAt: null, completedBy: null, updatedAt: T2};
-  const reverted = (id, overrides = {}) => eventRow(id, {
+  const bob = env.authenticatedContext('bob').firestore();
+  const pending = (updatedAt) => ({status: 'pending', completedAt: null, completedBy: null, updatedAt});
+  const reverted = (overrides = {}) => eventRow('reverted_purchase', {
     purchasedAt: T2, source: 'reverted', revertsEventId: 'purchase', ...overrides,
   });
+  const undo = (db, id, event, updatedAt = T2) => {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'household_list_items/item-1'), pending(updatedAt));
+    batch.set(doc(db, `household_list_purchase_events/${id}`), event);
+    return batch.commit();
+  };
   // The item must go back to pending in the same write.
-  await assertFails(setDoc(doc(alice, 'household_list_purchase_events/still-purchased'),
-    reverted('still-purchased')));
-  for (const [id, overrides] of [
-    ['missing-target', {revertsEventId: 'missing'}],
-    ['no-target', {revertsEventId: null}],
-    ['forged-actor', {purchasedBy: 'bob'}],
-    ['other-item', {revertsEventId: 'other'}],
-  ]) {
-    const batch = writeBatch(alice);
-    batch.update(doc(alice, 'household_list_items/item-1'), pending);
-    batch.set(doc(alice, `household_list_purchase_events/${id}`), reverted(id, overrides));
-    await assertFails(batch.commit());
-  }
-  const undo = writeBatch(alice);
-  undo.update(doc(alice, 'household_list_items/item-1'), pending);
-  undo.set(doc(alice, 'household_list_purchase_events/undo'), reverted('undo'));
-  await assertSucceeds(undo.commit());
+  await assertFails(setDoc(doc(alice, 'household_list_purchase_events/reverted_purchase'), reverted()));
+  for (const [id, event] of [
+    ['random-id', reverted({id: 'random-id'})],
+    ['reverted_missing', reverted({id: 'reverted_missing', revertsEventId: 'missing'})],
+    ['reverted_purchase', reverted({revertsEventId: null})],
+    ['reverted_purchase', reverted({purchasedBy: 'bob'})],
+    ['reverted_other-purchase', reverted({id: 'reverted_other-purchase', revertsEventId: 'other-purchase'})],
+  ]) await assertFails(undo(alice, id, event));
+  await assertSucceeds(undo(alice, 'reverted_purchase', reverted()));
+  // A second device reverting the same purchase cannot add a second event.
+  await assertFails(undo(bob, 'reverted_purchase', reverted({purchasedBy: 'bob'}), T3));
   // A reverted event cannot itself be reverted.
-  await seed('household_list_items/item-1', listItem('item-1', {status: 'pending', updatedAt: T2}));
-  await assertFails(setDoc(doc(alice, 'household_list_purchase_events/undo-undo'),
-    reverted('undo-undo', {revertsEventId: 'undo'})));
+  await assertFails(setDoc(doc(alice, 'household_list_purchase_events/reverted_reverted_purchase'),
+    reverted({id: 'reverted_reverted_purchase', revertsEventId: 'reverted_purchase'})));
 });
 
-test('1B a purchase linked to a financial transaction may name the paying member', async () => {
-  await seed('households/home', {status: 'active', memberIds: ['alice', 'bob']});
+test('1B a purchase names the paying partner only when a real shared transaction proves it', async () => {
+  await seed('households/home', {status: 'active', memberIds: ['alice', 'bob'], walletId: 'w-home'});
+  await seed('wallets/w-home', {type: 'shared', ownerId: 'alice', memberIds: ['alice', 'bob']});
+  await seed('wallets/w-home/transactions/tx-bob', {paidByMemberId: 'bob', walletId: 'w-home'});
+  await seed('wallets/w-home/transactions/tx-alice', {paidByMemberId: 'alice', walletId: 'w-home'});
+  await seed('wallets/w-other', {type: 'shared', ownerId: 'mallory', memberIds: ['mallory', 'bob']});
+  await seed('wallets/w-other/transactions/tx-other', {paidByMemberId: 'bob', walletId: 'w-other'});
   await seed('household_lists/list-1', listRow('list-1'));
   const alice = env.authenticatedContext('alice').firestore();
-  const purchase = (id, itemChange, eventOverrides) => {
+  const purchase = (itemId, transactionId, payer, {eventId, itemChange = {}, eventChange = {}} = {}) => {
+    const reference = `${transactionId}:receipt-line`;
+    const id = eventId ?? `financial:${transactionId}:${itemId}`;
     const batch = writeBatch(alice);
-    batch.update(doc(alice, `household_list_items/${id}`), {
-      status: 'purchased', completedAt: T1, updatedAt: T1, ...itemChange,
+    batch.update(doc(alice, `household_list_items/${itemId}`), {
+      status: 'purchased', completedAt: T1, completedBy: payer,
+      financialReferenceId: reference, updatedAt: T1, ...itemChange,
     });
     batch.set(doc(alice, `household_list_purchase_events/${id}`), eventRow(id, {
-      itemId: id, purchasedBy: 'bob', source: 'financialTransaction',
-      sourceReferenceId: `tx:${id}`, ...eventOverrides,
+      itemId, purchasedBy: payer, source: 'financialTransaction',
+      sourceReferenceId: reference, ...eventChange,
     }));
     return batch.commit();
   };
-  for (const id of ['paid-by-bob', 'wrong-ref', 'outsider', 'no-link']) {
-    await seed(`household_list_items/${id}`, listItem(id));
-  }
-  await assertSucceeds(purchase('paid-by-bob', {completedBy: 'bob', financialReferenceId: 'tx:paid-by-bob'}));
-  await assertFails(purchase('wrong-ref', {completedBy: 'bob', financialReferenceId: 'tx:other'}));
-  await assertFails(purchase('outsider', {completedBy: 'mallory', financialReferenceId: 'tx:outsider'},
-    {purchasedBy: 'mallory'}));
-  await assertFails(purchase('no-link', {completedBy: 'bob'}, {source: null, sourceReferenceId: null}));
+  const items = ['paid-by-bob', 'self', 'no-transaction', 'wrong-payer', 'other-wallet',
+    'outsider', 'wrong-id', 'ref-mismatch', 'item-forged', 'manual-forged'];
+  for (const id of items) await seed(`household_list_items/${id}`, listItem(id));
+  // The real transaction paid by Bob lets Alice record Bob as the buyer.
+  await assertSucceeds(purchase('paid-by-bob', 'tx-bob', 'bob'));
+  // Recording oneself as the buyer needs no transaction lookup.
+  await assertSucceeds(purchase('self', 'tx-anything', 'alice'));
+  await assertFails(purchase('no-transaction', 'tx-missing', 'bob'));
+  await assertFails(purchase('wrong-payer', 'tx-alice', 'bob'));
+  await assertFails(purchase('other-wallet', 'tx-other', 'bob'));
+  await assertFails(purchase('outsider', 'tx-bob', 'mallory'));
+  await assertFails(purchase('wrong-id', 'tx-bob', 'bob', {eventId: 'financial_legacy-base64'}));
+  await assertFails(purchase('ref-mismatch', 'tx-bob', 'bob', {itemChange: {financialReferenceId: 'tx-bob:other'}}));
+  // The item cannot name Bob unless the validated event names Bob too.
+  await assertFails(purchase('item-forged', 'tx-alice', 'alice', {itemChange: {completedBy: 'bob'}}));
+  // A manual purchase (no transaction) can only name the caller.
+  const manual = writeBatch(alice);
+  manual.update(doc(alice, 'household_list_items/manual-forged'), {
+    status: 'purchased', completedAt: T1, completedBy: 'bob', updatedAt: T1,
+  });
+  manual.set(doc(alice, 'household_list_purchase_events/manual-forged'),
+    eventRow('manual-forged', {itemId: 'manual-forged', purchasedBy: 'bob'}));
+  await assertFails(manual.commit());
 });
 
 test('1B items cannot be added to an archived list but stay editable after list removal', async () => {
@@ -1293,4 +1317,145 @@ test('administrative catalog collections are inaccessible to clients', async () 
   await assertFails(getDoc(doc(alice, 'catalogReviewQueue/r1')));
   await assertFails(setDoc(doc(alice, 'catalogReviewQueue/r1'), {status: 'approved'}));
   await assertFails(getDoc(doc(alice, 'catalogModerationAudit/a1')));
+});
+
+test('1B reopen writes completed → pending with one append-only history entry', async () => {
+  await seed('households/home', {status: 'active', memberIds: ['alice', 'bob']});
+  await seed('household_tasks/done', taskRow('done', {
+    status: 'completed', completedAt: T0, completedByUserId: 'bob',
+  }));
+  const alice = env.authenticatedContext('alice').firestore();
+  const bob = env.authenticatedContext('bob').firestore();
+  const outsider = env.authenticatedContext('mallory').firestore();
+  const at = (n) => `2026-11-21T1${n}:00:00.000Z`;
+  const taskChange = (n, actor, overrides = {}) => ({
+    status: 'pending', completedAt: null, completedByUserId: null,
+    reopenCount: n, reopenedAt: at(n), reopenedByUserId: actor, updatedAt: at(n), ...overrides,
+  });
+  const entry = (n, actor, previous, overrides = {}) => ({
+    id: `reopen_done_${n}`, taskId: 'done', scopeId: 'home', type: 'reopened', sequence: n,
+    previousCompletedAt: previous.at, previousCompletedByUserId: previous.by,
+    actorUserId: actor, createdAt: at(n), ...overrides,
+  });
+  const reopen = (db, n, actor, previous, task = {}, history = {}) => {
+    const event = entry(n, actor, previous, history);
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'household_tasks/done'), taskChange(n, actor, task));
+    batch.set(doc(db, `household_task_events/${event.id}`), event);
+    return batch.commit();
+  };
+  const first = {at: T0, by: 'bob'};
+  // Neither half alone is accepted.
+  await assertFails(updateDoc(doc(alice, 'household_tasks/done'), taskChange(1, 'alice')));
+  await assertFails(setDoc(doc(alice, 'household_task_events/reopen_done_1'), entry(1, 'alice', first)));
+  for (const [task, history] of [
+    [{reopenCount: 2}, {id: 'reopen_done_2', sequence: 2}],
+    [{reopenedByUserId: 'bob'}, {}],
+    [{}, {actorUserId: 'bob'}],
+    [{completedAt: T0}, {}],
+    [{completedByUserId: 'bob'}, {}],
+    [{}, {previousCompletedByUserId: 'alice'}],
+    [{}, {previousCompletedAt: T1}],
+    [{}, {createdAt: T3}],
+    [{reopenedAt: '2026-11-21T11:00:00.000'}, {createdAt: '2026-11-21T11:00:00.000'}],
+    [{}, {type: 'completed'}],
+    [{}, {extra: true}],
+  ]) await assertFails(reopen(alice, 1, 'alice', first, task, history));
+  await assertFails(reopen(outsider, 1, 'mallory', first));
+  await assertSucceeds(reopen(alice, 1, 'alice', first));
+  // Completing again, then a second reopen appends a second entry.
+  const second = {at: at(2), by: 'bob'};
+  await assertSucceeds(updateDoc(doc(bob, 'household_tasks/done'), {
+    status: 'completed', completedAt: second.at, completedByUserId: 'bob', updatedAt: at(2),
+  }));
+  // Re-using entry #1 (or skipping to #3) is rejected.
+  await assertFails(reopen(bob, 1, 'bob', second, {reopenCount: 2}));
+  await assertFails(reopen(bob, 3, 'bob', second));
+  await assertSucceeds(reopen(bob, 3, 'bob', second, {reopenCount: 2}, {
+    id: 'reopen_done_2', sequence: 2,
+  }));
+  const history = await getDocs(query(collection(alice, 'household_task_events'),
+    where('scopeId', '==', 'home'), where('taskId', '==', 'done')));
+  assert.equal(history.size, 2);
+  const byId = Object.fromEntries(history.docs.map((snapshot) => [snapshot.id, snapshot.data()]));
+  assert.equal(byId.reopen_done_1.previousCompletedByUserId, 'bob');
+  assert.equal(byId.reopen_done_1.actorUserId, 'alice');
+  assert.equal(byId.reopen_done_2.previousCompletedAt, second.at);
+  // History is append-only and private to the scope.
+  await assertFails(setDoc(doc(alice, 'household_task_events/reopen_done_1'),
+    entry(1, 'alice', first, {previousCompletedByUserId: 'alice'})));
+  await assertFails(deleteDoc(doc(alice, 'household_task_events/reopen_done_1')));
+  await assertFails(getDocs(query(collection(outsider, 'household_task_events'),
+    where('scopeId', '==', 'home'))));
+});
+
+test('1B task status transitions follow the approved table', async () => {
+  await seed('households/home', {status: 'active', memberIds: ['alice']});
+  await seed('household_tasks/pending', taskRow('pending'));
+  await seed('household_tasks/cancelled', taskRow('cancelled', {status: 'cancelled'}));
+  await seed('household_tasks/completed', taskRow('completed', {
+    status: 'completed', completedAt: T0, completedByUserId: 'alice',
+  }));
+  const alice = env.authenticatedContext('alice').firestore();
+  for (const [id, change] of [
+    ['cancelled', {status: 'pending'}],
+    ['cancelled', {status: 'completed', completedAt: T1, completedByUserId: 'alice'}],
+    ['completed', {status: 'cancelled'}],
+    ['completed', {status: 'pending', completedAt: null, completedByUserId: null}],
+    ['pending', {reopenCount: 1}],
+    ['pending', {reopenedByUserId: 'alice', reopenedAt: T1}],
+  ]) await assertFails(updateDoc(doc(alice, `household_tasks/${id}`), {...change, updatedAt: T1}));
+  await assertFails(setDoc(doc(alice, 'household_tasks/born-reopened'),
+    taskRow('born-reopened', {reopenCount: 1})));
+  await assertSucceeds(updateDoc(doc(alice, 'household_tasks/completed'), {notes: 'Edited', updatedAt: T1}));
+  await assertSucceeds(updateDoc(doc(alice, 'household_tasks/pending'), {
+    status: 'completed', completedAt: T1, completedByUserId: 'alice', updatedAt: T1,
+  }));
+  // Removing a pending follow-up during a reopen is an ordinary member delete.
+  await assertSucceeds(deleteDoc(doc(alice, 'household_tasks/cancelled')));
+});
+
+test('1B minimum version gate refuses household writes from older builds', async () => {
+  await seed('households/home', {status: 'active', memberIds: ['alice', 'bob']});
+  await seed('household_lists/list-1', listRow('list-1'));
+  await seed('household_tasks/existing', taskRow('existing', {clientBuild: 3}));
+  const alice = env.authenticatedContext('alice').firestore();
+  const anonymous = env.unauthenticatedContext().firestore();
+  // Without appConfig/minimumVersion nothing is blocked (transition state).
+  await assertSucceeds(setDoc(doc(alice, 'household_tasks/no-config'), taskRow('no-config')));
+  await seed('appConfig/minimumVersion', {minBuild: 3});
+  for (const [path, row] of [
+    ['household_tasks/old', taskRow('old', {clientBuild: 2})],
+    ['household_tasks/unknown', taskRow('unknown')],
+    ['household_tasks/text', taskRow('text', {clientBuild: '9'})],
+    ['household_routines/old', routineRow('old', {clientBuild: 2})],
+    ['household_lists/old', listRow('old', {clientBuild: 2})],
+    ['household_list_items/old', listItem('old', {clientBuild: 2})],
+  ]) await assertFails(setDoc(doc(alice, path), row));
+  await assertSucceeds(setDoc(doc(alice, 'household_tasks/current'), taskRow('current', {clientBuild: 3})));
+  await assertSucceeds(setDoc(doc(alice, 'household_tasks/newer'), taskRow('newer', {clientBuild: 4})));
+  await assertSucceeds(setDoc(doc(alice, 'household_list_items/current'), listItem('current', {clientBuild: 3})));
+  await assertFails(updateDoc(doc(alice, 'household_tasks/existing'), {title: 'Old app', clientBuild: 2, updatedAt: T1}));
+  // Older builds rewrite the whole document (set) without clientBuild.
+  await assertFails(setDoc(doc(alice, 'household_tasks/existing'),
+    taskRow('existing', {title: 'Old app rewrite', updatedAt: T1})));
+  await assertSucceeds(updateDoc(doc(alice, 'household_tasks/existing'), {title: 'New app', clientBuild: 3, updatedAt: T2}));
+  // Purchase history is gated too.
+  await seed('household_list_items/item-1', listItem('item-1', {clientBuild: 3}));
+  const oldPurchase = writeBatch(alice);
+  oldPurchase.update(doc(alice, 'household_list_items/item-1'), {
+    status: 'purchased', completedAt: T1, completedBy: 'alice', updatedAt: T1, clientBuild: 2,
+  });
+  oldPurchase.set(doc(alice, 'household_list_purchase_events/old'), eventRow('old', {clientBuild: 2}));
+  await assertFails(oldPurchase.commit());
+  // Deletes carry no data and are not gated (documented limitation).
+  await assertSucceeds(deleteDoc(doc(alice, 'household_tasks/no-config')));
+  // A malformed minBuild never blocks.
+  await seed('appConfig/minimumVersion', {minBuild: '3'});
+  await assertSucceeds(setDoc(doc(alice, 'household_tasks/malformed'), taskRow('malformed', {clientBuild: 1})));
+  // The config is readable by signed-in users and never writable by clients.
+  await assertSucceeds(getDoc(doc(alice, 'appConfig/minimumVersion')));
+  await assertFails(getDoc(doc(anonymous, 'appConfig/minimumVersion')));
+  await assertFails(setDoc(doc(alice, 'appConfig/minimumVersion'), {minBuild: 1}));
+  await assertFails(getDocs(collection(alice, 'appConfig')));
 });

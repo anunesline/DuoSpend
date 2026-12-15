@@ -4,7 +4,8 @@ import '../../domain/models/household_list.dart';
 import '../../domain/models/household_list_item.dart';
 import '../../domain/repositories/household_list_repository.dart';
 
-class FirestoreHouseholdListRepository implements HouseholdListRepository {
+class FirestoreHouseholdListRepository
+    implements HouseholdListRepository, HouseholdPurchaseReversalStore {
   final FirebaseFirestore firestore;
 
   FirestoreHouseholdListRepository({FirebaseFirestore? firestore})
@@ -84,8 +85,21 @@ class FirestoreHouseholdListRepository implements HouseholdListRepository {
     return items;
   }
 
-  /// Writes the item and its history event in one batch. Used both for a
-  /// purchase and for its reversal (un-checking appends a "reverted" event).
+  @override
+  Future<bool> revertPurchase({
+    required HouseholdListItem item,
+    required HouseholdListItemPurchaseEvent reversal,
+  }) => firestore.runTransaction((transaction) async {
+    final reversalReference = _events.doc(reversal.id);
+    final existing = await transaction.get(reversalReference);
+    transaction.set(_items.doc(item.id), item.toMap());
+    if (existing.exists) return false;
+    transaction.set(reversalReference, reversal.toMap());
+    return true;
+  });
+
+  /// Writes the item and its history event in one batch (a purchase, or a
+  /// reversal on stores without [HouseholdPurchaseReversalStore]).
   @override
   Future<void> markItemPurchased({
     required HouseholdListItem item,

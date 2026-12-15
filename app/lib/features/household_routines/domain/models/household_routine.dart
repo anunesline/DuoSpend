@@ -1,3 +1,4 @@
+import '../../../../core/app_version/client_build.dart';
 import 'household_timestamp.dart';
 
 class HouseholdRoutineStep {
@@ -83,6 +84,7 @@ class HouseholdRoutine {
       'repeatEveryDays': repeatEveryDays,
       'createdAt': HouseholdTimestamp.encodeCreatedAt(createdAt),
       'updatedAt': HouseholdTimestamp.encodeUpdatedAt(updatedAt),
+      'clientBuild': kOrbitClientBuild,
     };
   }
 

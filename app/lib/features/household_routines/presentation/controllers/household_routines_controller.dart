@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../../auth/data/repositories/user_repository.dart';
 import '../../domain/models/household_routine.dart';
 import '../../domain/models/household_task.dart';
+import '../../domain/models/household_task_event.dart';
 import '../../domain/models/household_list.dart';
 import '../../domain/models/household_list_item.dart';
 import '../../domain/models/household_timestamp.dart';
@@ -392,21 +393,32 @@ class HouseholdRoutinesController extends ChangeNotifier {
         if (purchase == null) {
           await listRepository.saveItem(updated);
         } else {
-          await listRepository.markItemPurchased(
-            item: updated,
-            event: HouseholdListItemPurchaseEvent(
-              id: uuid.v4(),
-              itemId: item.id,
-              listId: item.listId,
-              scopeId: item.scopeId,
-              displayName: item.displayName,
-              identityKey: item.identityKey,
-              purchasedAt: now,
-              purchasedBy: _emptyToNull(completedBy),
-              source: HouseholdListItemPurchaseEvent.reversalSource,
-              revertsEventId: purchase.id,
-            ),
+          final reversal = HouseholdListItemPurchaseEvent(
+            id: HouseholdListItemPurchaseEvent.reversalIdFor(purchase.id),
+            itemId: item.id,
+            listId: item.listId,
+            scopeId: item.scopeId,
+            displayName: item.displayName,
+            identityKey: item.identityKey,
+            purchasedAt: now,
+            purchasedBy: _emptyToNull(completedBy),
+            source: HouseholdListItemPurchaseEvent.reversalSource,
+            revertsEventId: purchase.id,
           );
+          final store = listRepository;
+          if (store is HouseholdPurchaseReversalStore) {
+            // Idempotent: a reversal already written by the other device is
+            // kept and only the item is saved as pending.
+            await (store as HouseholdPurchaseReversalStore).revertPurchase(
+              item: updated,
+              reversal: reversal,
+            );
+          } else {
+            await listRepository.markItemPurchased(
+              item: updated,
+              event: reversal,
+            );
+          }
         }
       }
       _replaceListItem(updated);
@@ -729,6 +741,84 @@ class HouseholdRoutinesController extends ChangeNotifier {
       _setError('Não foi possível concluir a tarefa.');
       return null;
     }
+  }
+
+  /// Same permission as completing: the Solo owner or a current member.
+  bool canReopenTask({
+    required HouseholdTask task,
+    required String currentUserId,
+  }) =>
+      task.isCompleted &&
+      canDeleteTask(task: task, currentUserId: currentUserId);
+
+  /// Completed → pending, recording the undone completion in the task's
+  /// append-only history. A pending follow-up created by that completion is
+  /// removed; a follow-up that already advanced blocks the reopen.
+  Future<HouseholdTask?> reopenTask({
+    required HouseholdTask task,
+    required String currentUserId,
+  }) async {
+    final actor = currentUserId.trim();
+    if (!canReopenTask(task: task, currentUserId: actor)) {
+      _setError('Apenas tarefas concluídas podem ser reabertas.');
+      return null;
+    }
+    try {
+      _clearMessages();
+      final commit = await routineService.reopenTask(
+        taskId: task.id,
+        actorUserId: actor,
+        at: DateTime.now(),
+      );
+      switch (commit.refusal) {
+        case HouseholdTaskReopenRefusal.followUpAdvanced:
+          _setError(
+            'A próxima etapa desta tarefa já avançou. Reabra a partir dela.',
+          );
+          return null;
+        case HouseholdTaskReopenRefusal.notCompleted:
+          _setError('Esta tarefa já não está concluída.');
+          final saved = await taskRepository.getTaskById(task.id);
+          if (saved != null) _replaceTask(saved);
+          notifyListeners();
+          return null;
+        case null:
+          break;
+      }
+      final reopened = commit.task!;
+      for (final id in commit.removedFollowUpIds) {
+        try {
+          await reminderService.cancelTaskReminder(id);
+        } catch (_) {}
+        _tasks.removeWhere((saved) => saved.id == id);
+      }
+      _replaceTask(reopened);
+      final dueAt = reopened.dueAt;
+      if (dueAt != null && dueAt.isAfter(DateTime.now())) {
+        try {
+          await reminderService.scheduleTaskReminder(
+            task: reopened,
+            remindAt: dueAt,
+          );
+        } catch (_) {}
+      }
+      _successMessage = 'Tarefa reaberta. A conclusão anterior ficou no histórico.';
+      notifyListeners();
+      return reopened;
+    } catch (_) {
+      _setError('Não foi possível reabrir a tarefa.');
+      return null;
+    }
+  }
+
+  /// Append-only reopen history of [task], oldest first.
+  Future<List<HouseholdTaskEvent>> loadTaskHistory(HouseholdTask task) async {
+    final store = taskRepository;
+    if (store is! HouseholdTaskHistoryStore) return const [];
+    return (store as HouseholdTaskHistoryStore).getTaskEvents(
+      taskId: task.id,
+      scopeId: task.scopeId,
+    );
   }
 
   Future<void> cancelTask(String taskId) async {

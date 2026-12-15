@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../core/app_version/minimum_version_gate.dart';
 import '../../../../core/di/app_dependency_container.dart';
 import '../../../home/presentation/pages/home_page.dart';
 import '../../../transactions/domain/services/financial_command_store.dart';
@@ -29,10 +30,14 @@ class AuthGate extends StatelessWidget {
           return const LoginPage();
         }
 
-        return _AuthenticatedHome(
-          key: ValueKey(user.uid),
-          user: user,
-          dependencies: dependencies,
+        // A02/1B: blocks builds below appConfig/minimumVersion (the rules
+        // enforce the same limit on household writes).
+        return MinimumVersionGate(
+          child: _AuthenticatedHome(
+            key: ValueKey(user.uid),
+            user: user,
+            dependencies: dependencies,
+          ),
         );
       },
     );

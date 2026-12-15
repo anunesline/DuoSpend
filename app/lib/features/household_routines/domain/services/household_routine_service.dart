@@ -235,6 +235,35 @@ class HouseholdRoutineService {
     );
   }
 
+  /// Reopens a completed task (A02/1B). The follow-up created by its
+  /// completion is removed if still pending; the reopen is refused if it
+  /// already advanced. Each reopen appends one history entry.
+  Future<HouseholdTaskReopenCommit> reopenTask({
+    required String taskId,
+    required String actorUserId,
+    required DateTime at,
+  }) async {
+    final store = taskRepository;
+    if (store is! HouseholdTaskHistoryStore) {
+      throw UnsupportedError('Task store cannot record reopen history.');
+    }
+    final task = await taskRepository.getTaskById(taskId);
+    if (task == null) throw StateError('Household task not found: $taskId');
+    // Deterministic follow-up plus any older follow-up linked by
+    // previousTaskId (tasks completed before follow-up ids were stable).
+    final candidates = {
+      followUpTaskId(taskId),
+      for (final other in await taskRepository.getTasksByScope(task.scopeId))
+        if (other.previousTaskId == taskId) other.id,
+    };
+    return (store as HouseholdTaskHistoryStore).commitReopen(
+      taskId: taskId,
+      followUpCandidateIds: candidates,
+      actorUserId: actorUserId,
+      at: at,
+    );
+  }
+
   Future<void> cancelTask({
     required String taskId,
     required DateTime cancelledAt,

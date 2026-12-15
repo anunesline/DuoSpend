@@ -136,6 +136,58 @@ void main() {
       },
     );
   }
+
+  testWidgets('reabrir tarefa concluída pede confirmação e registra histórico', (
+    tester,
+  ) async {
+    final harness = _Harness();
+    addTearDown(harness.controller.dispose);
+    final completed = _task().copyWith(
+      status: HouseholdTaskStatus.completed,
+      completedAt: DateTime(2026, 10, 4, 21),
+      completedByUserId: 'aline',
+      repeatEveryDays: 0,
+    );
+    await harness.tasks.saveTask(completed);
+    expect(
+      harness.controller.canReopenTask(task: completed, currentUserId: 'aline'),
+      isTrue,
+    );
+    await _openDetail(
+      tester,
+      harness,
+      task: completed,
+      onReopen: () async {
+        await harness.controller.reopenTask(
+          task: completed,
+          currentUserId: 'aline',
+        );
+      },
+    );
+    await tester.tap(find.byTooltip('Mais opções'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reabrir tarefa'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reabrir tarefa?'), findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect((await harness.tasks.getTaskById('task'))!.isCompleted, isTrue);
+
+    await tester.tap(find.byTooltip('Mais opções'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reabrir tarefa'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reabrir'));
+    await tester.pumpAndSettle();
+    final reopened = (await harness.tasks.getTaskById('task'))!;
+    expect(reopened.isPending, isTrue);
+    expect(reopened.reopenCount, 1);
+    expect(find.text('Abrir tarefa'), findsOneWidget);
+
+    await _openDetail(tester, harness, task: reopened);
+    expect(find.text('Histórico de reaberturas'), findsOneWidget);
+    expect(find.textContaining('Reaberta por'), findsOneWidget);
+  });
 }
 
 void _setViewport(WidgetTester tester, double width) {
@@ -161,6 +213,7 @@ Future<void> _openDetail(
   double textScale = 1,
   Future<void> Function()? onEdit,
   Future<void> Function()? onCancel,
+  Future<void> Function()? onReopen,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -183,6 +236,7 @@ Future<void> _openDetail(
                   currentUserId: currentUserId,
                   onEdit: onEdit,
                   onCancel: onCancel,
+                  onReopen: onReopen,
                 ),
               ),
             ),

@@ -585,4 +585,55 @@ void main() {
     expect(find.byType(SegmentedButton<HouseholdTaskScope>), findsNothing);
     expect(find.text('Compartilhada'), findsNothing);
   });
+
+  testWidgets('lista com itens não oferece exclusão; lista vazia é excluída', (
+    tester,
+  ) async {
+    final h = _Harness();
+    await h.seed();
+    final solo = (await h.lists.getListsByScope('user:aline')).single;
+    await h.lists.saveItem(
+      HouseholdListItem(
+        id: 'solo-item',
+        listId: solo.id,
+        scopeId: solo.scopeId,
+        displayName: 'Pilhas',
+        identityKey: 'pilhas',
+        status: HouseholdListItemStatus.pending,
+        createdAt: DateTime.utc(2026, 12, 1),
+        createdBy: 'aline',
+        updatedAt: DateTime.utc(2026, 12, 1),
+      ),
+    );
+    await h.controller.loadScopes(['user:aline', 'household:aline|matheus']);
+    await h.controller.loadListItems(solo.id);
+    await h.controller.loadListItems('shared-list');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HouseholdListsPage(
+            controller: h.controller,
+            scopeId: 'user:aline',
+            sharedScopeId: 'household:aline|matheus',
+            currentUserId: 'aline',
+            showFloatingAction: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final menus = find.byType(PopupMenuButton<String>);
+    await tester.tap(menus.first);
+    await tester.pumpAndSettle();
+    expect(find.text('Excluir lista vazia'), findsNothing);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+    await tester.tap(menus.last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Excluir lista vazia'));
+    await tester.pumpAndSettle();
+    expect(await h.lists.getListById('shared-list'), isNull);
+    expect(await h.lists.getListById(solo.id), isNotNull);
+    expect((await h.lists.getItemsByList(solo.id)).single.id, 'solo-item');
+  });
 }

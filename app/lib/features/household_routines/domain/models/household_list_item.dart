@@ -1,3 +1,4 @@
+import '../../../../core/app_version/client_build.dart';
 import 'household_list.dart';
 import 'household_timestamp.dart';
 
@@ -122,6 +123,7 @@ class HouseholdListItem {
         'unit': unit,
         'productId': productId,
         'financialReferenceId': financialReferenceId,
+        'clientBuild': kOrbitClientBuild,
       };
 
   factory HouseholdListItem.fromMap(Map<String, dynamic> map) {
@@ -172,6 +174,17 @@ class HouseholdListItemPurchaseEvent {
 
   static const reversalSource = 'reverted';
 
+  /// Deterministic id of the reversal of [purchaseEventId]: one per purchase.
+  static String reversalIdFor(String purchaseEventId) =>
+      'reverted_$purchaseEventId';
+
+  /// Deterministic id of the purchase of list item [listItemId] by financial
+  /// transaction [transactionId]; the rules rebuild it to tie item and event.
+  static String financialIdFor({
+    required String transactionId,
+    required String listItemId,
+  }) => 'financial:$transactionId:$listItemId';
+
   const HouseholdListItemPurchaseEvent({
     required this.id,
     required this.itemId,
@@ -199,6 +212,7 @@ class HouseholdListItemPurchaseEvent {
         'purchasedBy': purchasedBy,
         'source': source,
         'sourceReferenceId': sourceReferenceId,
+        'clientBuild': kOrbitClientBuild,
         if (revertsEventId != null) 'revertsEventId': revertsEventId,
       };
 

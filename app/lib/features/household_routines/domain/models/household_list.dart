@@ -1,3 +1,4 @@
+import '../../../../core/app_version/client_build.dart';
 import 'household_timestamp.dart';
 
 enum HouseholdListType { general, shopping }
@@ -58,6 +59,7 @@ class HouseholdList {
         'createdAt': HouseholdTimestamp.encodeCreatedAt(createdAt),
         'updatedAt': HouseholdTimestamp.encodeUpdatedAt(updatedAt),
         'financialReferenceId': financialReferenceId,
+        'clientBuild': kOrbitClientBuild,
       };
 
   factory HouseholdList.fromMap(Map<String, dynamic> map) {

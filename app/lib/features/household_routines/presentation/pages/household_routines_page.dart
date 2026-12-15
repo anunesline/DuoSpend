@@ -927,6 +927,18 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
                       ? () => widget.controller.cancelTask(task.id)
                       : null,
                   onRemind: isPartnerTask ? () => _remindTask(task) : null,
+                  onReopen:
+                      widget.controller.canReopenTask(
+                        task: task,
+                        currentUserId: widget.currentUserId,
+                      )
+                      ? () async {
+                          await widget.controller.reopenTask(
+                            task: task,
+                            currentUserId: widget.currentUserId,
+                          );
+                        }
+                      : null,
                 ),
               ),
             ),
