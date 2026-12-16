@@ -1459,3 +1459,26 @@ test('1B minimum version gate refuses household writes from older builds', async
   await assertFails(setDoc(doc(alice, 'appConfig/minimumVersion'), {minBuild: 1}));
   await assertFails(getDocs(collection(alice, 'appConfig')));
 });
+
+test('A02 an active owner reset also freezes that owner Solo reopen history', async () => {
+  await seed('household_tasks/solo-done', taskRow('solo-done', {
+    scopeId: 'user:alice', scope: 'personal', status: 'completed', completedAt: T0, completedByUserId: 'alice',
+  }));
+  const alice = env.authenticatedContext('alice').firestore();
+  const reopen = () => {
+    const batch = writeBatch(alice);
+    batch.update(doc(alice, 'household_tasks/solo-done'), {
+      status: 'pending', completedAt: null, completedByUserId: null,
+      reopenCount: 1, reopenedAt: T1, reopenedByUserId: 'alice', updatedAt: T1,
+    });
+    batch.set(doc(alice, 'household_task_events/reopen_solo-done_1'), {
+      id: 'reopen_solo-done_1', taskId: 'solo-done', scopeId: 'user:alice', type: 'reopened', sequence: 1,
+      previousCompletedAt: T0, previousCompletedByUserId: 'alice', actorUserId: 'alice', createdAt: T1,
+    });
+    return batch.commit();
+  };
+  await seed('personalFinancialResets/alice', {status: 'running'});
+  await assertFails(reopen());
+  await seed('personalFinancialResets/alice', {status: 'completed'});
+  await assertSucceeds(reopen());
+});

@@ -1,0 +1,15 @@
+V2 fixture seeded
+A02 device emulator-5554 VIRTUAL (AVD) model=sdk_gphone16k_x86_64
+A02 APK manifest verified before installation: no FirebaseInitProvider
+V2 screenshot saved solo
+Error: 12-16 13:37:57.530 32549 32549 I flutter : V2_HOME_STEP solo_balance found=false after=150s
+12-16 13:38:19.344 32549 32549 I flutter : V2_HOME_SOLO_TEXTS U | rbit | Organize. Planeje. Conquiste. | Solo | Nós | Olá, usuário! 👋 | Que tal deixar o dia mais leve e as finanças no controle? | Início | Finanças | Rotinas | IA
+12-16 13:38:19.358 32549 32549 I flutter : V2_HOME_SCREENSHOT solo
+12-16 13:39:14.676 32549 32549 I flutter : V2_HOME_STEP shared_greeting found=true after=2s
+12-16 13:41:42.972 32549 32549 I flutter : V2_HOME_STEP shared_balance found=true after=148s
+12-16 13:37:57.530 32549 32549 I flutter : V2_HOME_STEP solo_balance found=false after=150s
+12-16 13:38:19.344 32549 32549 I flutter : V2_HOME_SOLO_TEXTS U | rbit | Organize. Planeje. Conquiste. | Solo | Nós | Olá, usuário! 👋 | Que tal deixar o dia mais leve e as finanças no controle? | Início | Finanças | Rotinas | IA
+12-16 13:38:19.358 32549 32549 I flutter : V2_HOME_SCREENSHOT solo
+12-16 13:39:14.676 32549 32549 I flutter : V2_HOME_STEP shared_greeting found=true after=2s
+12-16 13:41:42.972 32549 32549 I flutter : V2_HOME_STEP shared_balance found=true after=148s
+exit 1

@@ -1,0 +1,84 @@
+// Scratch harness (outside the repository): the INSTALLED app's real Home
+// (006f8aa0, unmodified lib/) on Android against the demo emulators. The same
+// APK runs once with the published rules and once with interim-v2, so any
+// difference is caused by the rules. Never touches saturnduospend.
+import 'package:app/core/di/app_dependency_container.dart';
+import 'package:app/features/home/presentation/pages/home_page.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+
+const host = '10.0.2.2';
+
+List<String> visibleTexts() => find.byType(Text).evaluate()
+    .map((element) => (element.widget as Text).data)
+    .whereType<String>()
+    .where((text) => text.trim().isNotEmpty)
+    .toList();
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('Installed app Home loads (Solo and Nós)', (tester) async {
+    expect(const bool.fromEnvironment('ORBIT_EMULATOR_ONLY'), isTrue);
+    final app = await Firebase.initializeApp(
+      options: const FirebaseOptions(
+        apiKey: 'demo-orbit-security-key',
+        appId: '1:000000000000:android:0000000000000a02',
+        messagingSenderId: '000000000000',
+        projectId: 'demo-orbit-security',
+      ),
+    );
+    expect(app.options.projectId, 'demo-orbit-security');
+    await FirebaseAuth.instance.useAuthEmulator(host, 9099);
+    FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
+    FirebaseFunctions.instanceFor(region: 'us-central1').useFunctionsEmulator(host, 5001);
+    await initializeDateFormatting('pt_BR');
+    await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: 'owner@v2.example.test', password: 'OrbitV2Local!');
+    final deps = AppDependencyContainer();
+    await tester.pumpWidget(MaterialApp(home: HomePage(
+      walletContext: deps.walletContext,
+      shoppingController: deps.shoppingController,
+      consumerController: deps.consumerController,
+      purchaseController: deps.purchaseController,
+      productRepository: deps.productRepository,
+      householdRoutinesController: deps.householdRoutinesController,
+    )));
+
+    Future<bool> waitFor(Finder finder, String label) async {
+      final watch = Stopwatch()..start();
+      while (finder.evaluate().isEmpty && watch.elapsed < const Duration(seconds: 150)) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+      final found = finder.evaluate().isNotEmpty;
+      debugPrint('V2_HOME_STEP $label found=$found after=${watch.elapsed.inSeconds}s');
+      return found;
+    }
+
+    final solo = await waitFor(find.text('Saldo disponível'), 'solo_balance');
+    for (var i = 0; i < 20; i++) { await tester.pump(const Duration(milliseconds: 250)); }
+    debugPrint('V2_HOME_SOLO_TEXTS ${visibleTexts().take(80).join(' | ')}');
+    debugPrint('V2_HOME_SCREENSHOT solo');
+    for (var i = 0; i < 24; i++) { await tester.pump(const Duration(milliseconds: 250)); }
+
+    await tester.tap(find.text('Nós').first);
+    final shared = await waitFor(find.textContaining('nós!'), 'shared_greeting');
+    final sharedBalance = await waitFor(find.text('Total disponível'), 'shared_balance');
+    for (var i = 0; i < 20; i++) { await tester.pump(const Duration(milliseconds: 250)); }
+    debugPrint('V2_HOME_SHARED_TEXTS ${visibleTexts().take(80).join(' | ')}');
+    debugPrint('V2_HOME_SCREENSHOT shared');
+    for (var i = 0; i < 24; i++) { await tester.pump(const Duration(milliseconds: 250)); }
+
+    final errors = visibleTexts().where((t) => t.contains('Não foi possível')).toList();
+    debugPrint('V2_HOME_RESULT solo=$solo shared=$shared shared_balance=$sharedBalance '
+        'errors=${errors.isEmpty ? 'none' : errors.join(' | ')}');
+    expect(solo, isTrue);
+    expect(shared, isTrue);
+    debugPrint('V2_INSTALLED_VALIDATED home=true');
+  });
+}

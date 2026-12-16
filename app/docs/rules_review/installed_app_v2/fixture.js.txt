@@ -1,0 +1,29 @@
+'use strict';
+const assert = require('node:assert/strict');
+assert.equal(process.env.GCLOUD_PROJECT, 'demo-orbit-security');
+assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:8080');
+const admin = require('D:/2026/Saturn/APP/DuoSpend/app/functions/node_modules/firebase-admin');
+admin.initializeApp({projectId: 'demo-orbit-security'});
+(async () => {
+  const owner = 'v2-owner', member = 'v2-member';
+  await admin.auth().createUser({uid: owner, email: 'owner@v2.example.test', password: 'OrbitV2Local!', emailVerified: true});
+  await admin.auth().createUser({uid: member, email: 'member@v2.example.test', password: 'OrbitV2Local!', emailVerified: true});
+  const db = admin.firestore();
+  const date = '2026-12-01T00:00:00.000Z';
+  const b = db.batch();
+  b.set(db.doc(`users/${owner}`), {id: owner, uid: owner, displayName: 'Dona V2', email: 'owner@v2.example.test', createdAt: date});
+  b.set(db.doc(`users/${member}`), {id: member, uid: member, displayName: 'Membro V2', email: 'member@v2.example.test', createdAt: date});
+  b.set(db.doc(`users/${owner}/wallets/principal`), {id: 'principal', type: 'individual', ownerId: owner,
+    memberIds: [owner], name: 'Carteira Principal', balance: 100, createdAt: date, updatedAt: date});
+  b.set(db.doc('wallets/v2-shared'), {id: 'v2-shared', type: 'shared', ownerId: owner, memberIds: [owner, member],
+    name: 'Nós V2', balance: 0, createdAt: date, updatedAt: date});
+  // Legacy profile with no owner, as the installed app creates it.
+  b.set(db.doc('consumers/principal_owner'), {id: 'principal_owner', walletId: 'principal', name: 'Eu', type: 'person', isActive: true, createdAt: date});
+  b.set(db.doc('creditCards/v2-card'), {id: 'v2-card', ownerMemberId: owner, walletId: 'principal', name: 'Cartão V2',
+    lastFourDigits: '4321', modality: 'credit', creditLimit: 1000, usedLimit: 150, isActive: true, sharedWithHousehold: false,
+    closingDay: 10, dueDay: 20, createdAt: date, updatedAt: date});
+  b.set(db.doc('savingsGoals/v2-goal'), {id: 'v2-goal', walletId: 'v2-shared', memberIds: [owner, member], createdByUserId: owner,
+    name: 'Viagem V2', targetAmount: 1000, savedAmount: 200, status: 'active', createdAt: date, updatedAt: date});
+  await b.commit();
+  console.log('V2 fixture seeded');
+})().catch(e => { console.error(e); process.exit(1); });

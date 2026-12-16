@@ -11,7 +11,8 @@ admin.initializeApp({projectId: 'demo-orbit-security'});
 
 async function main() {
   const {initializeTestEnvironment} = require('../../firestore-security-tests/node_modules/@firebase/rules-unit-testing');
-  const rulesPath = path.resolve(__dirname, '../../firestore.rules.proposed');
+  // A02_RULES selects another candidate file (e.g. firestore.rules.interim-v2).
+  const rulesPath = path.resolve(__dirname, '../..', process.env.A02_RULES || 'firestore.rules.proposed');
   const rules = fs.readFileSync(rulesPath, 'utf8');
   const env = await initializeTestEnvironment({
     projectId: 'demo-orbit-security', firestore: {host: '127.0.0.1', port: 8080, rules},

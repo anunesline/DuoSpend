@@ -1,0 +1,42 @@
+# App instalado (006f8aa0, lib/ sem alteração) contra firestore.rules.interim-v2 — AVD VIRTUAL — 2026-12-16 05:01 UTC
+# emulators: auth+firestore (demo-orbit-security), sem Cloud Functions (como em produção)
+
+i  emulators: Starting emulators: auth, firestore
+i  emulators: Detected demo project ID "demo-orbit-security", emulated services will use a demo configuration and attempts to access non-emulated services for this project will fail.
+!  emulators: It seems that you are running multiple instances of the emulator suite for project demo-orbit-security. This may result in unexpected behavior.
+V2 fixture seeded
+A02 device emulator-5554 VIRTUAL (AVD) model=sdk_gphone16k_x86_64
+A02 APK manifest verified before installation: no FirebaseInitProvider
+Success
+A02 Android pid 1284
+12-16 04:59:00.444  1284  1284 I flutter : V2_RULE list principal consumers: unavailable
+12-16 04:59:03.652  1284  1284 I flutter : V2_RULE get principal_owner: unavailable
+12-16 04:59:05.184  1284  1284 I flutter : V2_RULE list shared wallets: ALLOWED count=1
+12-16 04:59:05.937  1284  1284 I flutter : V2_RULE get wallets/v2-shared: ALLOWED
+12-16 04:59:27.639  1284  1284 I flutter : V2_WALLETS principal:individual,v2-shared:shared home=principal
+12-16 05:01:12.137  1284  1284 I flutter : V2_SCREEN popped=true snackbars=none
+12-16 05:01:12.137  1284  1284 I flutter : V2_CONSUMER_CONTROLLER selected=null error=Não foi possível inicializar os consumidores.
+12-16 05:01:16.944  1284  1284 I flutter : V2_TRANSACTION count=1 1797397257452:consumerId=null:value=12.5
+12-16 05:01:27.889  1284  1284 I flutter : V2_SHARED consumers=v2-shared_owner error=null
+12-16 05:01:27.893  1284  1284 I flutter : V2_INSTALLED_VALIDATED solo_saved_without_consumer=true no_screen_error=true shared_consumers=true
++  Script exited successfully (code 0)
+i  emulators: Shutting down emulators.
+!  Firestore Emulator has exited upon receiving signal: SIGINT
+exit 0
+
+## logcat do app (pid 1284)
+12-16 04:59:00.444  1284  1284 I flutter : V2_RULE list principal consumers: unavailable
+12-16 04:59:03.652  1284  1284 I flutter : V2_RULE get principal_owner: unavailable
+12-16 04:59:05.184  1284  1284 I flutter : V2_RULE list shared wallets: ALLOWED count=1
+12-16 04:59:05.937  1284  1284 I flutter : V2_RULE get wallets/v2-shared: ALLOWED
+12-16 04:59:27.639  1284  1284 I flutter : V2_WALLETS principal:individual,v2-shared:shared home=principal
+12-16 04:59:46.465  1284  2399 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(consumers where walletId==principal order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-16 05:00:06.496  1284  1284 I flutter : Erro ao inicializar consumidores da carteira principal: [cloud_firestore/permission-denied] The caller does not have permission to execute the specified operation.
+12-16 05:01:02.011  1284  2399 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(consumers where walletId==principal order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-16 05:01:02.138  1284  1284 I flutter : Erro ao inicializar consumidores da carteira principal: [cloud_firestore/permission-denied] The caller does not have permission to execute the specified operation.
+12-16 05:01:12.137  1284  1284 I flutter : V2_SCREEN popped=true snackbars=none
+12-16 05:01:12.137  1284  1284 I flutter : V2_CONSUMER_CONTROLLER selected=null error=Não foi possível inicializar os consumidores.
+12-16 05:01:16.944  1284  1284 I flutter : V2_TRANSACTION count=1 1797397257452:consumerId=null:value=12.5
+12-16 05:01:27.889  1284  1284 I flutter : V2_SHARED consumers=v2-shared_owner error=null
+12-16 05:01:27.893  1284  1284 I flutter : V2_INSTALLED_VALIDATED solo_saved_without_consumer=true no_screen_error=true shared_consumers=true
+12-16 05:01:29.084  1284  1284 I flutter : 04:19 +2: All tests passed!

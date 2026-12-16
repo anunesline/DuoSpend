@@ -1,0 +1,291 @@
+i  emulators: Starting emulators: auth, functions, firestore
+i  emulators: Detected demo project ID "demo-orbit-security", emulated services will use a demo configuration and attempts to access non-emulated services for this project will fail.
+i  firestore: Firestore Emulator logging to firestore-debug.log
++  firestore: Firestore Emulator was started in standard edition.
++  firestore: Firestore Emulator UI websocket is running on 9150.
+i  functions: Watching "D:\2026\Saturn\APP\DuoSpend\app\functions" for Cloud Functions...
+!  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory.
+!  functions: Please note that there will be breaking changes when you upgrade.
+!  functions: Your requested "node" version "20" doesn't match your global version "24". Using node@24 from host.
+Serving at port 8601
+
++  functions: Loaded functions definitions from source: listV1Cards, getV1Card, listV1CardInvoices, listV1SharedCardInvoiceSummaries, getV1SharedProfiles, listV1SavingsGoals, getSavingsGoal, getSavingsGoalMovements, createSavingsGoal, updateSavingsGoalMetadata, archiveSavingsGoal, shareSavingsGoal, listMySettlements, declareSettlementPayment, cancelSettlementPaymentDeclaration, reconcileSharedSettlementSource, recoverSharedSettlementSource, bootstrapUserAccount, stepPersonalResetPilot, acceptPartnerInvite, ensureHouseholdDocument, leaveSharedWallet, removeSharedMember, recoverHouseholdCardAccess, createCreditCard, setCreditCardActive, updateCreditCardDetails, setHouseholdSharing, settleFinancialObligation, savePurchaseReceipt, requestPurchaseDeletion, mutatePurchaseItems, createUnpostedTransactions, updateTransactionDetails, editRecurringOccurrence, migratePendingTransaction, assignPendingTransaction, deletePendingTransactions, createFinancialTransactions, settleRecurringOccurrence, transferBetweenWallets, getSettlementReceiptStatus, confirmSettlementReceipt, payCreditCardInvoice, reopenCreditCardInvoice, getInvoicePurchaseCorrectionContext, amendReopenedCreditCardPurchase, closeCreditCardInvoice, getCreditCardInvoiceHistory, getCardPurchaseHistory, getCreditCardCreditHistory, payCardCreditRecovery, reverseCardCreditApplication, initializeCreditCardInvoice, amendSettledTransaction, reconcileSettlementAmendment, correctSettledTransaction, reverseSettledTransaction, registerCreditCardPurchase, registerBalanceCardPurchase, defineCardPurchaseResponsibilities, depositIntoWallet, moveSavingsGoalMoney.
++  functions[us-central1-listV1Cards]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/listV1Cards).
++  functions[us-central1-getV1Card]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/getV1Card).
++  functions[us-central1-listV1CardInvoices]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/listV1CardInvoices).
++  functions[us-central1-listV1SharedCardInvoiceSummaries]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/listV1SharedCardInvoiceSummaries).
++  functions[us-central1-getV1SharedProfiles]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/getV1SharedProfiles).
++  functions[us-central1-listV1SavingsGoals]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/listV1SavingsGoals).
++  functions[us-central1-getSavingsGoal]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/getSavingsGoal).
++  functions[us-central1-getSavingsGoalMovements]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/getSavingsGoalMovements).
++  functions[us-central1-createSavingsGoal]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/createSavingsGoal).
++  functions[us-central1-updateSavingsGoalMetadata]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/updateSavingsGoalMetadata).
++  functions[us-central1-archiveSavingsGoal]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/archiveSavingsGoal).
++  functions[us-central1-shareSavingsGoal]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/shareSavingsGoal).
++  functions[us-central1-listMySettlements]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/listMySettlements).
++  functions[us-central1-declareSettlementPayment]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/declareSettlementPayment).
++  functions[us-central1-cancelSettlementPaymentDeclaration]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/cancelSettlementPaymentDeclaration).
++  functions[us-central1-reconcileSharedSettlementSource]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/reconcileSharedSettlementSource).
++  functions[us-central1-recoverSharedSettlementSource]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/recoverSharedSettlementSource).
++  functions[us-central1-bootstrapUserAccount]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/bootstrapUserAccount).
++  functions[us-central1-stepPersonalResetPilot]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/stepPersonalResetPilot).
++  functions[us-central1-acceptPartnerInvite]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/acceptPartnerInvite).
++  functions[us-central1-ensureHouseholdDocument]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/ensureHouseholdDocument).
++  functions[us-central1-leaveSharedWallet]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/leaveSharedWallet).
++  functions[us-central1-removeSharedMember]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/removeSharedMember).
++  functions[us-central1-recoverHouseholdCardAccess]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/recoverHouseholdCardAccess).
++  functions[us-central1-createCreditCard]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/createCreditCard).
++  functions[us-central1-setCreditCardActive]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/setCreditCardActive).
++  functions[us-central1-updateCreditCardDetails]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/updateCreditCardDetails).
++  functions[us-central1-setHouseholdSharing]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/setHouseholdSharing).
++  functions[us-central1-settleFinancialObligation]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/settleFinancialObligation).
++  functions[us-central1-savePurchaseReceipt]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/savePurchaseReceipt).
++  functions[us-central1-requestPurchaseDeletion]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/requestPurchaseDeletion).
++  functions[us-central1-mutatePurchaseItems]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/mutatePurchaseItems).
++  functions[us-central1-createUnpostedTransactions]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/createUnpostedTransactions).
++  functions[us-central1-updateTransactionDetails]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/updateTransactionDetails).
++  functions[us-central1-editRecurringOccurrence]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/editRecurringOccurrence).
++  functions[us-central1-migratePendingTransaction]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/migratePendingTransaction).
++  functions[us-central1-assignPendingTransaction]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/assignPendingTransaction).
++  functions[us-central1-deletePendingTransactions]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/deletePendingTransactions).
++  functions[us-central1-createFinancialTransactions]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/createFinancialTransactions).
++  functions[us-central1-settleRecurringOccurrence]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/settleRecurringOccurrence).
++  functions[us-central1-transferBetweenWallets]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/transferBetweenWallets).
++  functions[us-central1-getSettlementReceiptStatus]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/getSettlementReceiptStatus).
++  functions[us-central1-confirmSettlementReceipt]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/confirmSettlementReceipt).
++  functions[us-central1-payCreditCardInvoice]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/payCreditCardInvoice).
++  functions[us-central1-reopenCreditCardInvoice]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/reopenCreditCardInvoice).
++  functions[us-central1-getInvoicePurchaseCorrectionContext]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/getInvoicePurchaseCorrectionContext).
++  functions[us-central1-amendReopenedCreditCardPurchase]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/amendReopenedCreditCardPurchase).
++  functions[us-central1-closeCreditCardInvoice]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/closeCreditCardInvoice).
++  functions[us-central1-getCreditCardInvoiceHistory]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/getCreditCardInvoiceHistory).
++  functions[us-central1-getCardPurchaseHistory]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/getCardPurchaseHistory).
++  functions[us-central1-getCreditCardCreditHistory]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/getCreditCardCreditHistory).
++  functions[us-central1-payCardCreditRecovery]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/payCardCreditRecovery).
++  functions[us-central1-reverseCardCreditApplication]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/reverseCardCreditApplication).
++  functions[us-central1-initializeCreditCardInvoice]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/initializeCreditCardInvoice).
++  functions[us-central1-amendSettledTransaction]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/amendSettledTransaction).
++  functions[us-central1-reconcileSettlementAmendment]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/reconcileSettlementAmendment).
++  functions[us-central1-correctSettledTransaction]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/correctSettledTransaction).
++  functions[us-central1-reverseSettledTransaction]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/reverseSettledTransaction).
++  functions[us-central1-registerCreditCardPurchase]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/registerCreditCardPurchase).
++  functions[us-central1-registerBalanceCardPurchase]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/registerBalanceCardPurchase).
++  functions[us-central1-defineCardPurchaseResponsibilities]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/defineCardPurchaseResponsibilities).
++  functions[us-central1-depositIntoWallet]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/depositIntoWallet).
++  functions[us-central1-moveSavingsGoalMoney]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/moveSavingsGoalMoney).
+i  Running script: node functions/test/a02-android-fixture.js && node functions/test/run-a02-android-smoke.js
+A02 Android: candidate D:\2026\Saturn\APP\DuoSpend\app\firestore.rules.interim-v2 7c8c745f543ced4d0e3bd0bc7efd379356bac5959035131601aa21c044f282c1
+A02 device emulator-5554 VIRTUAL (AVD) model=sdk_gphone16k_x86_64
+A02 APK manifest verified before installation: no FirebaseInitProvider
+Performing Streamed Install
+Success
+Starting: Intent { cmp=com.example.app.debug/com.example.app.MainActivity }
+Status: timeout
+LaunchState: UNKNOWN (-1)
+Activity: com.example.app.debug/com.example.app.MainActivity
+WaitTime: 32765
+Complete
+A02 Android pid 5473
+i  functions: Beginning execution of "us-central1-bootstrapUserAccount"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-bootstrapUserAccount" in 6856.2159ms
+i  functions: Beginning execution of "us-central1-ensureHouseholdDocument"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-ensureHouseholdDocument" in 1668.5528ms
+i  functions: Beginning execution of "us-central1-listV1Cards"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-listV1Cards" in 2709.173ms
+i  functions: Beginning execution of "us-central1-listV1CardInvoices"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-listV1CardInvoices" in 1364.7759ms
+i  functions: Beginning execution of "us-central1-bootstrapUserAccount"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-bootstrapUserAccount" in 111.298ms
+i  functions: Beginning execution of "us-central1-getV1Card"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-getV1Card" in 1997.6035000000002ms
+i  functions: Beginning execution of "us-central1-listV1CardInvoices"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-listV1CardInvoices" in 47.3654ms
+i  functions: Beginning execution of "us-central1-listMySettlements"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-listMySettlements" in 1949.6553ms
+i  functions: Beginning execution of "us-central1-bootstrapUserAccount"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-bootstrapUserAccount" in 66.6079ms
+i  functions: Beginning execution of "us-central1-acceptPartnerInvite"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-acceptPartnerInvite" in 1482.3223ms
+i  functions: Beginning execution of "us-central1-listV1Cards"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-listV1Cards" in 94.4539ms
+i  functions: Beginning execution of "us-central1-listV1CardInvoices"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-listV1CardInvoices" in 32.2965ms
+i  functions: Beginning execution of "us-central1-listMySettlements"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-listMySettlements" in 92.8969ms
+i  functions: Beginning execution of "us-central1-declareSettlementPayment"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-declareSettlementPayment" in 1431.4728ms
+i  functions: Beginning execution of "us-central1-cancelSettlementPaymentDeclaration"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-cancelSettlementPaymentDeclaration" in 1441.9514ms
+i  functions: Beginning execution of "us-central1-declareSettlementPayment"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-declareSettlementPayment" in 103.3654ms
+i  functions: Beginning execution of "us-central1-bootstrapUserAccount"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-bootstrapUserAccount" in 53.0854ms
+i  functions: Beginning execution of "us-central1-confirmSettlementReceipt"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-confirmSettlementReceipt" in 1432.2513ms
+i  functions: Beginning execution of "us-central1-confirmSettlementReceipt"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-confirmSettlementReceipt" in 84.5508ms
+i  functions: Beginning execution of "us-central1-getSettlementReceiptStatus"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-getSettlementReceiptStatus" in 1466.3296ms
+i  functions: Beginning execution of "us-central1-listV1SavingsGoals"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-listV1SavingsGoals" in 1304.7865ms
+i  functions: Beginning execution of "us-central1-listV1SavingsGoals"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-listV1SavingsGoals" in 35.742ms
+i  functions: Beginning execution of "us-central1-listV1SavingsGoals"
+i  functions: Beginning execution of "us-central1-listV1Cards"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-listV1Cards" in 37.7045ms
+i  functions: Finished "us-central1-listV1SavingsGoals" in 59.8325ms
+i  functions: Beginning execution of "us-central1-listV1Cards"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Beginning execution of "us-central1-listV1SavingsGoals"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-listV1Cards" in 35.3418ms
+i  functions: Finished "us-central1-listV1SavingsGoals" in 66.9796ms
+i  functions: Beginning execution of "us-central1-removeSharedMember"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-removeSharedMember" in 1386.3758ms
+i  functions: Beginning execution of "us-central1-bootstrapUserAccount"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-bootstrapUserAccount" in 47.4552ms
+i  functions: Beginning execution of "us-central1-getV1Card"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-getV1Card" in 45.7119ms
+i  functions: Beginning execution of "us-central1-getSettlementReceiptStatus"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-getSettlementReceiptStatus" in 36.9856ms
+i  functions: Beginning execution of "us-central1-listV1SavingsGoals"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-listV1SavingsGoals" in 20.6179ms
+Error: --------- beginning of main
+12-16 17:40:56.616  5473  5550 I flutter : [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(104)] Using the Impeller rendering backend (OpenGLES).
+12-16 17:40:57.069  5473  5561 I flutter : The Dart VM service is listening on http://127.0.0.1:44409/xR1L8uWGeDs=/
+12-16 17:40:59.336  5473  5473 I flutter : 00:00 +0: A02 Android: bootstrap, privacidade Solo e fluxos financeiros Solo e Nós
+12-16 17:42:35.114  5473  5473 I flutter : A02_DENIED case=outsider #1 ownerProfile.get(server)
+12-16 17:42:35.201  5473  5473 I flutter : A02_DENIED case=outsider #2 db.doc(users/owner/products/a02-learned) .get(server)
+12-16 17:42:35.255  5473  5473 I flutter : A02_DENIED case=outsider #3 db.collection(users/owner/products/a02-learned/priceHistory) .get(serv
+12-16 17:42:35.408  5473  5473 I flutter : A02_DENIED case=outsider #4 db.collection(users/owner/merchant_memory) .get(server)
+12-16 17:42:35.466  5473  5473 I flutter : A02_DENIED case=outsider #5 principal.get(server)
+12-16 17:42:35.529  5473  5473 I flutter : A02_DENIED case=outsider #6 db.doc(consumers/principal_owner).get(server)
+12-16 17:42:35.597  5473  5473 I flutter : A02_DENIED case=outsider #7 walletRef.collection(transactions).get(server)
+12-16 17:42:35.659  5473  5473 I flutter : A02_DENIED case=outsider #8 walletRef.collection(purchases).get(server)
+12-16 17:42:35.728  5473  5473 I flutter : A02_DENIED case=outsider #9 walletRef.collection(budgets).get(server)
+12-16 17:42:35.795  5473  5473 I flutter : A02_DENIED case=outsider #10 taskStore.getTasksByScope(soloScope)
+12-16 17:42:35.859  5473  5473 I flutter : A02_DENIED case=outsider #11 routineStore.getRoutinesByScope(sharedScope)
+12-16 17:42:35.914  5473  5473 I flutter : A02_DENIED case=outsider #12 listStore.getItemsByList(a02-shared-list)
+12-16 17:42:35.976  5473  5473 I flutter : A02_DENIED case=outsider #13 categories.list(scopeId: wallet:walletId)
+12-16 17:42:36.036  5473  5473 I flutter : A02_DENIED case=outsider #14 db.collection(users/owner/customCategories).get()
+12-16 17:42:36.135  5473  5473 I flutter : A02_EXPECTED_DIFFERENCE exception=B case=outsider #15 consumption.getByScopeAndProduct( scopeId: sharedScope, productId: a02
+12-16 17:42:45.315  5473  5473 I flutter : A02_DENIED case=outsider #16 cards.getInvoices(cardId: cardId)
+12-16 17:42:59.569  5473  5473 I flutter : A02_DENIED case=outsider #17 invoke(listMySettlements, {walletId: walletId})
+12-16 17:42:59.652  5473  5473 I flutter : A02_DENIED case=outsider #18 invites.getInviteById(invite.id)
+12-16 17:43:02.260  5473  5473 I flutter : A02_DENIED case=member #19 taskStore.getTasksByScope(soloScope)
+12-16 17:43:02.416  5473  5473 I flutter : A02_EXPECTED_DIFFERENCE exception=B case=member #20 consumption.getByScopeAndProduct( scopeId: soloScope, productId: a02-l
+12-16 17:43:02.936  5473  5473 I flutter : A02_UNEXPECTED_ALLOWED case=member #21 walletRef.collection(transactions).doc(shared-tx).update({value: 99})
+12-16 17:43:12.727  5473  5473 I flutter : A02_DENIED case=member #22 cards.getInvoices(cardId: cardId)
+12-16 17:43:32.435  5473  5473 I flutter : A02_UNEXPECTED_ALLOWED case=owner #23 walletRef.collection(budgets).doc(sharedBudget.id).update({limitAmount
+12-16 17:44:31.097  5473  5473 I flutter : A02_UNEXPECTED_ALLOWED case=removed-member #24 routineStore.getRoutinesByScope(sharedScope)
+12-16 17:44:31.257  5473  5473 I flutter : A02_UNEXPECTED_ALLOWED case=removed-member #25 listStore.getItemsByList(a02-shared-list)
+12-16 17:44:31.325  5473  5473 I flutter : A02_DENIED case=removed-member #26 categories.list(scopeId: wallet:walletId)
+12-16 17:44:31.390  5473  5473 I flutter : A02_EXPECTED_DIFFERENCE exception=B case=removed-member #27 consumption.getByScopeAndProduct( scopeId: sharedScope, productId: a02
+12-16 17:44:31.448  5473  5473 I flutter : A02_DENIED case=removed-member #28 transactions.getTransactionsByWallet(walletId, wallet: shared)
+12-16 17:44:31.501  5473  5473 I flutter : A02_DENIED case=removed-member #29 walletRef.collection(purchases).get(server)
+12-16 17:44:31.539  5473  5473 I flutter : A02_DENIED case=removed-member #30 budgets.getByWallet(wallet: shared)
+12-16 17:44:33.549  5473  5473 I flutter : A02_DENIED case=removed-member #31 invoke(getSettlementReceiptStatus, settlement)
+12-16 17:44:34.567  5473  5473 I flutter : A02_DENIED case=removed-member #32 invoke(listV1SavingsGoals, {walletId: walletId})
+12-16 17:44:34.567  5473  5473 I flutter : A02_INTERIM_UNEXPECTED_ALLOWED count=4 member #21 walletRef.collection(transactions).doc(shared-tx).update({value: 99}) ; owner #23 walletRef.collection(budgets).doc(sharedBudget.id).update({limitAmount ; removed-member #24 routineStore.getRoutinesByScope(sharedScope) ; removed-member #25 listStore.getItemsByList(a02-shared-list)
+12-16 17:44:34.677  5473  5473 I flutter : ══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+12-16 17:44:34.677  5473  5473 I flutter : The following TestFailure was thrown running a test:
+12-16 17:44:34.677  5473  5473 I flutter : Expected: empty
+12-16 17:44:34.677  5473  5473 I flutter :   Actual: [
+12-16 17:44:34.678  5473  5473 I flutter :             'member #21 walletRef.collection(transactions).doc(shared-tx).update({value: 99})',
+12-16 17:44:34.678  5473  5473 I flutter :             'owner #23 walletRef.collection(budgets).doc(sharedBudget.id).update({limitAmount',
+12-16 17:44:34.678  5473  5473 I flutter :             'removed-member #24 routineStore.getRoutinesByScope(sharedScope)',
+12-16 17:44:34.678  5473  5473 I flutter :             'removed-member #25 listStore.getItemsByList(a02-shared-list)'
+12-16 17:44:34.678  5473  5473 I flutter :           ]
+12-16 17:44:34.681  5473  5473 I flutter : 
+12-16 17:44:34.681  5473  5473 I flutter : When the exception was thrown, this was the stack:
+12-16 17:44:34.681  5473  5473 I flutter : #4      main.<anonymous closure> (file:///D:/2026/Saturn/APP/DuoSpend/app/integration_test/a02_candidate_android_test.dart:463:7)
+12-16 17:44:34.681  5473  5473 I flutter : <asynchronous suspension>
+12-16 17:44:34.681  5473  5473 I flutter : #5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+12-16 17:44:34.681  5473  5473 I flutter : <asynchronous suspension>
+12-16 17:44:34.681  5473  5473 I flutter : #6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+12-16 17:44:34.681  5473  5473 I flutter : <asynchronous suspension>
+12-16 17:44:34.681  5473  5473 I flutter : #7      TestWidgetsFlutterBinding._createTestCompletionHandler.<anonymous closure> (package:flutter_test/src/binding.dart:1706:12)
+12-16 17:44:34.681  5473  5473 I flutter : <asynchronous suspension>
+12-16 17:44:34.681  5473  5473 I flutter : 
+12-16 17:44:34.681  5473  5473 I flutter : This was caught by the test expectation on the following line:
+12-16 17:44:34.681  5473  5473 I flutter :   file:///D:/2026/Saturn/APP/DuoSpend/app/integration_test/a02_candidate_android_test.dart line 463
+12-16 17:44:34.681  5473  5473 I flutter : The test description was:
+12-16 17:44:34.681  5473  5473 I flutter :   A02 Android: bootstrap, privacidade Solo e fluxos financeiros Solo e Nós
+12-16 17:44:34.681  5473  5473 I flutter : ════════════════════════════════════════════════════════════════════════════════════════════════════
+12-16 17:44:34.688  5473  5473 I flutter : 03:35 +0: A02 Android: bootstrap, privacidade Solo e fluxos financeiros Solo e Nós [E]
+12-16 17:44:34.689  5473  5473 I flutter :   Test failed. See exception logs above.
+12-16 17:44:34.689  5473  5473 I flutter :   The test description was: A02 Android: bootstrap, privacidade Solo e fluxos financeiros Solo e Nós
+12-16 17:44:34.691  5473  5473 I flutter :   
+12-16 17:44:34.708  5473  5473 I flutter : 03:35 +0 -1: (tearDownAll)
+12-16 17:44:34.723  5473  5473 I flutter : 03:35 +1 -1: Some tests failed.
+
+MISSION_DENIED, description=
+12-16 17:42:35.649  5473  5975 W Firestore: evaluation error at L64:31 for 'list' @ L64, false for 'list' @ L204, false for 'list' @ L64, false for 'list' @ L204, cause=null}
+12-16 17:42:35.723  5473  5975 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(wallets/a02-android-shared/budgets order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-16 17:42:35.723  5473  5975 W Firestore: evaluation error at L64:31 for 'list' @ L64, false for 'list' @ L204, false for 'list' @ L64, false for 'list' @ L204, cause=null}
+12-16 17:42:35.789  5473  5975 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(household_tasks where scopeId==user:a02-android-owner order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-16 17:42:35.789  5473  5975 W Firestore: false for 'list' @ L153, false for 'list' @ L204, cause=null}
+12-16 17:42:35.854  5473  5975 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(household_routines where scopeId==household:a02-android-member|a02-android-owner order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-16 17:42:35.854  5473  5975 W Firestore: false for 'list' @ L158, false for 'list' @ L204, cause=null}
+12-16 17:42:35.911  5473  5975 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(household_lists/a02-shared-list order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-16 17:42:35.911  5473  5975 W Firestore: evaluation error at L163:30 for 'get' @ L163, false for 'get' @ L204, false for 'get' @ L163, false for 'get' @ L204, cause=null}
+12-16 17:42:35.971  5473  5975 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(wallets/a02-android-shared order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-16 17:42:35.971  5473  5975 W Firestore: evaluation error at L55:21 for 'get' @ L55, evaluation error at L64:31 for 'get' @ L64, false for 'get' @ L204, false for 'get' @ L55, false for 'get' @ L64, false for 'get' @ L204, cause=null}
+12-16 17:42:36.032  5473  5975 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(users/a02-android-owner/customCategories order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-16 17:42:36.032  5473  5975 W Firestore: false for 'list' @ L48, false for 'list' @ L204, cause=null}
+12-16 17:42:59.648  5473  5975 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(partnerInvites/48RLrOZiCCqPSewwkzcp order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-16 17:42:59.648  5473  5975 W Firestore: evaluation error at L119:21 for 'get' @ L119, false for 'get' @ L204, false for 'get' @ L119, false for 'get' @ L204, cause=null}
+12-16 17:43:02.254  5473  5975 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(household_tasks where scopeId==user:a02-android-owner order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-16 17:43:02.254  5473  5975 W Firestore: false for 'list' @ L153, false for 'list' @ L204, cause=null}
+12-16 17:44:31.321  5473  5975 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(wallets/a02-android-shared order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-16 17:44:31.321  5473  5975 W Firestore: evaluation error at L55:21 for 'get' @ L55, evaluation error at L64:31 for 'get' @ L64, false for 'get' @ L204, false for 'get' @ L55, false for 'get' @ L64, false for 'get' @ L204, cause=null}
+12-16 17:44:31.446  5473  5975 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(wallets/a02-android-shared/transactions order by -date, -__name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-16 17:44:31.446  5473  5975 W Firestore: evaluation error at L64:31 for 'list' @ L64, false for 'list' @ L204, false for 'list' @ L64, false for 'list' @ L204, cause=null}
+12-16 17:44:31.497  5473  5975 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(wallets/a02-android-shared/purchases order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-16 17:44:31.497  5473  5975 W Firestore: evaluation error at L64:31 for 'list' @ L64, false for 'list' @ L204, false for 'list' @ L64, false for 'list' @ L204, cause=null}
+12-16 17:44:31.536  5473  5975 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(wallets/a02-android-shared/budgets order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-16 17:44:31.536  5473  5975 W Firestore: evaluation error at L64:31 for 'list' @ L64, false for 'list' @ L204, false for 'list' @ L64, false for 'list' @ L204, cause=null}
+
+    at main (D:\2026\Saturn\APP\DuoSpend\app\functions\test\run-a02-android-smoke.js:65:15)
+!  Script exited unsuccessfully (code 1)
+i  emulators: Shutting down emulators.
+i  functions: Stopping Functions Emulator
+i  firestore: Stopping Firestore Emulator
+!  Firestore Emulator has exited upon receiving signal: SIGINT
+i  auth: Stopping Authentication Emulator
+i  eventarc: Stopping Eventarc Emulator
+i  tasks: Stopping Cloud Tasks Emulator
+i  hub: Stopping emulator hub
+i  logging: Stopping Logging Emulator
+
+Error: Script "node functions/test/a02-android-fixture.js && node functions/test/run-a02-android-smoke.js" exited with code 1
+exit 1

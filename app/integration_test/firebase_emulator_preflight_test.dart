@@ -12,7 +12,16 @@ void main() {
   });
 
   test('Android AVD reaches host emulators without changing project', () {
-    expect(emulatorHostFor(TargetPlatform.android), '10.0.2.2');
+    expect(emulatorHostFor(TargetPlatform.android, override: ''), '10.0.2.2');
+    expect(emulatorProjectId, 'demo-orbit-security');
+  });
+
+  test('a physical device can override only the emulator host', () {
+    expect(
+      emulatorHostFor(TargetPlatform.android, override: ' 127.0.0.1 '),
+      '127.0.0.1',
+    );
+    expect(emulatorHostFor(TargetPlatform.iOS, override: ''), '127.0.0.1');
     expect(emulatorProjectId, 'demo-orbit-security');
   });
 }

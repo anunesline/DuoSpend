@@ -46,6 +46,11 @@ import 'package:intl/date_symbol_data_local.dart';
 
 import 'firebase_emulator_bootstrap.dart';
 
+// ORBIT_RULES_VARIANT=interim-v2 runs the same flows against the published
+// interim rules. Only the approved read exceptions may differ there:
+// A (creditCards documents), B (consumption events), C (user profile document).
+const rulesVariant = String.fromEnvironment('ORBIT_RULES_VARIANT', defaultValue: 'proposed');
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets('A02 Android: bootstrap, privacidade Solo e fluxos financeiros Solo e Nós', (tester) async {
@@ -243,32 +248,53 @@ void main() {
     final denied = throwsA(isA<FirebaseException>().having(
       (error) => error.code, 'code', 'permission-denied',
     ));
-    await expectLater(ownerProfile.get(const GetOptions(source: Source.server)), denied);
-    await expectLater(db.doc('users/$owner/products/a02-learned')
-        .get(const GetOptions(source: Source.server)), denied);
-    await expectLater(db.collection('users/$owner/products/a02-learned/priceHistory')
-        .get(const GetOptions(source: Source.server)), denied);
+    final interim = rulesVariant == 'interim-v2';
+    expect(rulesVariant, anyOf('proposed', 'interim-v2'));
+    final unexpectedAllowed = <String>[];
+    // Proposed rules: every call must be denied. Interim v2: an approved
+    // exception may be allowed (logged); anything else allowed is collected
+    // and fails the test at the end, after the whole flow has run.
+    Future<void> deny(String label, Future<Object?> call, {String? exception}) async {
+      if (!interim) return expectLater(call, denied);
+      try {
+        await call;
+        if (exception != null) {
+          debugPrint('A02_EXPECTED_DIFFERENCE exception=$exception case=$label');
+        } else {
+          unexpectedAllowed.add(label);
+          debugPrint('A02_UNEXPECTED_ALLOWED case=$label');
+        }
+      } on FirebaseException catch (error) {
+        if (error.code != 'permission-denied') rethrow;
+        debugPrint('A02_DENIED case=$label');
+      }
+    }
+    await deny('outsider #1 ownerProfile.get(server)', ownerProfile.get(const GetOptions(source: Source.server)), exception: 'C');
+    await deny('outsider #2 db.doc(users/owner/products/a02-learned) .get(server)', db.doc('users/$owner/products/a02-learned')
+        .get(const GetOptions(source: Source.server)));
+    await deny('outsider #3 db.collection(users/owner/products/a02-learned/priceHistory) .get(serv', db.collection('users/$owner/products/a02-learned/priceHistory')
+        .get(const GetOptions(source: Source.server)));
     expect(await MerchantMemoryRepository(firestore: db, auth: auth)
         .getAllMemories(), isEmpty);
-    await expectLater(db.collection('users/$owner/merchant_memory')
-        .get(const GetOptions(source: Source.server)), denied);
-    await expectLater(principal.get(const GetOptions(source: Source.server)), denied);
-    await expectLater(db.doc('consumers/principal_owner').get(const GetOptions(source: Source.server)), denied);
-    await expectLater(walletRef.collection('transactions').get(const GetOptions(source: Source.server)), denied);
-    await expectLater(walletRef.collection('purchases').get(const GetOptions(source: Source.server)), denied);
-    await expectLater(walletRef.collection('budgets').get(const GetOptions(source: Source.server)), denied);
-    await expectLater(taskStore.getTasksByScope(soloScope), denied);
-    await expectLater(routineStore.getRoutinesByScope(sharedScope), denied);
-    await expectLater(listStore.getItemsByList('a02-shared-list'), denied);
-    await expectLater(categories.list(scopeId: 'wallet:$walletId'), denied);
-    await expectLater(db.collection('users/$owner/customCategories').get(), denied);
-    await expectLater(consumption.getByScopeAndProduct(
+    await deny('outsider #4 db.collection(users/owner/merchant_memory) .get(server)', db.collection('users/$owner/merchant_memory')
+        .get(const GetOptions(source: Source.server)));
+    await deny('outsider #5 principal.get(server)', principal.get(const GetOptions(source: Source.server)));
+    await deny('outsider #6 db.doc(consumers/principal_owner).get(server)', db.doc('consumers/principal_owner').get(const GetOptions(source: Source.server)));
+    await deny('outsider #7 walletRef.collection(transactions).get(server)', walletRef.collection('transactions').get(const GetOptions(source: Source.server)));
+    await deny('outsider #8 walletRef.collection(purchases).get(server)', walletRef.collection('purchases').get(const GetOptions(source: Source.server)));
+    await deny('outsider #9 walletRef.collection(budgets).get(server)', walletRef.collection('budgets').get(const GetOptions(source: Source.server)));
+    await deny('outsider #10 taskStore.getTasksByScope(soloScope)', taskStore.getTasksByScope(soloScope));
+    await deny('outsider #11 routineStore.getRoutinesByScope(sharedScope)', routineStore.getRoutinesByScope(sharedScope));
+    await deny('outsider #12 listStore.getItemsByList(a02-shared-list)', listStore.getItemsByList('a02-shared-list'));
+    await deny('outsider #13 categories.list(scopeId: wallet:walletId)', categories.list(scopeId: 'wallet:$walletId'));
+    await deny('outsider #14 db.collection(users/owner/customCategories).get()', db.collection('users/$owner/customCategories').get());
+    await deny('outsider #15 consumption.getByScopeAndProduct( scopeId: sharedScope, productId: a02', consumption.getByScopeAndProduct(
       scopeId: sharedScope, productId: 'a02-learned',
-    ), denied);
+    ), exception: 'B');
     expect(await cards.getAuthorizedCardById(cardId: cardId, transactionWallet: shared), isNull);
-    await expectLater(cards.getInvoices(cardId: cardId), denied);
-    await expectLater(invoke('listMySettlements', {'walletId': walletId}), denied);
-    await expectLater(invites.getInviteById(invite.id), denied);
+    await deny('outsider #16 cards.getInvoices(cardId: cardId)', cards.getInvoices(cardId: cardId));
+    await deny('outsider #17 invoke(listMySettlements, {walletId: walletId})', invoke('listMySettlements', {'walletId': walletId}));
+    await deny('outsider #18 invites.getInviteById(invite.id)', invites.getInviteById(invite.id));
 
     await bootstrap('member', member);
     expect((await routineStore.getRoutinesByScope(sharedScope)).single.id, 'a02-shared-routine');
@@ -277,13 +303,13 @@ void main() {
     expect((await consumption.getByScopeAndProduct(
       scopeId: sharedScope, productId: 'a02-learned',
     )).single.id, 'a02-shared-consumption');
-    await expectLater(taskStore.getTasksByScope(soloScope), denied);
-    await expectLater(consumption.getByScopeAndProduct(
+    await deny('member #19 taskStore.getTasksByScope(soloScope)', taskStore.getTasksByScope(soloScope));
+    await deny('member #20 consumption.getByScopeAndProduct( scopeId: soloScope, productId: a02-l', consumption.getByScopeAndProduct(
       scopeId: soloScope, productId: 'a02-learned',
-    ), denied);
+    ), exception: 'B');
     expect((await transactions.getTransactionsByWallet(walletId, wallet: shared)).single.id, 'shared-tx');
     expect((await purchases.getPurchasesByWallet(walletId)).single.id, 'shared-receipt');
-    await expectLater(walletRef.collection('transactions').doc('shared-tx').update({'value': 99}), denied);
+    await deny('member #21 walletRef.collection(transactions).doc(shared-tx).update({value: 99})', walletRef.collection('transactions').doc('shared-tx').update({'value': 99}));
     final sharedBudget = budget('a02-shared-budget', shared, member);
     await budgets.create(budget: sharedBudget, wallet: shared);
     await budgets.update(budget: sharedBudget.copyWith(limitAmount: 140), wallet: shared);
@@ -292,7 +318,7 @@ void main() {
     final usableCard = (await cards.getEligibleCards(wallet: shared, currentUserId: member)).single;
     expect(usableCard.id, cardId);
     expect(usableCard.creditLimit, isNull);
-    await expectLater(cards.getInvoices(cardId: cardId), denied);
+    await deny('member #22 cards.getInvoices(cardId: cardId)', cards.getInvoices(cardId: cardId));
     final initial = (await invoke('listMySettlements', {'walletId': walletId}))['settlements'] as List;
     expect((initial.single as Map)['status'], 'pending');
     final declared = await invoke('declareSettlementPayment', {
@@ -310,7 +336,7 @@ void main() {
     await bootstrap('owner', owner);
     expect((await budgets.getByWallet(wallet: shared)).single.limitAmount, 140);
     await expectLater(budgets.update(budget: sharedBudget.copyWith(limitAmount: 999), wallet: shared), throwsStateError);
-    await expectLater(walletRef.collection('budgets').doc(sharedBudget.id).update({'limitAmount': 999}), denied);
+    await deny('owner #23 walletRef.collection(budgets).doc(sharedBudget.id).update({limitAmount', walletRef.collection('budgets').doc(sharedBudget.id).update({'limitAmount': 999}));
     expect((await invites.getInviteById(invite.id))?.status.value, 'accepted');
     final confirmation = {
       'settlementWalletId': walletId, 'settlementId': settlementId,
@@ -328,12 +354,13 @@ void main() {
     // production main (which initializes Firebase and messaging separately).
     FirebaseFunctions.instanceFor(app: app, region: 'us-central1')
         .useFunctionsEmulator(emulatorHost, emulatorFunctionsPort);
-    final goalLoader = SavingsGoalRepository(
+    final goalRepository = SavingsGoalRepository(
       firestore: db,
       auth: auth,
       callable: (name, data) async =>
           Map<String, dynamic>.from(await invoke(name, data)),
-    ).getGoalsByWallet;
+    );
+    final goalLoader = goalRepository.getGoalsByWallet;
     expect((await goalLoader('principal')).length, 1);
     expect((await goalLoader(walletId)).length, 1);
     await initializeDateFormatting('pt_BR');
@@ -357,11 +384,23 @@ void main() {
       ),
     ));
 
-    Future<void> waitFor(Finder finder) async {
+    // The first Home load on a slow AVD (JIT verification, cold native
+    // transports) can take far longer than later screens.
+    Future<void> waitFor(Finder finder, {Duration timeout = const Duration(seconds: 90)}) async {
       final elapsed = Stopwatch()..start();
-      while (finder.evaluate().isEmpty && elapsed.elapsed < const Duration(seconds: 20)) {
+      while (finder.evaluate().isEmpty && elapsed.elapsed < timeout) {
         await Future<void>.delayed(const Duration(milliseconds: 100));
         await tester.pump(const Duration(milliseconds: 100));
+      }
+      if (finder.evaluate().length != 1) {
+        // Diagnostics only: what the screen showed when the wait ran out.
+        final visible = find.byType(Text).evaluate()
+            .map((element) => (element.widget as Text).data)
+            .whereType<String>()
+            .where((text) => text.trim().isNotEmpty)
+            .take(80)
+            .join(' | ');
+        debugPrint('A02_ANDROID_WAIT_TIMEOUT finder=$finder visible=$visible');
       }
       expect(finder, findsOneWidget);
     }
@@ -407,18 +446,23 @@ void main() {
     expect((await invoke('removeSharedMember', {'walletId': walletId, 'memberId': member}))['removedMemberId'], member);
 
     await bootstrap('member', member);
-    await expectLater(routineStore.getRoutinesByScope(sharedScope), denied);
-    await expectLater(listStore.getItemsByList('a02-shared-list'), denied);
-    await expectLater(categories.list(scopeId: 'wallet:$walletId'), denied);
-    await expectLater(consumption.getByScopeAndProduct(
+    await deny('removed-member #24 routineStore.getRoutinesByScope(sharedScope)', routineStore.getRoutinesByScope(sharedScope));
+    await deny('removed-member #25 listStore.getItemsByList(a02-shared-list)', listStore.getItemsByList('a02-shared-list'));
+    await deny('removed-member #26 categories.list(scopeId: wallet:walletId)', categories.list(scopeId: 'wallet:$walletId'));
+    await deny('removed-member #27 consumption.getByScopeAndProduct( scopeId: sharedScope, productId: a02', consumption.getByScopeAndProduct(
       scopeId: sharedScope, productId: 'a02-learned',
-    ), denied);
-    await expectLater(transactions.getTransactionsByWallet(walletId, wallet: shared), denied);
-    await expectLater(walletRef.collection('purchases').get(const GetOptions(source: Source.server)), denied);
-    await expectLater(budgets.getByWallet(wallet: shared), denied);
+    ), exception: 'B');
+    await deny('removed-member #28 transactions.getTransactionsByWallet(walletId, wallet: shared)', transactions.getTransactionsByWallet(walletId, wallet: shared));
+    await deny('removed-member #29 walletRef.collection(purchases).get(server)', walletRef.collection('purchases').get(const GetOptions(source: Source.server)));
+    await deny('removed-member #30 budgets.getByWallet(wallet: shared)', budgets.getByWallet(wallet: shared));
     expect(await cards.getAuthorizedCardById(cardId: cardId, transactionWallet: shared), isNull);
-    await expectLater(invoke('getSettlementReceiptStatus', settlement), denied);
-    await expectLater(invoke('listV1SavingsGoals', {'walletId': walletId}), denied);
+    await deny('removed-member #31 invoke(getSettlementReceiptStatus, settlement)', invoke('getSettlementReceiptStatus', settlement));
+    await deny('removed-member #32 invoke(listV1SavingsGoals, {walletId: walletId})', invoke('listV1SavingsGoals', {'walletId': walletId}));
+    if (interim) {
+      debugPrint('A02_INTERIM_UNEXPECTED_ALLOWED count=${unexpectedAllowed.length} ${unexpectedAllowed.join(' ; ')}');
+      expect(unexpectedAllowed, isEmpty);
+    }
+    debugPrint('A02_RULES_VARIANT $rulesVariant');
     debugPrint('A02_ANDROID_NAVIGATION_VALIDATED home=true solo=true shared=true finances=true');
     debugPrint('A02_ANDROID_VALIDATED owner_bootstrap=true product_bootstrap=true solo_profiles=true outsider_denied=true shared_transactions=true receipts=true budgets_author_only=true routines=true lists=true categories=true consumption=true removed_member_denied=true cards=true invoices=true invites=true settlements=true');
   });
