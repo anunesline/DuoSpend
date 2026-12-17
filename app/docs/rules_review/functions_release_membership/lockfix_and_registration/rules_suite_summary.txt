@@ -1,0 +1,11 @@
+> test:proposed
+> node run-proposed-security-tests.mjs
+> test:proposed:unit
+> node --test --test-concurrency=1 test/proposed-rules-smoke.test.js test/proposed-rules-matrix.test.js test/transitional-rules.test.js test/interim-rules.test.js test/interim-v2-rules.test.js test/interim-v3-rules.test.js
+# tests 88
+# suites 0
+# pass 88
+# fail 0
+# cancelled 0
+# skipped 0
+rules_full.txt bruto (local, não incluído): 3426390 bytes, SHA-256 01b96c8b4d553d021b4fb857a212b7dad3cd8ba29b40ad662157bf995c1d0824

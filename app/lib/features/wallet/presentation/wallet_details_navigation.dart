@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../finances/data/financial_accounts_repository.dart';
+import '../../goals/domain/models/savings_goal.dart';
 import '../../home/data/models/wallet_model.dart';
 import 'controllers/wallet_details_controller.dart';
 import 'pages/wallet_details_page.dart';
@@ -13,6 +14,7 @@ Future<void> openWalletDetails(
   Future<void> Function()? onAdd,
   Future<void> Function()? onRoutines,
   Future<WalletDetailsData> Function(WalletModel)? dataLoader,
+  Future<List<SavingsGoal>> Function(String)? goalsLoader,
   FinancialAccountsRepository? accountsRepository,
   bool valuesVisible = true,
   VoidCallback? onHome,
@@ -27,6 +29,7 @@ Future<void> openWalletDetails(
         onAdd: onAdd,
         onRoutines: onRoutines,
         dataLoader: dataLoader,
+        goalsLoader: goalsLoader,
         accountsRepository: accountsRepository,
         valuesVisible: valuesVisible,
         onHome: onHome,

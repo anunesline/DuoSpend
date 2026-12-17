@@ -1,3 +1,6 @@
+import '../../../../core/app_version/client_build.dart';
+import 'household_timestamp.dart';
+
 enum HouseholdTaskStatus { pending, completed, cancelled }
 
 enum HouseholdTaskScope { personal, shared }
@@ -26,6 +29,12 @@ class HouseholdTask {
   final int? routineStepIndex;
   final String? previousTaskId;
 
+  /// Number of times this task was reopened. Each reopen is recorded as an
+  /// append-only `household_task_events` document (A02/1B).
+  final int reopenCount;
+  final DateTime? reopenedAt;
+  final String? reopenedByUserId;
+
   const HouseholdTask({
     required this.id,
     required this.scopeId,
@@ -49,6 +58,9 @@ class HouseholdTask {
     this.routineId,
     this.routineStepIndex,
     this.previousTaskId,
+    this.reopenCount = 0,
+    this.reopenedAt,
+    this.reopenedByUserId,
   });
 
   bool get isPending => status == HouseholdTaskStatus.pending;
@@ -65,6 +77,37 @@ class HouseholdTask {
       completedAt: completedAt,
       completedByUserId: completedByUserId,
       updatedAt: completedAt,
+    );
+  }
+
+  /// Completed → pending. The previous completion is kept in the task's
+  /// append-only history (`household_task_events`), not on the task itself.
+  HouseholdTask reopen({required DateTime at, required String byUserId}) {
+    if (!isCompleted) return this;
+    return HouseholdTask(
+      id: id,
+      scopeId: scopeId,
+      scope: scope,
+      title: title,
+      notes: notes,
+      assigneeId: assigneeId,
+      status: HouseholdTaskStatus.pending,
+      dueAt: dueAt,
+      repeatEveryDays: repeatEveryDays,
+      createdAt: createdAt,
+      updatedAt: at,
+      listId: listId,
+      taskCategory: taskCategory,
+      reminderMinutesBefore: reminderMinutesBefore,
+      lastRemindedAt: lastRemindedAt,
+      lastRemindedByUserId: lastRemindedByUserId,
+      markedOverdueAt: markedOverdueAt,
+      routineId: routineId,
+      routineStepIndex: routineStepIndex,
+      previousTaskId: previousTaskId,
+      reopenCount: reopenCount + 1,
+      reopenedAt: at.toUtc(),
+      reopenedByUserId: byUserId,
     );
   }
 
@@ -99,6 +142,9 @@ class HouseholdTask {
     String? routineId,
     int? routineStepIndex,
     String? previousTaskId,
+    int? reopenCount,
+    DateTime? reopenedAt,
+    String? reopenedByUserId,
   }) {
     return HouseholdTask(
       id: id ?? this.id,
@@ -124,6 +170,9 @@ class HouseholdTask {
       routineId: routineId ?? this.routineId,
       routineStepIndex: routineStepIndex ?? this.routineStepIndex,
       previousTaskId: previousTaskId ?? this.previousTaskId,
+      reopenCount: reopenCount ?? this.reopenCount,
+      reopenedAt: reopenedAt ?? this.reopenedAt,
+      reopenedByUserId: reopenedByUserId ?? this.reopenedByUserId,
     );
   }
 
@@ -137,8 +186,8 @@ class HouseholdTask {
     'status': status.name,
     'dueAt': dueAt?.toIso8601String(),
     'repeatEveryDays': repeatEveryDays,
-    'createdAt': createdAt.toIso8601String(),
-    'updatedAt': updatedAt.toIso8601String(),
+    'createdAt': HouseholdTimestamp.encodeCreatedAt(createdAt),
+    'updatedAt': HouseholdTimestamp.encodeUpdatedAt(updatedAt),
     'completedAt': completedAt?.toIso8601String(),
     'completedByUserId': completedByUserId,
     'listId': listId,
@@ -150,21 +199,34 @@ class HouseholdTask {
     'routineId': routineId,
     'routineStepIndex': routineStepIndex,
     'previousTaskId': previousTaskId,
+    'reopenCount': reopenCount,
+    'reopenedAt': reopenedAt == null
+        ? null
+        : HouseholdTimestamp.encodeUpdatedAt(reopenedAt!),
+    'reopenedByUserId': reopenedByUserId,
+    'clientBuild': kOrbitClientBuild,
   };
 
   factory HouseholdTask.fromMap(Map<String, dynamic> map) {
+    final times = HouseholdTimestamp.readPair(
+      map['createdAt'],
+      map['updatedAt'],
+    );
     return HouseholdTask(
       id: map['id']?.toString() ?? '',
       scopeId: map['scopeId']?.toString() ?? '',
-      scope: _scopeFromValue(map['scope']?.toString()),
+      scope: _scopeFromValue(
+        map['scope']?.toString(),
+        map['scopeId']?.toString() ?? '',
+      ),
       title: map['title']?.toString() ?? '',
       notes: map['notes']?.toString(),
       assigneeId: map['assigneeId']?.toString(),
       status: _statusFromValue(map['status']?.toString()),
       dueAt: _dateFromValue(map['dueAt']),
       repeatEveryDays: _intFromValue(map['repeatEveryDays']),
-      createdAt: _dateFromValue(map['createdAt']) ?? DateTime.now(),
-      updatedAt: _dateFromValue(map['updatedAt']) ?? DateTime.now(),
+      createdAt: times.createdAt,
+      updatedAt: times.updatedAt,
       completedAt: _dateFromValue(map['completedAt']),
       completedByUserId: map['completedByUserId']?.toString(),
       listId: map['listId']?.toString(),
@@ -176,13 +238,20 @@ class HouseholdTask {
       routineId: map['routineId']?.toString(),
       routineStepIndex: _intFromValue(map['routineStepIndex']),
       previousTaskId: map['previousTaskId']?.toString(),
+      reopenCount: _intFromValue(map['reopenCount']) ?? 0,
+      reopenedAt: _dateFromValue(map['reopenedAt']),
+      reopenedByUserId: map['reopenedByUserId']?.toString(),
     );
   }
 
-  static HouseholdTaskScope _scopeFromValue(String? value) =>
+  /// Legacy documents without `scope` derive it from the scopeId prefix, so
+  /// rewriting them keeps `scope` coherent with `scopeId`.
+  static HouseholdTaskScope _scopeFromValue(String? value, String scopeId) =>
       HouseholdTaskScope.values.firstWhere(
         (item) => item.name == value,
-        orElse: () => HouseholdTaskScope.personal,
+        orElse: () => scopeId.trim().startsWith('user:') || scopeId.trim().isEmpty
+            ? HouseholdTaskScope.personal
+            : HouseholdTaskScope.shared,
       );
 
   static HouseholdTaskStatus _statusFromValue(String? value) =>
@@ -191,11 +260,8 @@ class HouseholdTask {
         orElse: () => HouseholdTaskStatus.pending,
       );
 
-  static DateTime? _dateFromValue(dynamic value) {
-    if (value == null) return null;
-    if (value is DateTime) return value;
-    return DateTime.tryParse(value.toString());
-  }
+  static DateTime? _dateFromValue(dynamic value) =>
+      HouseholdTimestamp.tryParse(value);
 
   static int? _intFromValue(dynamic value) {
     if (value is int) return value;

@@ -1,0 +1,14 @@
+PROBE|firestore.rules.interim-v2|listId-only=DENIED|scopeId+listId=ALLOWED
+✔ listId-only query on firestore.rules.interim-v2 (7083.1846ms)
+PROBE|firestore.rules.interim-v3|listId-only=DENIED|scopeId+listId=ALLOWED
+✔ listId-only query on firestore.rules.interim-v3 (2147.9466ms)
+PROBE|firestore.rules.published-71cf27eb-2026-07-30|listId-only=ALLOWED|scopeId+listId=ALLOWED
+✔ listId-only query on D:/2026/Saturn/APP/DuoSpend/app/docs/rules_backup/firestore.rules.published-71cf27eb-2026-07-30 (1041.9619ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12709.6083

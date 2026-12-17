@@ -51,6 +51,7 @@
 - [ ] Vincular dois usuários ao mesmo espaço.
 - [ ] Separar transação pessoal de compartilhada.
 - [ ] Criar dashboard do casal.
+- [ ] Metas compartilhadas: mostrar na tela o responsável atual e o criador original quando a responsabilidade passou para a dona da carteira (membro removido ou que saiu). Dados já gravados na meta: `createdByUserId` (responsável atual), `originalCreatedByUserId`, `responsibilityTransferredFrom/To/At/Reason`; cada movimento guarda o próprio `createdByUserId`. Pendente desde 2026-12-17; a regra de transferência foi aprovada, a tela não muda agora.
 
 ## Fase 5 — Lista de compras
 

@@ -1,0 +1,16 @@
+{
+  "name": "duospend-catalog-moderation-local",
+  "private": true,
+  "description": "Local-only moderation backend for the Orbit catalog.",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "test": "node --test test/moderation.test.js test/invite.test.js test/card-access.test.js test/membership.test.js test/membership-goals.test.js",
+    "test:e2e": "node --test test/invite-callable.e2e.test.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.0.0",
+    "firebase-functions": "^5.0.0"
+  }
+}

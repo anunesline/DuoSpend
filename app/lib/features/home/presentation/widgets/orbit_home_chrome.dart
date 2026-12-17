@@ -143,7 +143,7 @@ class OrbitHomeHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 52,
+    height: MediaQuery.textScalerOf(context).scale(10) > 14 ? 76 : 52,
     child: Stack(
       alignment: Alignment.center,
       children: [
@@ -177,42 +177,63 @@ class OrbitHomeHeader extends StatelessWidget {
             ),
           ),
         ),
-        const Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _OrbitMark(),
-                  Text(
-                    'rbit',
-                    style: TextStyle(
-                      color: OrbitHomeTokens.text,
-                      fontSize: 30,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -.7,
-                      height: 1.15,
+        Positioned(
+          left: partnerName == null ? 51 : 67,
+          right: onPrivacy == null ? 52 : 96,
+          child: const Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _OrbitMark(),
+                    Text(
+                      'rbit',
+                      style: TextStyle(
+                        color: OrbitHomeTokens.text,
+                        fontSize: 30,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -.7,
+                        height: 1.15,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: 2),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                'Organize. Planeje. Conquiste.',
-                style: TextStyle(
-                  color: OrbitHomeTokens.muted,
-                  fontSize: 10,
-                  height: 1.2,
+                  ],
                 ),
               ),
-            ),
-          ],
+              SizedBox(height: 2),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Organize. Planeje. Conquiste.',
+                  style: TextStyle(
+                    color: OrbitHomeTokens.muted,
+                    fontSize: 10,
+                    height: 1.2,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
+        if (onPrivacy != null)
+          Positioned(
+            right: 44,
+            child: IconButton(
+              tooltip: valuesVisible ? 'Ocultar valores' : 'Mostrar valores',
+              onPressed: onPrivacy,
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              padding: EdgeInsets.zero,
+              icon: Icon(
+                valuesVisible
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                color: OrbitHomeTokens.text,
+                size: 22,
+              ),
+            ),
+          ),
         Positioned(
           right: 0,
           child: Stack(

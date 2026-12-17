@@ -1,8 +1,12 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../core/app_version/minimum_version_gate.dart';
 import '../../../../core/di/app_dependency_container.dart';
 import '../../../home/presentation/pages/home_page.dart';
+import '../../../transactions/domain/services/financial_command_store.dart';
+import '../../../transactions/domain/services/transaction_maintenance_service.dart';
+import '../../data/repositories/user_repository.dart';
 import 'login_page.dart';
 
 class AuthGate extends StatelessWidget {
@@ -26,10 +30,14 @@ class AuthGate extends StatelessWidget {
           return const LoginPage();
         }
 
-        return _AuthenticatedHome(
-          key: ValueKey(user.uid),
-          user: user,
-          dependencies: dependencies,
+        // A02/1B: blocks builds below appConfig/minimumVersion (the rules
+        // enforce the same limit on household writes).
+        return MinimumVersionGate(
+          child: _AuthenticatedHome(
+            key: ValueKey(user.uid),
+            user: user,
+            dependencies: dependencies,
+          ),
         );
       },
     );
@@ -60,7 +68,15 @@ class _AuthenticatedHomeState extends State<_AuthenticatedHome> {
   }
 
   void _startInitialization() {
-    _initialization = widget.dependencies.productBootstrap.initialize(
+    _initialization = _initializeAccount();
+  }
+
+  Future<void> _initializeAccount() async {
+    await UserRepository().bootstrapAccount();
+    if (!mounted || FirebaseAuth.instance.currentUser?.uid != widget.user.uid) {
+      return;
+    }
+    await widget.dependencies.productBootstrap.initialize(
       userId: widget.user.uid,
     );
   }
@@ -85,7 +101,7 @@ class _AuthenticatedHomeState extends State<_AuthenticatedHome> {
           );
         }
 
-        return HomePage(
+        final home = HomePage(
           walletContext: widget.dependencies.walletContext,
           shoppingController: widget.dependencies.shoppingController,
           consumerController: widget.dependencies.consumerController,
@@ -94,8 +110,70 @@ class _AuthenticatedHomeState extends State<_AuthenticatedHome> {
           householdRoutinesController:
               widget.dependencies.householdRoutinesController,
         );
+        return InvoiceCorrectionRecoveryGate(
+          key: ValueKey('invoice-recovery-${widget.user.uid}'),
+          userId: widget.user.uid,
+          child: home,
+        );
       },
     );
+  }
+}
+
+/// A mesma porta de recuperação é usada na abertura do app e no teste Android.
+/// Uma pendência indeterminada nunca é limpa por erro de rede ou autorização.
+class InvoiceCorrectionRecoveryGate extends StatefulWidget {
+  const InvoiceCorrectionRecoveryGate({super.key, required this.userId,
+    required this.child});
+  final String userId;
+  final Widget child;
+
+  @override
+  State<InvoiceCorrectionRecoveryGate> createState() =>
+      _InvoiceCorrectionRecoveryGateState();
+}
+
+class _InvoiceCorrectionRecoveryGateState
+    extends State<InvoiceCorrectionRecoveryGate> {
+  bool _recovering = false;
+  bool _pending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _recover();
+  }
+
+  Future<void> _recover() async {
+    if (_recovering) return;
+    _recovering = true;
+    try {
+      final wallets = await SharedPreferencesFinancialCommandStore()
+          .pendingInvoiceCorrectionWallets(widget.userId);
+      final service = TransactionMaintenanceService();
+      for (final walletId in wallets) {
+        if (FirebaseAuth.instance.currentUser?.uid != widget.userId) return;
+        await service.recoverPendingInvoicePurchaseAmendment(walletId: walletId);
+      }
+      if (mounted) setState(() => _pending = false);
+    } catch (_) {
+      if (mounted) setState(() => _pending = true);
+    } finally {
+      _recovering = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_pending) return widget.child;
+    return Column(children: [
+      MaterialBanner(
+        content: const Text('Há uma correção de fatura aguardando confirmação. Não faça outra correção até atualizar.'),
+        actions: [TextButton(onPressed: _recovering ? null : _recover,
+          child: const Text('Atualizar'))],
+      ),
+      Expanded(child: widget.child),
+    ]);
   }
 }
 

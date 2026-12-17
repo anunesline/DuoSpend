@@ -1,0 +1,78 @@
+✔ V2-00 v2 differs from firestore.rules.interim only in the consumers access (1581.6726ms)
+EVIDENCE|V2|alice|read principal_owner|DENY|DENIED
+EVIDENCE|V2|alice|list walletId == principal|DENY|DENIED
+[2026-12-17T00:12:21.496Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2615aa50 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L166, false for 'create' @ L244, false for 'update' @ L167, false for 'update' @ L244
+EVIDENCE|V2|alice|create principal consumer|DENY|DENIED
+[2026-12-17T00:12:21.516Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2615aa51 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L167:24 for 'update' @ L167, false for 'update' @ L244, false for 'update' @ L167, false for 'update' @ L244
+EVIDENCE|V2|alice|update principal_owner|DENY|DENIED
+[2026-12-17T00:12:21.529Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2615aa52 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L164:29 for 'delete' @ L164, false for 'delete' @ L244, false for 'delete' @ L164, false for 'delete' @ L244
+EVIDENCE|V2|alice|delete principal_owner|DENY|DENIED
+EVIDENCE|V2|mallory (terceiro)|read principal_owner|DENY|DENIED
+EVIDENCE|V2|mallory (terceiro)|list walletId == principal|DENY|DENIED
+[2026-12-17T00:12:21.617Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2615aa54 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L166, false for 'create' @ L244, false for 'update' @ L167, false for 'update' @ L244
+EVIDENCE|V2|mallory (terceiro)|create principal consumer|DENY|DENIED
+[2026-12-17T00:12:21.632Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2615aa55 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L167:24 for 'update' @ L167, false for 'update' @ L244, false for 'update' @ L167, false for 'update' @ L244
+EVIDENCE|V2|mallory (terceiro)|update principal_owner|DENY|DENIED
+[2026-12-17T00:12:21.645Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2615aa56 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L164:29 for 'delete' @ L164, false for 'delete' @ L244, false for 'delete' @ L164, false for 'delete' @ L244
+EVIDENCE|V2|mallory (terceiro)|delete principal_owner|DENY|DENIED
+✔ V2-01 legacy "principal" consumers are closed to every client (356.2349ms)
+EVIDENCE|V2|alice|list w-home consumers|ALLOW|ALLOWED
+EVIDENCE|V2|bob (parceiro)|create w-home consumer|ALLOW|ALLOWED
+EVIDENCE|V2|alice|update w-home consumer|ALLOW|ALLOWED
+EVIDENCE|V2|mallory (terceiro)|list w-home consumers|DENY|DENIED
+[2026-12-17T00:12:21.898Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2615aa5c error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L164:29 for 'delete' @ L164, false for 'delete' @ L244, false for 'delete' @ L164, false for 'delete' @ L244
+EVIDENCE|V2|mallory (terceiro)|delete w-home consumer|DENY|DENIED
+EVIDENCE|V2|alice|own transaction|ALLOW|ALLOWED
+EVIDENCE|V2|mallory (terceiro)|read Alice transactions|DENY|DENIED
+✔ V2-02 consumers of a shared wallet still work for members only (268.3621ms)
+EVIDENCE|V2-03|mallory (terceiro)|get shared-wallet consumer|DENY|DENIED
+EVIDENCE|V2-03|mallory (terceiro)|list shared-wallet consumers|DENY|DENIED
+EVIDENCE|V2-03|mallory (terceiro)|list whole consumers collection|DENY|DENIED
+[2026-12-17T00:12:22.098Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2615aa60 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L167:24 for 'update' @ L167, false for 'update' @ L244, false for 'update' @ L167, false for 'update' @ L244
+EVIDENCE|V2-03|mallory (terceiro)|update shared-wallet consumer|DENY|DENIED
+[2026-12-17T00:12:22.110Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2615aa61 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L167:24 for 'update' @ L167, false for 'update' @ L244, false for 'update' @ L167, false for 'update' @ L244
+EVIDENCE|V2-03|mallory (terceiro)|move consumer to own wallet|DENY|DENIED
+[2026-12-17T00:12:22.125Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2615aa62 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L164:29 for 'delete' @ L164, false for 'delete' @ L244, false for 'delete' @ L164, false for 'delete' @ L244
+EVIDENCE|V2-03|mallory (terceiro)|delete shared-wallet consumer|DENY|DENIED
+[2026-12-17T00:12:22.138Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2615aa63 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L166:24 for 'create' @ L166, false for 'create' @ L244, evaluation error at L167:24 for 'update' @ L167, false for 'update' @ L244, false for 'create' @ L166, false for 'create' @ L244
+EVIDENCE|V2-03|mallory (terceiro)|create consumer inside the shared wallet|DENY|DENIED
+EVIDENCE|V2-03|mallory (terceiro)|get principal consumer|DENY|DENIED
+[2026-12-17T00:12:22.171Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2615aa64 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L164:29 for 'delete' @ L164, false for 'delete' @ L244, false for 'delete' @ L164, false for 'delete' @ L244
+EVIDENCE|V2-03|mallory (terceiro)|delete principal consumer|DENY|DENIED
+EVIDENCE|V2-03|mallory (terceiro)|get Alice per-user consumer|DENY|DENIED
+EVIDENCE|V2-03|mallory (terceiro)|list Alice per-user consumers|DENY|DENIED
+[2026-12-17T00:12:22.218Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2615aa65 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'update' @ L69, false for 'update' @ L244
+EVIDENCE|V2-03|mallory (terceiro)|update Alice per-user consumer|DENY|DENIED
+[2026-12-17T00:12:22.233Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2615aa66 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'delete' @ L69, false for 'delete' @ L244
+EVIDENCE|V2-03|mallory (terceiro)|delete Alice per-user consumer|DENY|DENIED
+[2026-12-17T00:12:22.249Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2615aa67 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L69, false for 'create' @ L244, false for 'update' @ L69, false for 'update' @ L244
+EVIDENCE|V2-03|mallory (terceiro)|create into Alice per-user consumers|DENY|DENIED
+EVIDENCE|V2-03|alice|list own per-user consumers|ALLOW|ALLOWED
+EVIDENCE|V2-03|alice|update own per-user consumer|ALLOW|ALLOWED
+EVIDENCE|V2-03|alice|delete own per-user consumer|ALLOW|ALLOWED
+✔ V2-03 another account cannot read, list, change or delete consumer profiles (383.683ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3805.4104
+
+exit=0

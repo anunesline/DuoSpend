@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../../core/design_system/duo_card.dart';
 import '../../../../core/design_system/duo_colors.dart';
@@ -10,9 +11,11 @@ import '../../../home/data/models/credit_card_invoice_model.dart';
 import '../../../home/data/models/credit_card_model.dart';
 import '../../../home/data/models/wallet_model.dart';
 import '../../../home/data/repositories/wallet_repository.dart';
+import '../../../auth/data/repositories/user_repository.dart';
 import '../../../home/presentation/widgets/orbit_home_primitives.dart';
 import '../../../transactions/data/models/transaction_model.dart';
 import '../../../transactions/presentation/navigation/open_transaction_detail.dart';
+import '../../../home/data/repositories/credit_card_repository.dart';
 import '../controllers/credit_card_controller.dart';
 
 class CreditCardsPage extends StatefulWidget {
@@ -123,13 +126,18 @@ class _CreditCardsPageState extends State<CreditCardsPage> {
     if (card != null && form.sharedWithHousehold) {
       final walletId = await _selectHouseholdWallet();
       if (walletId == null) {
-        _showMessage('O cartão foi criado como privado: nenhuma carteira Nós foi selecionada.');
+        _showMessage(
+          'O cartão foi criado como privado: nenhuma carteira Nós foi selecionada.',
+        );
       } else if (!await _controller.setHouseholdSharing(
         cardId: card.id,
         householdWalletId: walletId,
         enabled: true,
       )) {
-        _showMessage(_controller.errorMessage ?? 'Não foi possível ativar o compartilhamento.');
+        _showMessage(
+          _controller.errorMessage ??
+              'Não foi possível ativar o compartilhamento.',
+        );
       }
     }
     if (!mounted) return;
@@ -170,32 +178,45 @@ class _CreditCardsPageState extends State<CreditCardsPage> {
         title: const Text('Compartilhar em qual carteira Nós?'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
-          children: wallets.map((wallet) => ListTile(
-            title: Text(wallet.name),
-            onTap: () => Navigator.pop(context, wallet.id),
-          )).toList(growable: false),
+          children: wallets
+              .map(
+                (wallet) => ListTile(
+                  title: Text(wallet.name),
+                  onTap: () => Navigator.pop(context, wallet.id),
+                ),
+              )
+              .toList(growable: false),
         ),
       ),
     );
   }
 
   Future<CreditCardModel?> _updateCard(CreditCardModel requested) async {
-    final current = _controller.cards.where((card) => card.id == requested.id).firstOrNull;
+    final current = _controller.cards
+        .where((card) => card.id == requested.id)
+        .firstOrNull;
     if (current == null) return null;
     final updated = await _controller.updateCard(
       requested.copyWith(sharedWithHousehold: current.sharedWithHousehold),
     );
     if (updated == null || !mounted) return updated;
     if (requested.sharedWithHousehold != current.sharedWithHousehold) {
-      final walletId = requested.sharedWithHousehold ? await _selectHouseholdWallet() : '';
+      final walletId = requested.sharedWithHousehold
+          ? await _selectHouseholdWallet()
+          : '';
       if (requested.sharedWithHousehold && walletId == null) {
-        _showMessage('O cartão permanece privado: nenhuma carteira Nós foi selecionada.');
+        _showMessage(
+          'O cartão permanece privado: nenhuma carteira Nós foi selecionada.',
+        );
       } else if (!await _controller.setHouseholdSharing(
         cardId: requested.id,
         householdWalletId: walletId ?? '',
         enabled: requested.sharedWithHousehold,
       )) {
-        _showMessage(_controller.errorMessage ?? 'Não foi possível atualizar o compartilhamento.');
+        _showMessage(
+          _controller.errorMessage ??
+              'Não foi possível atualizar o compartilhamento.',
+        );
       }
     }
     return updated;
@@ -290,6 +311,7 @@ class _CreditCardsPageState extends State<CreditCardsPage> {
                     final card = _controller.cards[index];
                     return _OrbitCreditCard(
                       card: card,
+                      isOwner: card.ownerMemberId == _controller.currentUserId,
                       walletName: _walletName(card.walletId),
                       money: _money,
                       onTap: () => _openDetail(card),
@@ -304,12 +326,14 @@ class _CreditCardsPageState extends State<CreditCardsPage> {
 
 class _OrbitCreditCard extends StatelessWidget {
   final CreditCardModel card;
+  final bool isOwner;
   final String walletName;
   final String Function(double) money;
   final VoidCallback onTap;
 
   const _OrbitCreditCard({
     required this.card,
+    required this.isOwner,
     required this.walletName,
     required this.money,
     required this.onTap,
@@ -383,6 +407,12 @@ class _OrbitCreditCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 24),
+              if (!isOwner)
+                const Text(
+                  'Cartão compartilhado • resumo da fatura disponível no detalhe',
+                  style: TextStyle(color: DuoColors.textSecondary, fontSize: 12),
+                )
+              else ...[
               Text(
                 card.isCredit ? 'Fatura atual' : 'Saldo disponível',
                 style: TextStyle(color: DuoColors.textSecondary, fontSize: 12),
@@ -444,6 +474,7 @@ class _OrbitCreditCard extends StatelessWidget {
                     fontSize: 12,
                   ),
                 ),
+              ],
             ],
           ),
         ),
@@ -486,16 +517,75 @@ class _CreditCardDetailPageState extends State<_CreditCardDetailPage> {
   int _tab = 0;
   late CreditCardModel _card;
 
+  String _summaryStatus(String value) => switch (value) {
+    'paid' => 'Paga',
+    'open' => 'Em aberto',
+    'closed' => 'Fechada',
+    'reopened' => 'Reaberta',
+    _ => value,
+  };
+
   @override
   void initState() {
     super.initState();
     _card = widget.card;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      widget.controller.loadInvoices(_card.id);
-      widget.controller.loadPurchases(_card.id);
+      if (_card.ownerMemberId == widget.controller.currentUserId) {
+        widget.controller.loadInvoices(_card.id);
+        widget.controller.loadPurchases(_card.id);
+      } else {
+        widget.controller.loadSharedInvoiceSummaries(_card.id);
+      }
     });
   }
+
+  Widget _sharedInvoiceView() => AnimatedBuilder(
+    animation: widget.controller,
+    builder: (context, _) {
+      final summaries = widget.controller.sharedSummariesFor(_card.id);
+      return Scaffold(
+        backgroundColor: DuoColors.orbitBackground,
+        appBar: AppBar(
+          backgroundColor: DuoColors.orbitBackground,
+          title: const Text('Resumo do cartão compartilhado'),
+        ),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(_card.name, style: const TextStyle(
+                color: DuoColors.orbitTextPrimary, fontSize: 20,
+                fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              const Text('Visão resumida. Compras e histórico completo da fatura não são exibidos.',
+                style: TextStyle(color: DuoColors.orbitTextSecondary)),
+              const SizedBox(height: 16),
+              _DetailCard(
+                title: 'Resumo das faturas',
+                child: summaries.isEmpty
+                    ? const _DetailEmpty(text: 'Nenhum resumo de fatura disponível.')
+                    : Column(children: [
+                        for (final summary in summaries)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Total: ${widget.money(summary.total)}'),
+                                Text('Vencimento: ${DateFormat("dd/MM/yyyy").format(summary.dueDate)}'),
+                                Text('Status: ${_summaryStatus(summary.status)}'),
+                              ],
+                            ),
+                          ),
+                      ]),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 
   String _walletName(String? id) {
     if (id == null || id.isEmpty) return 'Sem carteira';
@@ -608,7 +698,10 @@ class _CreditCardDetailPageState extends State<_CreditCardDetailPage> {
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
+  Widget build(BuildContext context) =>
+      _card.ownerMemberId != widget.controller.currentUserId
+          ? _sharedInvoiceView()
+          : AnimatedBuilder(
     animation: widget.controller,
     builder: (context, _) {
       final invoices = widget.controller.invoicesFor(_card.id);
@@ -678,6 +771,8 @@ class _CreditCardDetailPageState extends State<_CreditCardDetailPage> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                if (purchases is CardPurchaseHistory && purchases.hasUnresolvedLinks)
+                  const _DetailEmpty(text: 'Alguns vínculos do histórico não puderam ser comprovados.'),
                 _DetailCard(
                   title: 'Compras recentes',
                   child: _PurchaseGroups(
@@ -877,6 +972,8 @@ class _CreditCardDetailPageState extends State<_CreditCardDetailPage> {
                     title: 'Compras recentes',
                     child: Column(
                       children: [
+                        if (purchases is CardPurchaseHistory && purchases.hasUnresolvedLinks)
+                          const _DetailEmpty(text: 'Alguns vínculos do histórico não puderam ser comprovados.'),
                         _PurchaseGroups(
                           purchases: _showAllPurchases
                               ? purchases
@@ -953,6 +1050,11 @@ class _CreditCardDetailPageState extends State<_CreditCardDetailPage> {
       cardId: _card.id,
       invoiceId: invoice.id,
     );
+    final history = await widget.controller.loadInvoiceHistory(
+      cardId: _card.id,
+      invoiceId: invoice.id,
+    );
+    final creditLedger = await widget.controller.loadCardCreditLedger(_card.id);
     if (!mounted) return;
     showModalBottomSheet<void>(
       context: context,
@@ -994,7 +1096,7 @@ class _CreditCardDetailPageState extends State<_CreditCardDetailPage> {
                 _InvoiceBadge(invoice: invoice),
                 const SizedBox(height: 16),
                 Text(
-                  widget.money(invoice.total),
+                  widget.money(invoice.obligationAmount),
                   style: TextStyle(
                     fontSize: 30,
                     fontWeight: FontWeight.w700,
@@ -1007,7 +1109,32 @@ class _CreditCardDetailPageState extends State<_CreditCardDetailPage> {
                   style: const TextStyle(color: DuoColors.orbitTextSecondary),
                 ),
                 const SizedBox(height: 24),
-                if (!invoice.isPaid && widget.wallets.isNotEmpty)
+                if (invoice.isPaid)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _DetailAction(
+                      label: 'Reabrir fatura',
+                      onTap: () {
+                        Navigator.pop(context);
+                        _reopenInvoice(invoice);
+                      },
+                    ),
+                  ),
+                if (invoice.isReopened)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _DetailAction(
+                      label: 'Fechar fatura corrigida',
+                      onTap: () {
+                        Navigator.pop(context);
+                        _closeInvoice(invoice);
+                      },
+                    ),
+                  ),
+                if (!invoice.isPaid &&
+                    !invoice.isReopened &&
+                    invoice.residualAmountCents > 0 &&
+                    widget.wallets.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 20),
                     child: _DetailAction(
@@ -1018,6 +1145,45 @@ class _CreditCardDetailPageState extends State<_CreditCardDetailPage> {
                       },
                     ),
                   ),
+                if (invoice.paymentsAppliedCents > 0)
+                  _InvoiceAmountLine(
+                    label: 'Pagamentos preservados',
+                    value: widget.money(invoice.paymentsApplied),
+                  ),
+                if (invoice.creditAmountCents > 0)
+                  _InvoiceAmountLine(
+                    label: 'Crédito excedente no cartão',
+                    value: widget.money(invoice.creditAmount),
+                    positive: true,
+                  )
+                else
+                  _InvoiceAmountLine(
+                    label: 'Saldo residual',
+                    value: widget.money(invoice.residualAmount),
+                  ),
+                if (creditLedger.availableAmountCents > 0)
+                  _InvoiceAmountLine(
+                    label: 'Créditos disponíveis (FIFO)',
+                    value: widget.money(creditLedger.availableAmount),
+                    positive: true,
+                  ),
+                const SizedBox(height: 20),
+                _InvoiceHistory(history: history, money: widget.money),
+                if (creditLedger.credits.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  _CardCreditHistory(
+                    ledger: creditLedger,
+                    money: widget.money,
+                    canManage:
+                        FirebaseAuth.instance.currentUser?.uid ==
+                        _card.ownerMemberId,
+                    onPayRecovery: _payRecovery,
+                    onReverseApplication: _reverseCreditApplication,
+                  ),
+                ],
+                const SizedBox(height: 20),
+                if (purchases is CardPurchaseHistory && purchases.hasUnresolvedLinks)
+                  const _DetailEmpty(text: 'Alguns vínculos do histórico não puderam ser comprovados.'),
                 if (purchases.isEmpty)
                   const _DetailEmpty(
                     text: 'Nenhuma compra vinculada a esta fatura.',
@@ -1027,12 +1193,359 @@ class _CreditCardDetailPageState extends State<_CreditCardDetailPage> {
                     purchases: purchases,
                     money: widget.money,
                     onTap: _openPurchase,
+                    onDefineResponsibilities:
+                        FirebaseAuth.instance.currentUser?.uid ==
+                            _card.ownerMemberId
+                        ? _defineResponsibilities
+                        : null,
                   ),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+      );
+  }
+
+  Future<void> _reopenInvoice(CreditCardInvoiceModel invoice) async {
+    final reasonController = TextEditingController();
+    var confirmed = false;
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Reabrir fatura paga?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'O pagamento anterior será preservado. Depois das correções, '
+                'a fatura precisará ser fechada novamente.',
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: reasonController,
+                autofocus: true,
+                minLines: 2,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  labelText: 'Justificativa obrigatória',
+                  hintText: 'Explique por que a fatura precisa ser corrigida',
+                ),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: confirmed,
+                onChanged: (value) =>
+                    setDialogState(() => confirmed = value == true),
+                title: const Text('Confirmo a reabertura desta fatura paga'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: confirmed && reasonController.text.trim().isNotEmpty
+                  ? () => Navigator.pop(
+                      dialogContext,
+                      reasonController.text.trim(),
+                    )
+                  : null,
+              child: const Text('Reabrir'),
+            ),
+          ],
+        ),
+      ),
+    );
+    reasonController.dispose();
+    if (reason == null || !mounted) return;
+    final success = await widget.controller.reopenInvoice(
+      card: _card,
+      invoice: invoice,
+      reason: reason,
+    );
+    if (!mounted) return;
+    _showMessage(
+      success
+          ? 'Fatura reaberta. O pagamento anterior foi preservado.'
+          : widget.controller.errorMessage ??
+                'Não foi possível reabrir a fatura.',
+    );
+  }
+
+  Future<void> _closeInvoice(CreditCardInvoiceModel invoice) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Fechar fatura corrigida?'),
+        content: const Text(
+          'O Orbit calculará o saldo considerando todos os pagamentos já feitos.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Fechar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final success = await widget.controller.closeInvoice(
+      card: _card,
+      invoice: invoice,
+    );
+    if (!mounted) return;
+    _showMessage(
+      success
+          ? 'Fatura fechada com o saldo atualizado.'
+          : widget.controller.errorMessage ??
+                'Não foi possível fechar a fatura.',
+    );
+  }
+
+  Future<void> _payRecovery(Map<String, dynamic> recovery) async {
+    final pendingCents = (recovery['pendingCents'] as num?)?.toInt() ?? 0;
+    if (pendingCents <= 0) return;
+    final controller = TextEditingController(
+      text: (pendingCents / 100).toStringAsFixed(2).replaceAll('.', ','),
+    );
+    final amount = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Registrar recuperação'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: 'Valor recuperado',
+            helperText: 'Pendente: ${widget.money(pendingCents / 100)}',
+            prefixText: r'R$ ',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              dialogContext,
+              double.tryParse(
+                controller.text.trim().replaceAll('.', '').replaceAll(',', '.'),
+              ),
+            ),
+            child: const Text('Confirmar'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    final amountCents = amount == null ? 0 : (amount * 100).round();
+    if (!mounted || amountCents <= 0 || amountCents > pendingCents) {
+      if (amount != null) {
+        _showMessage('Informe um valor dentro do saldo pendente.');
+      }
+      return;
+    }
+    final success = await widget.controller.payCreditRecovery(
+      cardId: _card.id,
+      recoveryId: recovery['recoveryId']?.toString() ?? '',
+      amountCents: amountCents,
+      expectedRevision: await _currentRecoveryRevision(),
+    );
+    if (!mounted) return;
+    _showMessage(
+      success
+          ? 'Recuperação registrada no histórico.'
+          : widget.controller.errorMessage ??
+                'Não foi possível registrar a recuperação.',
+    );
+  }
+
+  Future<void> _reverseCreditApplication(
+    Map<String, dynamic> application,
+  ) async {
+    final activeCents =
+        (application['activeAmountCents'] as num?)?.toInt() ?? 0;
+    if (activeCents <= 0) return;
+    final reasonController = TextEditingController();
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Reverter aplicação de crédito?'),
+        content: TextField(
+          controller: reasonController,
+          autofocus: true,
+          minLines: 2,
+          maxLines: 4,
+          decoration: const InputDecoration(
+            labelText: 'Justificativa obrigatória',
+            helperText: 'O evento original continuará no histórico.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, reasonController.text.trim()),
+            child: const Text('Reverter'),
+          ),
+        ],
+      ),
+    );
+    reasonController.dispose();
+    if (!mounted || reason == null || reason.isEmpty) return;
+    final success = await widget.controller.reverseCreditApplication(
+      cardId: _card.id,
+      applicationId: application['applicationId']?.toString() ?? '',
+      amountCents: activeCents,
+      expectedRevision: await _currentRecoveryRevision(),
+      reason: reason,
+    );
+    if (!mounted) return;
+    _showMessage(
+      success
+          ? 'Aplicação revertida sem apagar o evento original.'
+          : widget.controller.errorMessage ??
+                'Não foi possível reverter a aplicação.',
+    );
+  }
+
+  Future<int> _currentRecoveryRevision() async =>
+      (await widget.controller.loadCardCreditLedger(_card.id)).recoveryRevision;
+
+  Future<void> _defineResponsibilities(TransactionModel purchase) async {
+    final wallet = await WalletRepository().getWalletById(purchase.walletId);
+    if (!mounted || wallet == null || wallet.memberIds.isEmpty) {
+      _showMessage('Não foi possível carregar os membros de Nós.');
+      return;
+    }
+    final profiles = await UserRepository().getWalletProfileSummaries(
+      wallet, wallet.memberIds,
+    );
+    if (!mounted) return;
+    final controllers = <String, TextEditingController>{
+      for (final memberId in wallet.memberIds)
+        memberId: TextEditingController(
+          text:
+              purchase.memberShares[memberId]
+                  ?.toStringAsFixed(2)
+                  .replaceAll('.', ',') ??
+              '',
+        ),
+    };
+    final reasonController = TextEditingController();
+    final result = await showDialog<(Map<String, double>, String)?>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Responsabilidades da compra'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Defina manualmente quem responde por cada parte. O Orbit não divide automaticamente.',
+              ),
+              const SizedBox(height: 16),
+              for (final memberId in wallet.memberIds) ...[
+                TextField(
+                  controller: controllers[memberId],
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText:
+                        profiles[memberId]?.displayName ?? 'Membro de Nós',
+                    prefixText: r'R$ ',
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
+              TextField(
+                controller: reasonController,
+                minLines: 2,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Justificativa obrigatória',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final shares = <String, double>{};
+              for (final entry in controllers.entries) {
+                final value = double.tryParse(
+                  entry.value.text
+                      .trim()
+                      .replaceAll('.', '')
+                      .replaceAll(',', '.'),
+                );
+                if (value != null && value >= 0) shares[entry.key] = value;
+              }
+              Navigator.pop(dialogContext, (
+                shares,
+                reasonController.text.trim(),
+              ));
+            },
+            child: const Text('Salvar'),
+          ),
+        ],
+      ),
+    );
+    for (final controller in controllers.values) {
+      controller.dispose();
+    }
+    reasonController.dispose();
+    if (!mounted || result == null || result.$2.isEmpty) return;
+    final totalCents = result.$1.values.fold<int>(
+      0,
+      (sum, value) => sum + (value * 100).round(),
+    );
+    if (totalCents != (purchase.value * 100).round()) {
+      _showMessage(
+        'As responsabilidades precisam somar exatamente ${widget.money(purchase.value)}.',
+      );
+      return;
+    }
+    final updated = await widget.controller.definePurchaseResponsibilities(
+      card: _card,
+      purchase: purchase,
+      memberShares: result.$1,
+      reason: result.$2,
+    );
+    if (!mounted) return;
+    _showMessage(
+      updated == null
+          ? widget.controller.errorMessage ??
+                'Não foi possível salvar as responsabilidades.'
+          : 'Responsabilidades registradas. A reconciliação permanece pendente até confirmação.',
     );
   }
 
@@ -1380,6 +1893,10 @@ class _CategorySpendingState extends State<_CategorySpending> {
         );
       }
       if (totals.isEmpty) {
+        final purchases = snapshot.data;
+        if (purchases is CardPurchaseHistory && purchases.hasUnresolvedLinks) {
+          return const _DetailEmpty(text: 'Os vínculos do histórico não puderam ser comprovados.');
+        }
         return const _DetailEmpty(
           text: 'Nenhum gasto categorizado nesta fatura.',
         );
@@ -1528,14 +2045,224 @@ class _InvoiceBadge extends StatelessWidget {
   Widget build(BuildContext context) => _VisualBadge(
     text: invoice.isPaid
         ? 'Paga'
+        : invoice.isReopened
+        ? 'Reaberta'
         : invoice.isClosed
         ? 'Fechada'
         : 'Aberta',
     color: invoice.isPaid
         ? OrbitHomeTokens.green
+        : invoice.isReopened
+        ? OrbitHomeTokens.amber
         : invoice.isClosed
         ? DuoColors.orbitAccent
         : OrbitHomeTokens.amber,
+  );
+}
+
+class _InvoiceAmountLine extends StatelessWidget {
+  const _InvoiceAmountLine({
+    required this.label,
+    required this.value,
+    this.positive = false,
+  });
+
+  final String label;
+  final String value;
+  final bool positive;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(color: DuoColors.orbitTextSecondary),
+          ),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            color: positive
+                ? OrbitHomeTokens.green
+                : DuoColors.orbitTextPrimary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _InvoiceHistory extends StatelessWidget {
+  const _InvoiceHistory({required this.history, required this.money});
+
+  final CreditCardInvoiceHistory history;
+  final String Function(double) money;
+
+  @override
+  Widget build(BuildContext context) {
+    final items =
+        <Map<String, dynamic>>[
+          ...history.payments.map((item) => {...item, '_kind': 'payment'}),
+          ...history.operations.map((item) => {...item, '_kind': 'operation'}),
+        ]..sort(
+          (left, right) => (right['createdAt']?.toString() ?? '').compareTo(
+            left['createdAt']?.toString() ?? '',
+          ),
+        );
+    return _DetailCard(
+      title: 'Histórico financeiro',
+      child: items.isEmpty
+          ? const _DetailEmpty(text: 'Nenhum evento registrado ainda.')
+          : Column(
+              children: [
+                for (final item in items.take(12))
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      item['_kind'] == 'payment'
+                          ? Icons.payments_outlined
+                          : Icons.history_outlined,
+                      color: DuoColors.orbitAccent,
+                    ),
+                    title: Text(_title(item)),
+                    subtitle: Text(_subtitle(item)),
+                    trailing: _amount(item),
+                  ),
+              ],
+            ),
+    );
+  }
+
+  String _title(Map<String, dynamic> item) {
+    if (item['_kind'] == 'payment') return 'Pagamento preservado';
+    return switch (item['operationType']?.toString()) {
+      'invoiceReopened' => 'Fatura reaberta',
+      'invoicePurchaseAmended' => 'Compra corrigida',
+      'invoiceClosed' => 'Fatura fechada',
+      'invoicePayment' || 'creditCardInvoicePayment' => 'Pagamento',
+      _ => 'Evento financeiro',
+    };
+  }
+
+  String _subtitle(Map<String, dynamic> item) {
+    final reason = item['reason']?.toString().trim() ?? '';
+    final date = DateTime.tryParse(
+      item['createdAt']?.toString() ?? item['paidAt']?.toString() ?? '',
+    );
+    final formatted = date == null
+        ? ''
+        : DateFormat('dd/MM/yyyy HH:mm').format(date);
+    return [
+      if (reason.isNotEmpty) reason,
+      if (formatted.isNotEmpty) formatted,
+    ].join(' • ');
+  }
+
+  Widget? _amount(Map<String, dynamic> item) {
+    final raw = item['amountAppliedCents'] ?? item['amountCents'];
+    final cents = raw is num
+        ? raw.toInt()
+        : int.tryParse(raw?.toString() ?? '');
+    return cents == null ? null : Text(money(cents / 100));
+  }
+}
+
+class _CardCreditHistory extends StatelessWidget {
+  const _CardCreditHistory({
+    required this.ledger,
+    required this.money,
+    required this.canManage,
+    required this.onPayRecovery,
+    required this.onReverseApplication,
+  });
+
+  final CreditCardCreditLedger ledger;
+  final String Function(double) money;
+  final bool canManage;
+  final ValueChanged<Map<String, dynamic>> onPayRecovery;
+  final ValueChanged<Map<String, dynamic>> onReverseApplication;
+
+  @override
+  Widget build(BuildContext context) => _DetailCard(
+    title: 'Créditos do cartão',
+    child: Column(
+      children: [
+        for (final credit in ledger.credits)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(
+              Icons.savings_outlined,
+              color: DuoColors.orbitAccent,
+            ),
+            title: Text(
+              credit['creditKind'] == 'complementary'
+                  ? 'Crédito complementar'
+                  : 'Crédito por excedente',
+            ),
+            subtitle: Text(
+              '${credit['sourceInvoiceId'] ?? ''} • '
+              '${money((credit['availableAmountCents'] as num? ?? 0) / 100)} disponível',
+            ),
+            trailing: Text(
+              money((credit['originalAmountCents'] as num? ?? 0) / 100),
+            ),
+          ),
+        if (ledger.applications.isNotEmpty) const Divider(),
+        for (final application in ledger.applications)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.arrow_forward, size: 18),
+            title: Text(
+              'Aplicado na fatura ${application['destinationInvoiceId'] ?? ''}',
+            ),
+            subtitle: Text(
+              (application['activeAmountCents'] as num? ?? 0) > 0
+                  ? '${money((application['activeAmountCents'] as num) / 100)} ainda aplicado'
+                  : 'Aplicação revertida · evento preservado',
+            ),
+            trailing:
+                canManage && (application['activeAmountCents'] as num? ?? 0) > 0
+                ? TextButton(
+                    onPressed: () => onReverseApplication(application),
+                    child: const Text('Reverter'),
+                  )
+                : Text(money((application['amountCents'] as num? ?? 0) / 100)),
+          ),
+        if (ledger.recoveries.isNotEmpty) const Divider(),
+        for (final recovery in ledger.recoveries)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.restore_outlined, size: 18),
+            title: const Text('Recuperação de crédito'),
+            subtitle: Text(
+              '${money((recovery['pendingCents'] as num? ?? 0) / 100)} pendente',
+            ),
+            trailing: canManage && (recovery['pendingCents'] as num? ?? 0) > 0
+                ? TextButton(
+                    onPressed: () => onPayRecovery(recovery),
+                    child: const Text('Registrar'),
+                  )
+                : Text(money((recovery['dueCents'] as num? ?? 0) / 100)),
+          ),
+        if (ledger.restrictedCompensationCents > 0)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.lock_outline, size: 18),
+            title: const Text('Compensação restrita'),
+            subtitle: const Text('Não disponível para compras ou faturas'),
+            trailing: Text(money(ledger.restrictedCompensationCents / 100)),
+          ),
+      ],
+    ),
   );
 }
 
@@ -1756,10 +2483,12 @@ class _PurchaseGroups extends StatelessWidget {
   final List<TransactionModel> purchases;
   final String Function(double) money;
   final ValueChanged<TransactionModel> onTap;
+  final ValueChanged<TransactionModel>? onDefineResponsibilities;
   const _PurchaseGroups({
     required this.purchases,
     required this.money,
     required this.onTap,
+    this.onDefineResponsibilities,
   });
   @override
   Widget build(BuildContext context) {
@@ -1799,10 +2528,25 @@ class _PurchaseGroups extends StatelessWidget {
           for (final purchase in group.value)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
-              child: _PurchaseTile(
-                transaction: purchase,
-                money: money,
-                onTap: () => onTap(purchase),
+              child: Column(
+                children: [
+                  _PurchaseTile(
+                    transaction: purchase,
+                    money: money,
+                    onTap: () => onTap(purchase),
+                  ),
+                  if (purchase.responsibilityStatus ==
+                          'pendingOwnerDefinition' &&
+                      onDefineResponsibilities != null)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: () => onDefineResponsibilities!(purchase),
+                        icon: const Icon(Icons.group_outlined, size: 18),
+                        label: const Text('Definir responsabilidades'),
+                      ),
+                    ),
+                ],
               ),
             ),
         ],
@@ -2001,8 +2745,9 @@ class _EditCardDialogState extends State<_EditCardDialog> {
     final due = int.tryParse(_due.text.trim());
     if (_name.text.trim().isEmpty ||
         limit == null ||
-        (widget.card.isCredit && (closing == null || due == null)))
+        (widget.card.isCredit && (closing == null || due == null))) {
       return;
+    }
     Navigator.pop(
       context,
       widget.card.copyWith(
@@ -2228,7 +2973,7 @@ class _NewCardDialogState extends State<_NewCardDialog> {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<CardModality>(
-              value: _modality,
+              initialValue: _modality,
               decoration: const InputDecoration(labelText: 'Tipo de cartão'),
               items: const [
                 DropdownMenuItem(

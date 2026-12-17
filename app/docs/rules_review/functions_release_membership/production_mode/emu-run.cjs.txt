@@ -1,0 +1,10 @@
+// Dentro do emulators:exec: 1) modo produção simulado (demo-*, as duas flags, regras v3); 2) modo emulador normal.
+const {spawnSync} = require('node:child_process');
+const V = 'D:/2026/Saturn/APP/DuoSpend/app/functions-release-membership/staging-validation/validate.cjs';
+const base = ['--project', 'demo-orbit-security'];
+const a = spawnSync(process.execPath, [V, ...base, '--target=production', '--i-understand-production'],
+  {env: {...process.env, ORBIT_VALIDATION_SIMULATED_RULES_FILE: 'D:/2026/Saturn/APP/DuoSpend/app/firestore.rules.interim-v3'}, stdio: 'inherit'});
+console.log(`PRODSIM_EXIT ${a.status}`);
+const b = spawnSync(process.execPath, [V, ...base], {env: process.env, stdio: 'inherit'});
+console.log(`NORMAL_EXIT ${b.status}`);
+process.exit(a.status || b.status ? 1 : 0);

@@ -82,6 +82,7 @@ class PartnerInviteRepository {
   }
 
   Future<List<PartnerInviteModel>> getReceivedInvites() async {
+    if (_auth.currentUser?.emailVerified != true) return [];
     final email = currentUserEmail?.trim().toLowerCase();
 
     if (email == null || email.isEmpty) {
@@ -116,7 +117,7 @@ class PartnerInviteRepository {
     );
 
     if (displayName == null || displayName.trim().isEmpty) {
-      return inviterUserId;
+      return 'Usuário do DuoSpend';
     }
 
     return displayName.trim();
@@ -148,10 +149,10 @@ class PartnerInviteRepository {
     await _firestore
         .collection(_collection)
         .doc(invite.id)
-        .set(
-          declinedInvite.toMap(),
-          SetOptions(merge: true),
-        );
+        .update({
+          'status': declinedInvite.status.value,
+          'updatedAt': declinedInvite.updatedAt.toIso8601String(),
+        });
   }
 
   Future<void> cancelInvite(
@@ -162,10 +163,10 @@ class PartnerInviteRepository {
     await _firestore
         .collection(_collection)
         .doc(invite.id)
-        .set(
-          cancelledInvite.toMap(),
-          SetOptions(merge: true),
-        );
+        .update({
+          'status': cancelledInvite.status.value,
+          'updatedAt': cancelledInvite.updatedAt.toIso8601String(),
+        });
   }
 
   Future<PartnerInviteModel?> getInviteById(

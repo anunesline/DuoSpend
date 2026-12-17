@@ -1,0 +1,104 @@
+O FAB TEM ALTERDO DE ACORDO COM O MENU/SUBEMNU UTILIZADO
+
+## HOME
+
+o tamnho da fonte do APP pode ser ligeiramente maior ! eu quase nao enxergo. aumentando a fointe, aumentar os cards prorporcionalmente
+o card de TUDO EM DIA E METAS EM ANDAMENTOpodem ter ma divisão igual, ta despropocrcional e feio visualmente. podem ser maiores também
+o olho que deixa o conteudo visevel ou nao, hoje está praticamente no cabelalho doapp, ele deve ficar na mesma linha a diretia do noem do user
+
+o icone do perfil, nome do orbit e sino de notificação, devem ficar alinhados
+
+
+## HOME NÓS
+
+o primeiro card, se clicar em total disponivel, abre a carteira do casal. se clica em gastos do mes/despesa confirmadas, abre orçamentos - aqui deveria abrir as próximas contas a serem pagas e nao orçamentos. O comprometido, abre o calendario (??????) 
+
+
+## Perfil
+
+
+ao clicar em editar perfil, só aaprece pra editar o nome: esse botão é mesmo necessário? podemos tirar ele?
+Card do 'Orbit a dois'qd eu clico, ele altera a carteira mostrada na home e abre uma janelinha pra enviar convite 
+
+ali em Orbit a dois/gerencecie sua conexão, pode ter um cadastro do casal com: data de namoro, qd começaram a morar junto e tal, sabe? (ate pq na home do casal, fica boa noite 'nós'
+)
+
+no Notificações: aqui DEVE aparecera permissão para o onesingal (inclusive fiz um aviso pro mathues sobre uma tarefa e ele n recebeu)
+aparence: suas pendencias q podem ficar la no icone de sino da home e convites recebidos é nada a ver 
+
+configurações:
+escuro ta maomeno ok
+claro: ainda nao fizemos - deixar mensagem de aviso e nao tenrar trocar
+usar config do sistema nao deve existir
+Dados do Orbit: zerar meus daos ok
+reinciar em casal: por et ok. mas antes da v1, deve haver confirmação bilateral
+
+em Ajuda e suporte:
+e identificar o acesso em um atendimento- TAMO TENTO ATENDIMENTO ? KKKKKKKK
+QQ É id DE DIAGNSOTICO? PRA Q SERVE? 
+
+Nessa tela ade config, la no rodapé, deve aaprecer a versão do APP. somente nessa tela
+
+
+## Finanças
+
+Alterar cor dos ícones 
+o icone de orçamentos pode ser um grafico de pizza e nao um calendario
+
+## Finanças cards
+
+CONTA:
+ao adicionar o banco, deve mostrar alguns ja cadastrados e com icones reais (caso n seja possivel, deixar o icone bonitinho q ja tem mas com cor de cada banco inter = laranja, nubank = roxo...)
+tb deve ser possivell adicionar o numero da cc e ag
+no campo de titular, deve haver um check box com  [ ] usar o titular da conta orbit  - e assim trazer o nome do user
+
+em detalhe da conta
+o botao transferir ta ok, mas tb deve deixar transferir pra metas/sonhos/caixinha de emergencia
+o depositar, acho que pode ser 'adicionar'
+extrato, deve trazer todas as ransações da carteira de um determinado periodo e tb deve aceitar upar um arquivo ofx do banco 
+o botao de  tres potninhos/mais: vem com a sopções de editar (que ja existe la em cima, entoa pode tirar daqui) e Vincular cartao. entoa o nome desse btoão deve ser vincular cartao
+em vincular cartão, deve ser possivel adicionar um cartao por essa pagina
+
+cartao: refinar polish
+
+contas a pagar/boleto/assinatura/despesas fixas: qd clica aqui, essa tela deveria traze umas infos legais de consumo
+
+ORÇAMENTOS
+
+
+na barra onde tem visao geral /categorias / planejados / historico
+acho q ta ok, meio confusomas ok, preciso testar melhor
+
+
+TRANSAÇÕES
+ta meio cru - tenho mockup desse
+
+RELATORIOS precisa de mais info, mt cru tb, polish urgente
+
+metas e sonhos
+aqui ta bonito de ver
+
+mas acho que precisa colcoar responsavel na meta
+
+qd volto, da tela vermelha ainda
+
+rotinas precisa de polish
+em nova lista, deve conversar com as transaçoes  tudo mais e ficar bem inteligente - listas podem ser compartilhadas tb
+aqui n vi um botao de arquivadas
+
+no FAB, O BOTTOM DE IA
+
+aqui precisa de mais coisa também
+
+a carteira q aparece qd clico no saldo da home, nao é a msm carteira de qd clico em contas e carteiras
+
+qd clico em cartão, tem q ser possivel adicionar fatura e compra  por ali tb
+tb tem q ser possivel na v2 - incluir jusros e multas do cartão
+
+
+
+
+
+
+
+

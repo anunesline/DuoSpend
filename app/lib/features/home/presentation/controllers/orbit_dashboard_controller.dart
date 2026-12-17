@@ -142,7 +142,7 @@ class OrbitDashboardController extends ChangeNotifier {
       );
       final profilesFuture = read(
         OrbitHomeSection.profiles,
-        () => _userRepository.getUserProfileSummaries({
+        () => _userRepository.getWalletProfileSummaries(wallet, {
           userId,
           ...wallet.memberIds,
         }),

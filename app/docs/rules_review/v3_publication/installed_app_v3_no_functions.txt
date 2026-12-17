@@ -1,0 +1,185 @@
+i  emulators: Starting emulators: auth, firestore
+i  emulators: Detected demo project ID "demo-orbit-security", emulated services will use a demo configuration and attempts to access non-emulated services for this project will fail.
+i  firestore: Firestore Emulator logging to firestore-debug.log
++  firestore: Firestore Emulator was started in standard edition.
++  firestore: Firestore Emulator UI websocket is running on 9150.
+i  Running script: node C:/Users/anune/AppData/Local/Temp/claude/5c297074a4180148/68acd20c-1445-4cd6-ad1b-d06d3c0d7f80/scratchpad/v3run/fixture.js && node C:/Users/anune/AppData/Local/Temp/claude/5c297074a4180148/68acd20c-1445-4cd6-ad1b-d06d3c0d7f80/scratchpad/v3run/runner.js
+V3 rules loaded D:/2026/Saturn/APP/DuoSpend/app/firestore.rules.interim-v3 35b01e946d5d12d8dd46c8a8835353a596d7b4d587c498cab45f61727fb3c218
+V3 fixture seeded household:v3-member|v3-owner
+A02 device emulator-5554 VIRTUAL (AVD) model=sdk_gphone16k_x86_64
+A02 APK manifest verified before installation: no FirebaseInitProvider
+Performing Streamed Install
+Success
+Starting: Intent { cmp=com.example.app.debug/com.example.app.MainActivity }
+Status: timeout
+LaunchState: UNKNOWN (-1)
+Activity: com.example.app.debug/com.example.app.MainActivity
+WaitTime: 33826
+Complete
+A02 Android pid 20396
+Error: 12-17 14:34:27.892 20396 20396 I flutter : V3_ITEMS owner Solo list items list=v3-solo-list count=4
+12-17 14:34:27.895 20396 20396 I flutter : V3_CASE owner Solo list items expected=ALLOW result=ALLOWED
+12-17 14:34:28.306 20396 20396 I flutter : V3_ITEMS owner Nós list items list=v3-list count=4
+12-17 14:34:28.306 20396 20396 I flutter : V3_CASE owner Nós list items expected=ALLOW result=ALLOWED
+12-17 14:34:28.705 20396 20396 I flutter : V3_CASE owner create Solo item expected=ALLOW result=ALLOWED
+12-17 14:34:29.050 20396 20396 I flutter : V3_ITEMS owner Solo list items after create list=v3-solo-list count=5
+12-17 14:34:29.053 20396 20396 I flutter : V3_CASE owner Solo list items after create expected=ALLOW result=ALLOWED
+12-17 14:34:29.189 20396 20396 I flutter : V3_CASE owner edit Solo item expected=ALLOW result=ALLOWED
+12-17 14:34:29.356 20396 20396 I flutter : V3_CASE owner delete Solo item expected=ALLOW result=ALLOWED
+12-17 14:34:29.624 20396 20396 I flutter : V3_ITEMS owner Solo list items after delete list=v3-solo-list count=4
+12-17 14:34:29.624 20396 20396 I flutter : V3_CASE owner Solo list items after delete expected=ALLOW result=ALLOWED
+12-17 14:34:30.579 20396 20396 I flutter : V3_ITEMS member Nós list items list=v3-list count=4
+12-17 14:34:30.580 20396 20396 I flutter : V3_CASE member Nós list items expected=ALLOW result=ALLOWED
+12-17 14:34:30.778 20396 20396 I flutter : V3_CASE member create Nós item expected=ALLOW result=ALLOWED
+12-17 14:34:31.083 20396 20396 I flutter : V3_ITEMS member Nós list items after create list=v3-list count=5
+12-17 14:34:31.084 20396 20396 I flutter : V3_CASE member Nós list items after create expected=ALLOW result=ALLOWED
+12-17 14:34:31.252 20396 20396 I flutter : V3_CASE member edit Nós item expected=ALLOW result=ALLOWED
+12-17 14:34:31.458 20396 20396 I flutter : V3_CASE member delete Nós item expected=ALLOW result=ALLOWED
+12-17 14:34:31.820 20396 20396 I flutter : V3_ITEMS member Nós list items after delete list=v3-list count=4
+12-17 14:34:31.822 20396 20396 I flutter : V3_CASE member Nós list items after delete expected=ALLOW result=ALLOWED
+12-17 14:34:32.063 20396 20396 I flutter : V3_CASE member read owner Solo list items expected=DENY result=DENIED
+12-17 14:34:32.994 20396 20396 I flutter : V3_CASE owner create Solo goal expected=ALLOW result=ALLOWED
+12-17 14:34:33.140 20396 20396 I flutter : V3_CASE owner create Nós goal expected=ALLOW result=ALLOWED
+12-17 14:34:33.509 20396 20396 I flutter : V3_GOALS owner list count=2
+12-17 14:34:33.509 20396 20396 I flutter : V3_CASE owner list goals (Solo+Nós) expected=ALLOW result=ALLOWED
+12-17 14:34:36.036 20396 20396 I flutter : V3_CASE owner contribute Solo goal expected=ALLOW result=ERROR [firebase_functions/unavailable] UNAVAILABLE
+12-17 14:34:38.172 20396 20396 I flutter : V3_CASE owner contribute Nós goal expected=ALLOW result=ERROR [firebase_functions/unavailable] UNAVAILABLE
+12-17 14:34:38.363 20396 20396 I flutter : V3_CASE owner view Nós goal expected=ALLOW result=ALLOWED
+12-17 14:34:38.736 20396 20396 I flutter : V3_CASE owner Nós goal movements expected=ALLOW result=ALLOWED
+12-17 14:34:39.154 20396 20396 I flutter : V3_CASE owner edit Solo goal expected=ALLOW result=ALLOWED
+12-17 14:34:41.060 20396 20396 I flutter : V3_CASE member (antes) view Nós goal expected=ALLOW result=ALLOWED
+12-17 14:34:41.464 20396 20396 I flutter : V3_CASE member (antes) Nós goal movements expected=ALLOW result=ALLOWED
+12-17 14:34:41.624 20396 20396 I flutter : V3_CASE member (antes) edit owner Nós goal (o próprio app só deixa o responsável editar) expected=DENY result=DENIED (Bad state: Somente o responsável pela meta pode editá-la.)
+12-17 14:34:43.726 20396 20396 I flutter : V3_CASE member (antes) contribute Nós goal expected=ALLOW result=ERROR [firebase_functions/unavailable] UNAVAILABLE
+12-17 14:34:44.032 20396 20396 I flutter : V3_CASE member (antes) view owner Solo goal expected=DENY result=DENIED
+12-17 14:34:44.565 20396 20396 I flutter : V3_CASE member (antes) create Nós goal expected=ALLOW result=ALLOWED
+12-17 14:34:46.723 20396 20396 I flutter : V3_CASE member (antes) contribute own Nós goal expected=ALLOW result=ERROR [firebase_functions/unavailable] UNAVAILABLE
+12-17 14:34:46.895 20396 20396 I flutter : V3_CASE member (antes) create Solo goal expected=ALLOW result=ALLOWED
+12-17 14:34:47.259 20396 20396 I flutter : V3_GOALS member antes list count=3
+12-17 14:34:47.259 20396 20396 I flutter : V3_CASE member (antes) list goals (Solo+Nós) expected=ALLOW result=ALLOWED
+12-17 14:34:48.879 20396 20396 I flutter : V3_CASE member (antes) read routines expected=ALLOW result=ALLOWED
+12-17 14:34:49.195 20396 20396 I flutter : V3_CASE member (antes) read lists expected=ALLOW result=ALLOWED
+12-17 14:34:49.516 20396 20396 I flutter : V3_CASE member (antes) read list items expected=ALLOW result=ALLOWED
+12-17 14:34:49.935 20396 20396 I flutter : V3_CASE member (antes) read tasks expected=ALLOW result=ALLOWED
+12-17 14:34:50.308 20396 20396 I flutter : V3_CASE member (antes) create routine expected=ALLOW result=ALLOWED
+12-17 14:34:50.529 20396 20396 I flutter : V3_CASE member (antes) update routine expected=ALLOW result=ALLOWED
+12-17 14:34:50.694 20396 20396 I flutter : V3_CASE member (antes) create list item expected=ALLOW result=ALLOWED
+12-17 14:34:50.906 20396 20396 I flutter : V3_CASE member (antes) update list item expected=ALLOW result=ALLOWED
+12-17 14:34:51.400 20396 20396 I flutter : V3_CASE member (antes) create task expected=ALLOW result=ALLOWED
+12-17 14:34:51.770 20396 20396 I flutter : V3_CASE member (antes) update task expected=ALLOW result=ALLOWED
+12-17 14:34:52.484 20396 20396 I flutter : V3_CASE owner (antes) read routines expected=ALLOW result=ALLOWED
+12-17 14:34:52.743 20396 20396 I flutter : V3_CASE owner (antes) read lists expected=ALLOW result=ALLOWED
+12-17 14:34:53.106 20396 20396 I flutter : V3_CASE owner (antes) read list items expected=ALLOW result=ALLOWED
+12-17 14:34:53.387 20396 20396 I flutter : V3_CASE owner (antes) read tasks expected=ALLOW result=ALLOWED
+12-17 14:34:53.601 20396 20396 I flutter : V3_CASE owner (antes) create routine expected=ALLOW result=ALLOWED
+12-17 14:34:53.737 20396 20396 I flutter : V3_CASE owner (antes) update routine expected=ALLOW result=ALLOWED
+12-17 14:34:53.941 20396 20396 I flutter : V3_CASE owner (antes) create list item expected=ALLOW result=ALLOWED
+12-17 14:34:54.085 20396 20396 I flutter : V3_CASE owner (antes) update list item expected=ALLOW result=ALLOWED
+12-17 14:34:54.260 20396 20396 I flutter : V3_CASE owner (antes) create task expected=ALLOW result=ALLOWED
+12-17 14:34:54.431 20396 20396 I flutter : V3_CASE owner (antes) update task expected=ALLOW result=ALLOWED
+12-17 14:34:54.708 20396 20396 I flutter : V3_CASE owner read own Solo routines expected=ALLOW result=ALLOWED
+12-17 14:35:09.745 20396 20396 I flutter : V3_HOME owner antes solo_balance=true after=11s exception=none errors=none
+12-17 14:35:49.199 20396 20396 I flutter : V3_HARNESS_DISPOSED_NOISE A OrbitIntelligenceController was used after being disposed.
+12-17 14:35:55.006 20396 20396 I flutter : V3_NOS owner antes shared_balance=true after=15s exception=none
+s exception=none errors=none
+12-17 14:35:40.327 20396 20396 I flutter : Erro ao inicializar consumidores da carteira principal: [cloud_firestore/permission-denied] The caller does not have permission to execute the specified operation.
+12-17 14:35:40.330 20396 20396 I flutter : #0      FirebaseFirestoreHostApi.queryGet (package:cloud_firestore_platform_interface/src/pigeon/messages.pigeon.dart:1153:7)
+12-17 14:35:40.330 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:35:40.330 20396 20396 I flutter : #1      MethodChannelQuery.get (package:cloud_firestore_platform_interface/src/method_channel/method_channel_query.dart:118:11)
+12-17 14:35:40.330 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:35:40.330 20396 20396 I flutter : #2      _JsonQuery.get (package:cloud_firestore/src/query.dart:426:9)
+12-17 14:35:40.330 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:35:40.330 20396 20396 I flutter : #3      FirestoreConsumerProfileRepository.getByWalletId (package:app/features/consumers/data/repositories/firestore_consumer_profile_repository.dart:36:22)
+12-17 14:35:40.330 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:35:40.331 20396 20396 I flutter : #4      ConsumerBootstrap.initialize (package:app/features/consumers/domain/services/consumer_bootstrap.dart:13:22)
+12-17 14:35:40.331 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:35:40.331 20396 20396 I flutter : #5      ConsumerController.initializeWallet (package:app/features/consumers/presentation/controllers/consumer_controller.dart:70:7)
+12-17 14:35:40.331 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:35:49.199 20396 20396 I flutter : V3_HARNESS_DISPOSED_NOISE A OrbitIntelligenceController was used after being disposed.
+12-17 14:35:49.212 20396 20396 I flutter : 01:34 +0: Installed app: household access before and after removal (v3) [E]
+12-17 14:35:49.216 20396 20396 I flutter :   'package:flutter_test/src/binding.dart': Failed assertion: line 1911 pos 9: '_pendingExceptionDetails != null': A test overrode FlutterError.onError but either failed to return it to its original state, or had unexpected additional errors that it could not handle. Typically, this is caused by using expect() before restoring FlutterError.onError.
+12-17 14:35:49.259 20396 20396 I flutter :   dart:core-patch/errors_patch.dart 67:4         _AssertionError._doThrowNew
+12-17 14:35:49.259 20396 20396 I flutter :   dart:core-patch/errors_patch.dart 49:5         _AssertionError._throwNew
+12-17 14:35:49.259 20396 20396 I flutter :   package:flutter_test/src/binding.dart 1911:9   TestWidgetsFlutterBinding._runTest.handleUncaughtError
+12-17 14:35:49.259 20396 20396 I flutter :   package:flutter_test/src/binding.dart 1920:13  TestWidgetsFlutterBinding._runTest.<fn>
+12-17 14:35:49.259 20396 20396 I flutter :   dart:async/zone.dart 482:14                    _Zone._processUncaughtError
+12-17 14:35:49.259 20396 20396 I flutter :   dart:async/zone.dart 703:5                     _CustomZone.handleUncaughtError
+12-17 14:35:49.259 20396 20396 I flutter :   dart:async/future_impl.dart 848:24             Future._propagateToListeners
+12-17 14:35:49.259 20396 20396 I flutter :   dart:async/future_impl.dart 738:5              Future._completeErrorObject
+12-17 14:35:49.259 20396 20396 I flutter :   dart:async/future_impl.dart 742:5              Future._completeError
+12-17 14:35:49.259 20396 20396 I flutter :   
+12-17 14:35:55.006 20396 20396 I flutter : V3_NOS owner antes shared_balance=true after=15s exception=none
+12-17 14:36:25.828 20396 20396 I flutter : ══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+12-17 14:36:25.828 20396 20396 I flutter : The following FirebaseFunctionsException was thrown running a test:
+12-17 14:36:25.829 20396 20396 I flutter : [firebase_functions/unavailable] UNAVAILABLE
+12-17 14:36:25.829 20396 20396 I flutter : 
+12-17 14:36:25.829 20396 20396 I flutter : #0      CloudFunctionsHostApi.call
+12-17 14:36:25.829 20396 20396 I flutter : (package:cloud_functions_platform_interface/src/pigeon/messages.pigeon.dart:84:7)
+12-17 14:36:25.829 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:36:25.829 20396 20396 I flutter : #1      MethodChannelHttpsCallable.call
+12-17 14:36:25.829 20396 20396 I flutter : (package:cloud_functions_platform_interface/src/method_channel/method_channel_https_callable.dart:33:24)
+12-17 14:36:25.829 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:36:25.829 20396 20396 I flutter : #2      HttpsCallable.call (package:cloud_functions/src/https_callable.dart:49:37)
+12-17 14:36:25.831 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:36:25.831 20396 20396 I flutter : #3      WalletRepository.removeMember
+12-17 14:36:25.831 20396 20396 I flutter : (package:app/features/home/data/repositories/wallet_repository.dart:348:5)
+12-17 14:36:25.831 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:36:25.832 20396 20396 I flutter : #4      main.<anonymous closure>
+12-17 14:36:25.834 20396 20396 I flutter : (file:///C:/Users/anune/AppData/Local/Temp/claude/5c297074a4180148/68acd20c-1445-4cd6-ad1b-d06d3c0d7f80/scratchpad/old006/app/integration_test/v3_installed_household_test.dart:289:5)
+12-17 14:36:25.834 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:36:25.834 20396 20396 I flutter : #5      testWidgets.<anonymous closure>.<anonymous closure>
+12-17 14:36:25.834 20396 20396 I flutter : (package:flutter_test/src/widget_tester.dart:192:15)
+12-17 14:36:25.834 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:36:25.834 20396 20396 I flutter : #6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+12-17 14:36:25.835 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:36:25.835 20396 20396 I flutter : #7      TestWidgetsFlutterBinding._createTestCompletionHandler.<anonymous closure>
+12-17 14:36:25.835 20396 20396 I flutter : (package:flutter_test/src/binding.dart:1706:12)
+12-17 14:36:25.835 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:36:25.835 20396 20396 I flutter : 
+12-17 14:36:25.835 20396 20396 I flutter : When the exception was thrown, this was the stack:
+12-17 14:36:25.835 20396 20396 I flutter : #0      CloudFunctionsHostApi.call (package:cloud_functions_platform_interface/src/pigeon/messages.pigeon.dart:84:7)
+12-17 14:36:25.835 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:36:25.835 20396 20396 I flutter : #1      MethodChannelHttpsCallable.call (package:cloud_functions_platform_interface/src/method_channel/method_channel_https_callable.dart:33:24)
+12-17 14:36:25.835 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:36:25.835 20396 20396 I flutter : #2      HttpsCallable.call (package:cloud_functions/src/https_callable.dart:49:37)
+12-17 14:36:25.836 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:36:25.836 20396 20396 I flutter : #3      WalletRepository.removeMember (package:app/features/home/data/repositories/wallet_repository.dart:348:5)
+12-17 14:36:25.836 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:36:25.836 20396 20396 I flutter : #4      main.<anonymous closure> (file:///C:/Users/anune/AppData/Local/Temp/claude/5c297074a4180148/68acd20c-1445-4cd6-ad1b-d06d3c0d7f80/scratchpad/old006/app/integration_test/v3_installed_household_test.dart:289:5)
+12-17 14:36:25.836 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:36:25.836 20396 20396 I flutter : #5      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+12-17 14:36:25.836 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:36:25.836 20396 20396 I flutter : #6      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+12-17 14:36:25.836 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:36:25.836 20396 20396 I flutter : #7      TestWidgetsFlutterBinding._createTestCompletionHandler.<anonymous closure> (package:flutter_test/src/binding.dart:1706:12)
+12-17 14:36:25.836 20396 20396 I flutter : <asynchronous suspension>
+12-17 14:36:25.837 20396 20396 I flutter : 
+12-17 14:36:25.837 20396 20396 I flutter : The test description was:
+12-17 14:36:25.839 20396 20396 I flutter :   Installed app: household access before and after removal (v3)
+12-17 14:36:25.839 20396 20396 I flutter : ════════════════════════════════════════════════════════════════════════════════════════════════════
+12-17 14:36:25.844 20396 20396 I flutter :   Test failed. See exception logs above.
+12-17 14:36:25.844 20396 20396 I flutter :   The test description was: Installed app: household access before and after removal (v3)
+12-17 14:36:25.844 20396 20396 I flutter :   
+12-17 14:36:25.872 20396 20396 I flutter : 02:10 +0 -1: (tearDownAll)
+12-17 14:36:25.896 20396 20396 I flutter : 02:10 +1 -1: Some tests failed.
+
+--------- beginning of main
+12-17 14:34:32.006 20396 20650 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(household_list_items where listId==v3-solo-list order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-17 14:34:32.006 20396 20650 W Firestore: Property scopeId is undefined on object. for 'list' @ L204, false for 'list' @ L244, Property scopeId is undefined on object. for 'list' @ L204, false for 'list' @ L244, cause=null}
+12-17 14:34:43.973 20396 20650 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(savingsGoals/g-solo order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-17 14:34:43.973 20396 20650 W Firestore: evaluation error at L122:37 for 'get' @ L122, evaluation error at L127:31 for 'get' @ L127, false for 'get' @ L244, false for 'get' @ L122, false for 'get' @ L127, false for 'get' @ L244, cause=null}
+12-17 14:35:01.666 20396 20650 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(consumers where walletId==principal order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-17 14:35:01.666 20396 20650 W Firestore: false for 'list' @ L165, false for 'list' @ L244, cause=null}
+12-17 14:35:40.319 20396 20650 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(consumers where walletId==principal order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-17 14:35:40.319 20396 20650 W Firestore: false for 'list' @ L165, false for 'list' @ L244, cause=null}
+
+    at main (C:\Users\anune\AppData\Local\Temp\claude\5c297074a4180148\68acd20c-1445-4cd6-ad1b-d06d3c0d7f80\scratchpad\v3run\runner.js:66:15)
+!  Script exited unsuccessfully (code 1)
+i  emulators: Shutting down emulators.
+i  firestore: Stopping Firestore Emulator
+!  Firestore Emulator has exited upon receiving signal: SIGINT
+i  auth: Stopping Authentication Emulator
+i  hub: Stopping emulator hub
+i  logging: Stopping Logging Emulator
+
+Error: Script "node C:/Users/anune/AppData/Local/Temp/claude/5c297074a4180148/68acd20c-1445-4cd6-ad1b-d06d3c0d7f80/scratchpad/v3run/fixture.js && node C:/Users/anune/AppData/Local/Temp/claude/5c297074a4180148/68acd20c-1445-4cd6-ad1b-d06d3c0d7f80/scratchpad/v3run/runner.js" exited with code 1

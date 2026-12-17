@@ -1,0 +1,50 @@
+'use strict';
+// Scratch fixture (outside the repository), demo emulators only.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+assert.equal(process.env.GCLOUD_PROJECT, 'demo-orbit-security');
+assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:8080');
+const admin = require('D:/2026/Saturn/APP/DuoSpend/app/functions/node_modules/firebase-admin');
+admin.initializeApp({projectId: 'demo-orbit-security'});
+const rulesFile = process.env.V3_RULES || 'D:/2026/Saturn/APP/DuoSpend/app/firestore.rules.interim-v3';
+(async () => {
+  const rules = fs.readFileSync(rulesFile, 'utf8');
+  const res = await fetch('http://127.0.0.1:8080/emulator/v1/projects/demo-orbit-security:securityRules', {
+    method: 'PUT', headers: {'content-type': 'application/json'},
+    body: JSON.stringify({rules: {files: [{name: 'firestore.rules', content: rules}]}})});
+  assert.ok(res.ok, `rules load failed: ${res.status} ${await res.text()}`);
+  console.log('V3 rules loaded', rulesFile, require('crypto').createHash('sha256').update(fs.readFileSync(rulesFile)).digest('hex'));
+  const owner = 'v3-owner', member = 'v3-member';
+  for (const [uid, email] of [[owner, 'owner@v3.example.test'], [member, 'member@v3.example.test']]) {
+    await admin.auth().createUser({uid, email, password: 'OrbitV3Local!', emailVerified: true});
+  }
+  const db = admin.firestore();
+  const date = '2026-12-01T00:00:00.000Z';
+  const scope = `household:${[owner, member].sort().join('|')}`;
+  const b = db.batch();
+  b.set(db.doc(`users/${owner}`), {id: owner, uid: owner, name: 'Dona V3', email: 'owner@v3.example.test', createdAt: date});
+  b.set(db.doc(`users/${member}`), {id: member, uid: member, name: 'Membro V3', email: 'member@v3.example.test', createdAt: date});
+  for (const uid of [owner, member]) {
+    b.set(db.doc(`users/${uid}/wallets/principal`), {id: 'principal', type: 'individual', ownerId: uid,
+      memberIds: [uid], name: 'Carteira Principal', balance: 100, createdAt: date, updatedAt: date});
+  }
+  b.set(db.doc('wallets/v3-shared'), {id: 'v3-shared', type: 'shared', ownerId: owner, memberIds: [owner, member],
+    name: 'Nós V3', balance: 0, createdAt: date, updatedAt: date});
+  // As the backend writes it when the partner accepts the invite.
+  b.set(db.doc(`households/${scope}`), {id: scope, walletId: 'v3-shared', ownerId: owner, memberIds: [owner, member].sort(),
+    status: 'active', createdAt: date, updatedAt: date});
+  const step = {title: 'Lavar louça', assigneeId: member};
+  b.set(db.doc('household_routines/v3-routine'), {id: 'v3-routine', scopeId: scope, name: 'Cozinha', steps: [step], repeatEveryDays: null, createdAt: date, updatedAt: date});
+  b.set(db.doc('household_routines/v3-solo-routine'), {id: 'v3-solo-routine', scopeId: `user:${owner}`, name: 'Solo dona', steps: [step], repeatEveryDays: null, createdAt: date, updatedAt: date});
+  b.set(db.doc('household_lists/v3-list'), {id: 'v3-list', scopeId: scope, name: 'Mercado', isActive: true, createdAt: date, updatedAt: date});
+  b.set(db.doc('household_list_items/v3-item'), {id: 'v3-item', listId: 'v3-list', scopeId: scope, name: 'Arroz', quantity: 1, isPurchased: false, createdAt: date, updatedAt: date});
+  // Synthetic lists with 4 items each (shape of the installed app; no production data read).
+  b.set(db.doc('household_lists/v3-solo-list'), {id: 'v3-solo-list', scopeId: `user:${owner}`, name: 'Mercado Solo', isActive: true, createdAt: date, updatedAt: date});
+  for (let i = 1; i <= 4; i++) {
+    b.set(db.doc(`household_list_items/v3-solo-item-${i}`), {id: `v3-solo-item-${i}`, listId: 'v3-solo-list', scopeId: `user:${owner}`, displayName: `Item Solo ${i}`, identityKey: `item solo ${i}`, status: 'pending', quantity: 1, createdAt: date, createdBy: owner, updatedAt: date});
+    if (i > 1) b.set(db.doc(`household_list_items/v3-item-${i}`), {id: `v3-item-${i}`, listId: 'v3-list', scopeId: scope, displayName: `Item Nós ${i}`, identityKey: `item nos ${i}`, status: 'pending', quantity: 1, createdAt: date, createdBy: owner, updatedAt: date});
+  }
+  b.set(db.doc('household_tasks/v3-task'), {id: 'v3-task', scopeId: scope, scope: 'shared', title: 'Lixo', status: 'pending', createdAt: date, updatedAt: date});
+  await b.commit();
+  console.log('V3 fixture seeded', scope);
+})().catch(e => { console.error(e); process.exit(1); });

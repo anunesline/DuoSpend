@@ -1,0 +1,29 @@
+--- firestore.rules.interim	2026-12-15 20:04:46.348821600 -0300
++++ firestore.rules.interim-v2	2026-12-15 22:20:24.565642200 -0300
+@@ -6,7 +6,8 @@
+ // strict policy lives in firestore.rules.transitional / .proposed.
+ // Approved read exceptions (2026-12-15): creditCards documents, consumption
+ // events and user profile documents are readable by any signed-in user.
+-// Pending approval: legacy consumers with walletId 'principal' (no owner).
++// v2 (2026-12-16): legacy consumers with walletId 'principal' have no owner
++// and are CLOSED to clients (production had 0 such documents on 2026-12-16).
+ service cloud.firestore {
+   match /databases/{database}/documents {
+     function signedIn() { return request.auth != null; }
+@@ -126,13 +127,13 @@
+     }
+ 
+     // Consumer profiles by wallet. Legacy 'principal' documents have no owner
+-    // and stay open to signed-in users (PENDING APPROVAL, see the plan).
++    // are closed in v2: the walletId 'principal' is the same for every user.
+     function consumerAccess(walletId) {
+-      return signedIn() && walletId is string && (walletId == 'principal' || walletMember(walletId));
++      return signedIn() && walletId is string && walletId != 'principal' && walletMember(walletId);
+     }
+     match /consumers/{consumerId} {
+       allow get, delete: if consumerAccess(resource.data.get('walletId', null));
+-      allow list: if signedIn() && (resource.data.walletId == 'principal' || walletMember(resource.data.walletId));
++      allow list: if signedIn() && resource.data.walletId != 'principal' && walletMember(resource.data.walletId);
+       allow create: if consumerAccess(request.resource.data.get('walletId', null));
+       allow update: if consumerAccess(resource.data.get('walletId', null))
+         && consumerAccess(request.resource.data.get('walletId', null));

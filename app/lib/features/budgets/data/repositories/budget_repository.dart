@@ -26,10 +26,13 @@ class BudgetRepository {
         budget.createdByUserId.trim() != userId) {
       throw StateError('Dados do orçamento não pertencem ao contexto atual.');
     }
-    await _referenceFor(
-      wallet,
-      userId,
-    ).doc(budget.id).set(BudgetModel.toMap(budget));
+    final reference = _referenceFor(wallet, userId).doc(budget.id);
+    await _firestore.runTransaction((transaction) async {
+      if ((await transaction.get(reference)).exists) {
+        throw StateError('Já existe um orçamento com este ID.');
+      }
+      transaction.set(reference, BudgetModel.toMap(budget));
+    });
   }
 
   Future<List<Budget>> getByWallet({required WalletModel wallet}) async {
@@ -63,7 +66,7 @@ class BudgetRepository {
         document.data()!,
         documentId: document.id,
       );
-      if (!wallet.isShared && persisted.createdByUserId != userId) {
+      if (persisted.createdByUserId != userId) {
         throw StateError(
           'Somente o responsável pelo orçamento pode alterá-lo.',
         );
@@ -108,11 +111,16 @@ class BudgetRepository {
         throw StateError('Orçamento não encontrado.');
       }
       final persisted = BudgetModel.fromMap(document.data()!, documentId: document.id);
-      if (!wallet.isShared && persisted.createdByUserId != userId) {
+      if (persisted.createdByUserId != userId) {
         throw StateError('Somente o responsável pode alterar este orçamento.');
       }
       if (persisted.walletId != wallet.id || !persisted.isRecurring) {
         throw StateError('Recorrência inválida para edição.');
+      }
+      if (replacement.walletId != wallet.id ||
+          replacement.createdByUserId != userId ||
+          (await transaction.get(newRef)).exists) {
+        throw StateError('Novo orçamento da série inválido ou já existente.');
       }
       final start = DateTime(persisted.month.year, persisted.month.month);
       final effective = DateTime(replacement.month.year, replacement.month.month);
@@ -144,7 +152,7 @@ class BudgetRepository {
         throw StateError('Orçamento não encontrado.');
       }
       final persisted = BudgetModel.fromMap(document.data()!, documentId: document.id);
-      if (!wallet.isShared && persisted.createdByUserId != userId) {
+      if (persisted.createdByUserId != userId) {
         throw StateError('Somente o responsável pelo orçamento pode excluí-lo.');
       }
       if (persisted.walletId != wallet.id) {

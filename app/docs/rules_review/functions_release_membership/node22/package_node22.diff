@@ -1,0 +1,24 @@
+--- antes/package.json
++++ pacote/package.json
+@@ -3,7 +3,7 @@
+   "private": true,
+   "description": "Local-only moderation backend for the Orbit catalog.",
+   "engines": {
+-    "node": "20"
++    "node": "22"
+   },
+   "scripts": {
+     "test": "node --test test/moderation.test.js test/invite.test.js test/card-access.test.js test/membership.test.js test/membership-goals.test.js",
+diff --git a/006f8aa0:app/functions/package-lock.json b/pacote/package-lock.json
+index d8b106d..113124b 100644
+--- a/006f8aa0:app/functions/package-lock.json
++++ b/pacote/package-lock.json
+@@ -10,7 +10,7 @@
+         "firebase-functions": "^5.0.0"
+       },
+       "engines": {
+-        "node": "20"
++        "node": "22"
+       }
+     },
+     "node_modules/@fastify/busboy": {

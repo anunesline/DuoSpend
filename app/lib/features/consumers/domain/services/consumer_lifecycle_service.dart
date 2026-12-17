@@ -29,7 +29,7 @@ class ConsumerLifecycleService {
     final now = DateTime.now();
 
     final consumer = ConsumerProfileEntity(
-      id: '${walletId}_${now.microsecondsSinceEpoch}',
+      id: scopedConsumerId(repository, walletId, '${now.microsecondsSinceEpoch}'),
       walletId: walletId,
       name: name.trim(),
       type: type,
@@ -110,7 +110,7 @@ class ConsumerLifecycleService {
     }
 
     final owner = activeConsumers.where(
-      (consumer) => consumer.id == '${walletId}_owner',
+      (consumer) => consumer.id == scopedConsumerId(repository, walletId, 'owner'),
     );
 
     if (owner.isNotEmpty) {

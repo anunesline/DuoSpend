@@ -1,10 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../domain/models/household_routine.dart';
+import '../../domain/models/household_task.dart';
 import '../../domain/repositories/household_routine_repository.dart';
 
 class FirestoreHouseholdRoutineRepository
-    implements HouseholdRoutineRepository {
+    implements HouseholdRoutineRepository, HouseholdRoutineCreationStore {
   final FirebaseFirestore firestore;
 
   FirestoreHouseholdRoutineRepository({FirebaseFirestore? firestore})
@@ -16,6 +17,20 @@ class FirestoreHouseholdRoutineRepository
   @override
   Future<void> saveRoutine(HouseholdRoutine routine) async {
     await _collection.doc(routine.id).set(routine.toMap());
+  }
+
+  @override
+  Future<void> createRoutineWithFirstTask({
+    required HouseholdRoutine routine,
+    required HouseholdTask firstTask,
+  }) async {
+    final batch = firestore.batch();
+    batch.set(_collection.doc(routine.id), routine.toMap());
+    batch.set(
+      firestore.collection('household_tasks').doc(firstTask.id),
+      firstTask.toMap(),
+    );
+    await batch.commit();
   }
 
   @override

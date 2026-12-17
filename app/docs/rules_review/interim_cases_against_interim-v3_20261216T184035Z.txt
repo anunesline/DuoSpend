@@ -1,0 +1,133 @@
+EVIDENCE|I1|alice (titular)|own transaction|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|own main wallet|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|own purchases/products/price history/budgets|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|create shared wallet|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|list own wallets (ownerId and memberIds queries)|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|owner adds partner to member list|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|shared wallet subcollections|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|card create, whole-collection list, invoices and charges|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|goal create, member query and movements|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|financial journal by its actor (transaction read of a missing doc first)|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|invites: create, list sent, cancel|ALLOW|ALLOWED
+[2026-12-16T18:40:24.450Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x6c2aa37c error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L156, false for 'create' @ L234, false for 'update' @ L157, false for 'update' @ L234
+EVIDENCE|I1|alice (titular)|consumers by wallet (shared and legacy principal)|ALLOW|DENIED
+EVIDENCE|I1|alice (titular)|consumption events: own scope write, product-only query|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|household data: Solo, shared and legacy wallet scope|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|partner profile and catalog reads|ALLOW|ALLOWED
+✖ I1 installed-app flows of the owner keep working (2356.4624ms)
+EVIDENCE|I2|mallory (terceiro)|read Alice transactions|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|read one Alice transaction|DENY|DENIED
+[2026-12-16T18:40:24.905Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x6c2aa383 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L67, false for 'create' @ L234, false for 'update' @ L67, false for 'update' @ L234
+EVIDENCE|I2|mallory (terceiro)|overwrite Alice main wallet|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|list profiles|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|read shared wallet|DENY|DENIED
+[2026-12-16T18:40:24.965Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x6c2aa384 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L79:24 for 'update' @ L79, evaluation error at L83:31 for 'update' @ L83, false for 'update' @ L234, false for 'update' @ L79, false for 'update' @ L83, false for 'update' @ L234
+EVIDENCE|I2|mallory (terceiro)|add self to shared wallet|DENY|DENIED
+[2026-12-16T18:40:24.994Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x6c2aa385 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L78, evaluation error at L83:31 for 'create' @ L83, false for 'create' @ L234, evaluation error at L79:24 for 'update' @ L79, evaluation error at L83:31 for 'update' @ L83, false for 'update' @ L234, false for 'update' @ L79, false for 'update' @ L83, false for 'update' @ L234
+EVIDENCE|I2|mallory (terceiro)|take over wallet ownership|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|read shared wallet transactions|DENY|DENIED
+[2026-12-16T18:40:25.030Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x6c2aa386 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L83:31 for 'create' @ L83, false for 'create' @ L234, evaluation error at L83:31 for 'update' @ L83, false for 'update' @ L234, false for 'create' @ L83, false for 'create' @ L234
+EVIDENCE|I2|mallory (terceiro)|write shared wallet transaction|DENY|DENIED
+[2026-12-16T18:40:25.048Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x6c2aa387 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L97:24 for 'update' @ L97, evaluation error at L101:31 for 'update' @ L101, false for 'update' @ L234, false for 'update' @ L97, false for 'update' @ L101, false for 'update' @ L234
+EVIDENCE|I2|mallory (terceiro)|change Alice card|DENY|DENIED
+[2026-12-16T18:40:25.066Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x6c2aa388 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L99:24 for 'delete' @ L99, evaluation error at L101:31 for 'delete' @ L101, false for 'delete' @ L234, false for 'delete' @ L99, false for 'delete' @ L101, false for 'delete' @ L234
+EVIDENCE|I2|mallory (terceiro)|delete Alice card|DENY|DENIED
+[2026-12-16T18:40:25.095Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x6c2aa389 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L96, evaluation error at L101:31 for 'create' @ L101, false for 'create' @ L234, evaluation error at L97:24 for 'update' @ L97, evaluation error at L101:31 for 'update' @ L101, false for 'update' @ L234, false for 'create' @ L96, false for 'create' @ L101, false for 'create' @ L234
+EVIDENCE|I2|mallory (terceiro)|create card for Alice|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|read Alice card invoices|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|read shared goal|DENY|DENIED
+[2026-12-16T18:40:25.216Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x6c2aa38a error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L112:37 for 'update' @ L112, evaluation error at L117:31 for 'update' @ L117, false for 'update' @ L234, false for 'update' @ L112, false for 'update' @ L117, false for 'update' @ L234
+EVIDENCE|I2|mallory (terceiro)|join shared goal|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|read household tasks of the couple|DENY|DENIED
+[2026-12-16T18:40:25.262Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x6c2aa38b error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L173, false for 'create' @ L234, false for 'update' @ L174, false for 'update' @ L234
+EVIDENCE|I2|mallory (terceiro)|write in the couple household|DENY|DENIED
+[2026-12-16T18:40:25.281Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x6c2aa38c error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L183, false for 'create' @ L234, false for 'update' @ L184, false for 'update' @ L234
+EVIDENCE|I2|mallory (terceiro)|write in Alice Solo scope|DENY|DENIED
+[2026-12-16T18:40:25.314Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x6c2aa38d error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L165, false for 'create' @ L234, false for 'update' @ L166, false for 'update' @ L234
+EVIDENCE|I2|mallory (terceiro)|consumption event in Alice scope|DENY|DENIED
+[2026-12-16T18:40:25.333Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x6c2aa38e error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L125, false for 'create' @ L234, false for 'update' @ L125, false for 'update' @ L234
+EVIDENCE|I2|mallory (terceiro)|journal as Alice|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|read Alice invite|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|shared wallet consumers|DENY|DENIED
+[2026-12-16T18:40:25.397Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x6c2aa38f error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L234, false for 'update' @ L234
+EVIDENCE|I2|mallory (terceiro)|reset markers|DENY|DENIED
+[2026-12-16T18:40:25.413Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x6c2aa390 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L229, false for 'create' @ L234, false for 'update' @ L229, false for 'update' @ L234
+EVIDENCE|I2|mallory (terceiro)|write minimum version|DENY|DENIED
+[2026-12-16T18:40:25.435Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x6c2aa391 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L220, false for 'create' @ L234, false for 'update' @ L220, false for 'update' @ L234
+EVIDENCE|I2|mallory (terceiro)|write catalog|DENY|DENIED
+EVIDENCE|I2|anônimo (sem login)|read Alice profile without signing in|DENY|DENIED
+✔ I2 a third user cannot read or change other people data (the reproduced attack fails) (854.3718ms)
+EVIDENCE|I3|bob (parceiro)|read shared wallet wallets/w-home|ALLOW|ALLOWED
+EVIDENCE|I3|bob (parceiro)|list shared wallet transactions|ALLOW|ALLOWED
+EVIDENCE|I3|bob (parceiro)|create shared wallet transaction|ALLOW|ALLOWED
+EVIDENCE|I3|bob (parceiro)|charge on the card shared with the household|ALLOW|ALLOWED
+EVIDENCE|I3|bob (parceiro)|update usage of the shared card|ALLOW|ALLOWED
+[2026-12-16T18:40:25.799Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x6c2aa395 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L97:24 for 'update' @ L97, evaluation error at L101:31 for 'update' @ L101, false for 'update' @ L234, false for 'update' @ L97, false for 'update' @ L101, false for 'update' @ L234
+EVIDENCE|I3|bob (parceiro)|update Alice private card|DENY|DENIED
+EVIDENCE|I3|bob (parceiro)|update shared goal|ALLOW|ALLOWED
+EVIDENCE|I3|bob (parceiro)|complete shared household task|ALLOW|ALLOWED
+EVIDENCE|I3|bob (parceiro)|read Alice Solo transactions|DENY|DENIED
+EVIDENCE|I3|carol (convidada)|list invites sent to her e-mail|ALLOW|ALLOWED
+EVIDENCE|I3|carol (convidada)|decline the invite|ALLOW|ALLOWED
+[2026-12-16T18:40:25.955Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x6c2aa398 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L141:24 for 'create' @ L141, false for 'create' @ L234, evaluation error at L142:24 for 'update' @ L142, false for 'update' @ L234, false for 'update' @ L142, false for 'update' @ L234
+EVIDENCE|I3|carol (convidada)|change the invited e-mail|DENY|DENIED
+✔ I3 the shared-wallet partner keeps access to the shared data (438.3993ms)
+EVIDENCE|I4|alice (app atual)|task with UTC dates and clientBuild|ALLOW|ALLOWED
+EVIDENCE|I4|alice (app atual)|reopen with history entry in one batch|ALLOW|ALLOWED
+[2026-12-16T18:40:26.153Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x6c2aa39a error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'delete' @ L207, false for 'delete' @ L234
+EVIDENCE|I4|alice (app atual)|delete a history entry|DENY|DENIED
+EVIDENCE|I4|alice (app atual)|read appConfig/minimumVersion|ALLOW|ALLOWED
+✔ I4 shapes written by the current app are accepted (222.7115ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 3
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5372.1644
+
+✖ failing tests:
+
+test at test\interim-rules.test.js:71:1
+✖ I1 installed-app flows of the owner keep working (2356.4624ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   'consumers by wallet (shared and legacy principal): 7 PERMISSION_DENIED: \n' +
+  +     "false for 'create' @ L156, false for 'create' @ L234, false for 'update' @ L157, false for 'update' @ L234"
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///D:/2026/Saturn/APP/DuoSpend/app/firestore-security-tests/test/interim-rules.test.js:147:10)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ "consumers by wallet (shared and legacy principal): 7 PERMISSION_DENIED: \nfalse for 'create' @ L156, false for 'create' @ L234, false for 'update' @ L157, false for 'update' @ L234" ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+exit=1

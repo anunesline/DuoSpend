@@ -34,6 +34,15 @@ class TransactionModel {
   final String? paidByMemberId;
   final String? plannedPayerMemberId;
 
+  /// Membro que utilizou fisicamente ou digitalmente o cartão. Não é autor
+  /// do registro, consumidor nem necessariamente quem pagará a fatura.
+  final String? cardUsedByMemberId;
+
+  /// Estado da divisão manual de uma compra em cartão compartilhado.
+  final String? responsibilityStatus;
+  final String? responsibilityDefinedByMemberId;
+  final DateTime? responsibilityDefinedAt;
+
   /// Indica para quem a compra foi realizada.
   ///
   /// Valores esperados:
@@ -189,6 +198,20 @@ class TransactionModel {
   /// transaction remains immutable evidence of the movement.
   final DateTime? financialReversedAt;
 
+  /// Revisão monotônica do ledger financeiro desta transação.
+  ///
+  /// Documentos anteriores ao ledger versionado são projetados como revisão 0.
+  final int financialRevision;
+
+  /// Versão do contrato de ledger que materializou o estado financeiro.
+  final int financialLedgerVersion;
+
+  /// Última emenda financeira confirmada pelo ledger append-only.
+  final DateTime? financialAmendedAt;
+
+  /// Usuário que confirmou a última emenda financeira no backend.
+  final String? financialAmendedByUserId;
+
   final String category;
   final String subcategory;
 
@@ -210,6 +233,10 @@ class TransactionModel {
     this.consumerId,
     this.paidByMemberId,
     this.plannedPayerMemberId,
+    this.cardUsedByMemberId,
+    this.responsibilityStatus,
+    this.responsibilityDefinedByMemberId,
+    this.responsibilityDefinedAt,
     this.purchaseFor = 'self',
     this.splitType = 'none',
     this.memberShares = const {},
@@ -234,6 +261,10 @@ class TransactionModel {
     this.financialStatus = 'settled',
     this.financialSettledAt,
     this.financialReversedAt,
+    this.financialRevision = 0,
+    this.financialLedgerVersion = 0,
+    this.financialAmendedAt,
+    this.financialAmendedByUserId,
     required this.category,
     required this.subcategory,
     this.notes,
@@ -358,6 +389,10 @@ class TransactionModel {
       'consumerId': consumerId,
       'paidByMemberId': paidByMemberId,
       'plannedPayerMemberId': plannedPayerMemberId,
+      'cardUsedByMemberId': cardUsedByMemberId,
+      'responsibilityStatus': responsibilityStatus,
+      'responsibilityDefinedByMemberId': responsibilityDefinedByMemberId,
+      'responsibilityDefinedAt': responsibilityDefinedAt?.toIso8601String(),
       'purchaseFor': purchaseFor,
       'splitType': splitType,
       'memberShares': memberShares,
@@ -382,6 +417,10 @@ class TransactionModel {
       'financialStatus': financialStatus,
       'financialSettledAt': financialSettledAt?.toIso8601String(),
       'financialReversedAt': financialReversedAt?.toIso8601String(),
+      'financialRevision': financialRevision,
+      'financialLedgerVersion': financialLedgerVersion,
+      'financialAmendedAt': financialAmendedAt?.toIso8601String(),
+      'financialAmendedByUserId': financialAmendedByUserId,
       'category': category,
       'subcategory': subcategory,
       'notes': notes,
@@ -409,6 +448,12 @@ class TransactionModel {
       consumerId: map['consumerId']?.toString(),
       paidByMemberId: map['paidByMemberId']?.toString(),
       plannedPayerMemberId: _parseNullableString(map['plannedPayerMemberId']),
+      cardUsedByMemberId: _parseNullableString(map['cardUsedByMemberId']),
+      responsibilityStatus: _parseNullableString(map['responsibilityStatus']),
+      responsibilityDefinedByMemberId: _parseNullableString(
+        map['responsibilityDefinedByMemberId'],
+      ),
+      responsibilityDefinedAt: _parseDateTime(map['responsibilityDefinedAt']),
       purchaseFor: map['purchaseFor']?.toString() ?? 'self',
       splitType: map['splitType']?.toString() ?? 'none',
       memberShares: _parseMemberShares(rawMemberShares),
@@ -438,6 +483,14 @@ class TransactionModel {
       financialStatus: _parseFinancialStatus(map),
       financialSettledAt: _parseDateTime(map['financialSettledAt']),
       financialReversedAt: _parseDateTime(map['financialReversedAt']),
+      financialRevision: _parseNonNegativeInt(map['financialRevision']),
+      financialLedgerVersion: _parseNonNegativeInt(
+        map['financialLedgerVersion'],
+      ),
+      financialAmendedAt: _parseDateTime(map['financialAmendedAt']),
+      financialAmendedByUserId: _parseNullableString(
+        map['financialAmendedByUserId'],
+      ),
       category: map['category']?.toString() ?? 'Sem categoria',
       subcategory: map['subcategory']?.toString() ?? 'Sem subcategoria',
       notes: _parseNullableString(map['notes']),
@@ -463,6 +516,14 @@ class TransactionModel {
     String? consumerId,
     String? paidByMemberId,
     String? plannedPayerMemberId,
+    String? cardUsedByMemberId,
+    bool clearCardUsedByMemberId = false,
+    String? responsibilityStatus,
+    bool clearResponsibilityStatus = false,
+    String? responsibilityDefinedByMemberId,
+    bool clearResponsibilityDefinedByMemberId = false,
+    DateTime? responsibilityDefinedAt,
+    bool clearResponsibilityDefinedAt = false,
     String? purchaseFor,
     String? splitType,
     Map<String, double>? memberShares,
@@ -495,6 +556,12 @@ class TransactionModel {
     bool clearFinancialSettledAt = false,
     DateTime? financialReversedAt,
     bool clearFinancialReversedAt = false,
+    int? financialRevision,
+    int? financialLedgerVersion,
+    DateTime? financialAmendedAt,
+    bool clearFinancialAmendedAt = false,
+    String? financialAmendedByUserId,
+    bool clearFinancialAmendedByUserId = false,
     String? category,
     String? subcategory,
     String? notes,
@@ -514,6 +581,19 @@ class TransactionModel {
       consumerId: consumerId ?? this.consumerId,
       paidByMemberId: paidByMemberId ?? this.paidByMemberId,
       plannedPayerMemberId: plannedPayerMemberId ?? this.plannedPayerMemberId,
+      cardUsedByMemberId: clearCardUsedByMemberId
+          ? null
+          : cardUsedByMemberId ?? this.cardUsedByMemberId,
+      responsibilityStatus: clearResponsibilityStatus
+          ? null
+          : responsibilityStatus ?? this.responsibilityStatus,
+      responsibilityDefinedByMemberId: clearResponsibilityDefinedByMemberId
+          ? null
+          : responsibilityDefinedByMemberId ??
+                this.responsibilityDefinedByMemberId,
+      responsibilityDefinedAt: clearResponsibilityDefinedAt
+          ? null
+          : responsibilityDefinedAt ?? this.responsibilityDefinedAt,
       purchaseFor: purchaseFor ?? this.purchaseFor,
       splitType: splitType ?? this.splitType,
       memberShares: memberShares ?? this.memberShares,
@@ -558,6 +638,15 @@ class TransactionModel {
       financialReversedAt: clearFinancialReversedAt
           ? null
           : financialReversedAt ?? this.financialReversedAt,
+      financialRevision: financialRevision ?? this.financialRevision,
+      financialLedgerVersion:
+          financialLedgerVersion ?? this.financialLedgerVersion,
+      financialAmendedAt: clearFinancialAmendedAt
+          ? null
+          : financialAmendedAt ?? this.financialAmendedAt,
+      financialAmendedByUserId: clearFinancialAmendedByUserId
+          ? null
+          : financialAmendedByUserId ?? this.financialAmendedByUserId,
       category: category ?? this.category,
       subcategory: subcategory ?? this.subcategory,
       notes: clearNotes ? null : notes ?? this.notes,
@@ -568,7 +657,9 @@ class TransactionModel {
   static String _parseFinancialStatus(Map<String, dynamic> map) {
     final status = map['financialStatus']?.toString().trim();
 
-    if (status == 'pending' || status == 'settled' || status == 'invoice' ||
+    if (status == 'pending' ||
+        status == 'settled' ||
+        status == 'invoice' ||
         status == 'reversed') {
       return status!;
     }
@@ -613,6 +704,11 @@ class TransactionModel {
     }
 
     return int.tryParse(value.toString());
+  }
+
+  static int _parseNonNegativeInt(dynamic value) {
+    final parsed = _parseNullableInt(value);
+    return parsed == null || parsed < 0 ? 0 : parsed;
   }
 
   static double _parseDouble(dynamic value) {

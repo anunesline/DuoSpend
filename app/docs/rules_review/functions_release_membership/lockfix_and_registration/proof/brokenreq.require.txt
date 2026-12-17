@@ -1,0 +1,32 @@
+[functions-release-membership] failed to register the callables: Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath './v1/https-nao-existe' is not defined by "exports" in C:\Users\anune\AppData\Local\Temp\claude\5c297074a4180148\68acd20c-1445-4cd6-ad1b-d06d3c0d7f80\scratchpad\lockfix\proof\brokenreq\node_modules\firebase-functions\package.json
+    at exportsNotFound (node:internal/modules/esm/resolve:318:10)
+    at packageExportsResolve (node:internal/modules/esm/resolve:665:9)
+    at resolveExports (node:internal/modules/cjs/loader:664:36)
+    at Function._findPath (node:internal/modules/cjs/loader:731:31)
+    at Function._resolveFilename (node:internal/modules/cjs/loader:1415:27)
+    at defaultResolveImpl (node:internal/modules/cjs/loader:1040:19)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1045:22)
+    at Function._load (node:internal/modules/cjs/loader:1216:25)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
+    at Module.require (node:internal/modules/cjs/loader:1527:12) {
+  code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'
+}
+C:\Users\anune\AppData\Local\Temp\claude\5c297074a4180148\68acd20c-1445-4cd6-ad1b-d06d3c0d7f80\scratchpad\lockfix\proof\brokenreq\index.js:247
+  throw error;
+  ^
+
+Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath './v1/https-nao-existe' is not defined by "exports" in C:\Users\anune\AppData\Local\Temp\claude\5c297074a4180148\68acd20c-1445-4cd6-ad1b-d06d3c0d7f80\scratchpad\lockfix\proof\brokenreq\node_modules\firebase-functions\package.json
+    at exportsNotFound (node:internal/modules/esm/resolve:318:10)
+    at packageExportsResolve (node:internal/modules/esm/resolve:665:9)
+    at resolveExports (node:internal/modules/cjs/loader:664:36)
+    at Function._findPath (node:internal/modules/cjs/loader:731:31)
+    at Function._resolveFilename (node:internal/modules/cjs/loader:1415:27)
+    at defaultResolveImpl (node:internal/modules/cjs/loader:1040:19)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1045:22)
+    at Function._load (node:internal/modules/cjs/loader:1216:25)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
+    at Module.require (node:internal/modules/cjs/loader:1527:12) {
+  code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'
+}
+
+Node.js v22.24.0

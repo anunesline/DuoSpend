@@ -85,7 +85,7 @@ class _FinancialCalendarPageState extends State<FinancialCalendarPage> {
     try {
       final loaded = widget.memberNamesLoader != null
           ? await widget.memberNamesLoader!(ids)
-          : await UserRepository().getUserProfileSummaries(ids);
+          : await UserRepository().getWalletProfileSummaries(widget.wallet, ids);
       if (mounted) setState(() => _memberNames = loaded);
     } catch (_) {
       // Missing profiles keep neutral labels; technical ids are never shown.

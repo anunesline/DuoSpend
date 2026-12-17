@@ -34,3 +34,16 @@ abstract class HouseholdListRepository {
     required String listId,
   });
 }
+
+/// Optional capability: un-checks a purchased item and appends its reversal
+/// in one atomic write. The reversal id is derived from the purchase id, so
+/// at most one reversal exists per purchase even when two devices un-check
+/// at the same time.
+abstract class HouseholdPurchaseReversalStore {
+  /// Returns false when the purchase was already reverted (the item is still
+  /// saved as pending and no second event is written).
+  Future<bool> revertPurchase({
+    required HouseholdListItem item,
+    required HouseholdListItemPurchaseEvent reversal,
+  });
+}

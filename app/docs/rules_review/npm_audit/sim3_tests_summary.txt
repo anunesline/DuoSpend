@@ -1,0 +1,13 @@
+=== npm test (exit 1)
+not ok 1 - test\\card-access.test.js
+not ok 2 - test\\invite.test.js
+not ok 3 - test\\membership-goals.test.js
+not ok 4 - test\\membership.test.js
+# tests 6
+# pass 2
+# fail 4
+=== npm run test:e2e (exit 1)
+not ok 1 - test\\invite-callable.e2e.test.js
+# tests 1
+# pass 0
+# fail 1

@@ -28,45 +28,33 @@ void main() {
       financialStatus: 'pending',
     );
   }
-
-  test(
-    'persists the authenticated creator and reloads it from Firestore',
-    () async {
+  test('single and batch creation send authorship to the backend', () async {
     final firestore = FakeFirebaseFirestore();
-    final repository = TransactionRepository(firestore: firestore, auth: auth());
-
-    await repository.addTransaction(transaction(id: 'tx-single'));
-
-    final reloaded = await TransactionRepository(
+    final calls = <Map<String, dynamic>>[];
+    final repository = TransactionRepository(
       firestore: firestore,
       auth: auth(),
-    ).getTransactions();
-
-    expect(reloaded, hasLength(1));
-    expect(reloaded.single.id, 'tx-single');
-      expect(reloaded.single.createdByUserId, userId);
-    },
-  );
-
-  test(
-    'batch creation preserves an explicit creator and fills missing creators',
-    () async {
-    final firestore = FakeFirebaseFirestore();
-    final repository = TransactionRepository(firestore: firestore, auth: auth());
-
+      financialCallable: (name, payload) async {
+        expect(name, 'createUnpostedTransactions');
+        calls.add(payload);
+        return {'count': (payload['transactions'] as List).length};
+      },
+    );
+    await repository.addTransaction(transaction(id: 'tx-single'));
     await repository.addTransactions([
-      transaction(id: 'tx-explicit', createdByUserId: 'original-author'),
+      transaction(id: 'tx-explicit', createdByUserId: userId),
       transaction(id: 'tx-missing'),
     ]);
-
-    final reloaded = await TransactionRepository(
-      firestore: firestore,
-      auth: auth(),
-    ).getTransactions();
-    final byId = {for (final item in reloaded) item.id: item};
-
-      expect(byId['tx-explicit']?.createdByUserId, 'original-author');
-      expect(byId['tx-missing']?.createdByUserId, userId);
-    },
-  );
+    expect(calls, hasLength(2));
+    for (final call in calls) {
+      expect(call['sharedWalletId'], isNull);
+      for (final row in call['transactions'] as List) {
+        expect(row['createdByUserId'], userId);
+      }
+    }
+    expect(
+      (await firestore.collection('users').doc(userId).collection('transactions').get()).docs,
+      isEmpty,
+    );
+  });
 }

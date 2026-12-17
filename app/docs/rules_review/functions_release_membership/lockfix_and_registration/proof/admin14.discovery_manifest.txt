@@ -1,0 +1,1 @@
+Failed to generate manifest from function source: TypeError: admin.firestoreRemovedInAdmin14 is not a function

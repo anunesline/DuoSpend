@@ -1,0 +1,16 @@
+{
+  "firestore": {
+    "rules": "firestore.rules.proposed",
+    "indexes": "firestore.indexes.candidate.json",
+    "predeploy": ["node block-emulator-deploy.cjs"]
+  },
+  "emulators": {
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8088
+    },
+    "ui": {
+      "enabled": false
+    }
+  }
+}

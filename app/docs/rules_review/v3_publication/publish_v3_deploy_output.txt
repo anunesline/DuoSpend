@@ -1,0 +1,14 @@
+
+[1m[37m===[39m Deploying to 'saturnduospend'...[22m
+
+[36m[1mi [22m[39m deploying [1mfirestore[22m
+[36m[1mi  firestore:[22m[39m ensuring required API [1mfirestore.googleapis.com[22m is enabled...
+[36m[1mi  firestore:[22m[39m ensuring required API [1mfirestore.googleapis.com[22m is enabled...
+[36m[1mi  cloud.firestore:[22m[39m checking [1mfirestore.rules.interim-v3[22m for compilation errors...
+[32m[1m+  cloud.firestore:[22m[39m rules file [1mfirestore.rules.interim-v3[22m compiled successfully
+[36m[1mi  firestore:[22m[39m uploading rules [1mfirestore.rules.interim-v3[22m...
+[32m[1m+  firestore:[22m[39m released rules [1mfirestore.rules.interim-v3[22m to [1mcloud.firestore[22m
+
+[32m[1m+ [22m[39m [1m[4mDeploy complete![24m[22m
+
+[1mProject Console:[22m https://console.firebase.google.com/project/saturnduospend/overview

@@ -135,6 +135,7 @@ Future<void> _pump(
     MaterialApp(
       home: PurchaseDetailPage(
         transaction: transaction ?? consumptionTransaction(),
+        currentUserId: 'member-a',
         data: _data(purchase),
         repository: repository,
         saveEdits: saveEdits,
@@ -392,9 +393,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('edit-purchase-items')));
       await tester.pumpAndSettle();
 
-      await tester.tap(
-        find.byKey(const ValueKey('purchase-item-toggle-item-0')),
-      );
+      await tester.tap(find.byKey(const ValueKey('orbit-item-toggle-item-0')));
       await tester.pumpAndSettle();
       final name = find.byKey(const ValueKey('purchase-item-name-item-0'));
       await tester.enterText(name, 'Café orgânico');
@@ -431,24 +430,19 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('edit-purchase-items')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Item 1'), findsOneWidget);
+    expect(find.text('Produto 0'), findsOneWidget);
     final listScrollable = find
         .descendant(
           of: find.byKey(const ValueKey('purchase-items-editor-scroll')),
           matching: find.byType(Scrollable),
         )
         .first;
-    tester
-        .state<ScrollableState>(listScrollable)
-        .position
-        .jumpTo(
-          tester
-              .state<ScrollableState>(listScrollable)
-              .position
-              .maxScrollExtent,
-        );
-    await tester.pumpAndSettle();
-    expect(find.text('Item 26'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Produto 25'),
+      500,
+      scrollable: listScrollable,
+    );
+    expect(find.text('Produto 25'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('save-purchase-item-metadata')),
       findsOneWidget,
@@ -475,18 +469,18 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('edit-purchase-items')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('purchase-item-toggle-item-0')));
+    await tester.tap(find.byKey(const ValueKey('orbit-item-toggle-item-0')));
     await tester.pumpAndSettle();
 
     expect(find.text('Classificação'), findsOneWidget);
-    expect(find.text('Categoria financeira'), findsOneWidget);
-    expect(find.text('Alimentação'), findsOneWidget);
-    expect(find.text('Subcategoria'), findsOneWidget);
-    expect(find.text('Mercado'), findsOneWidget);
+    expect(find.text('Tipo de gasto'), findsOneWidget);
+    expect(find.textContaining('Alimentação'), findsWidgets);
+    expect(find.text('Contexto da compra'), findsOneWidget);
+    expect(find.textContaining('Mercado'), findsWidgets);
     expect(find.text('Categoria do produto'), findsOneWidget);
-    expect(find.text('Bebidas'), findsOneWidget);
-    expect(find.text('Quantidade e preço'), findsOneWidget);
-    expect(find.text('Consumido por'), findsOneWidget);
+    expect(find.textContaining('Bebidas'), findsWidgets);
+    expect(find.text('Valores do lançamento original'), findsOneWidget);
+    expect(find.text('Consumido por'), findsWidgets);
     expect(find.text('Ambos'), findsOneWidget);
     expect(find.textContaining('70%'), findsOneWidget);
     expect(find.textContaining('30%'), findsOneWidget);
@@ -509,13 +503,24 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('edit-purchase-items')));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('purchase-item-toggle-item-0')));
+    await tester.tap(find.byKey(const ValueKey('orbit-item-toggle-item-0')));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('purchase-item-name-item-0')),
       findsOneWidget,
     );
-    await tester.tap(find.byKey(const ValueKey('purchase-item-toggle-item-1')));
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('orbit-item-toggle-item-1')),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('purchase-items-editor-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('orbit-item-toggle-item-1')));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('purchase-item-name-item-0')),
@@ -547,7 +552,11 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.byKey(const ValueKey('purchase-item-toggle-item-1')));
+    await tester.tap(find.byKey(const ValueKey('orbit-item-toggle-item-1')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('purchase-item-scan-item-1')),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('purchase-item-scan-item-1')));
     await tester.pumpAndSettle();
@@ -572,10 +581,14 @@ void main() {
       purchase: consumptionPurchase(),
       scanner: (_) async => null,
     );
-    await tester.tap(find.byKey(const ValueKey('purchase-item-toggle-item-0')));
+    await tester.tap(find.byKey(const ValueKey('orbit-item-toggle-item-0')));
     await tester.pumpAndSettle();
     final barcode = find.byKey(const ValueKey('purchase-item-barcode-item-0'));
     await tester.enterText(barcode, '123');
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('purchase-item-scan-item-0')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('purchase-item-scan-item-0')));
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(barcode).controller!.text, '123');
@@ -601,13 +614,17 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.byKey(const ValueKey('purchase-item-toggle-item-0')));
+    await tester.tap(find.byKey(const ValueKey('orbit-item-toggle-item-0')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('purchase-item-product-category-item-0')),
+    );
     await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey('purchase-item-product-category-item-0')),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('🥤 Bebidas').last);
+    await tester.tap(find.textContaining('Bebidas').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Matheus'));
     await tester.pumpAndSettle();
@@ -618,9 +635,7 @@ void main() {
     expect(saved!.single.consumptions!.single.consumerId, 'member-b');
   });
 
-  testWidgets('editor retorna à aba existente para editar consumo', (
-    tester,
-  ) async {
+  testWidgets('editor mantém consumo no fluxo unificado', (tester) async {
     final repository = _RichRepository([consumptionPurchase()]);
     await _pump(
       tester,
@@ -634,15 +649,13 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('edit-purchase-items')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('purchase-item-toggle-item-0')));
+    await tester.tap(find.byKey(const ValueKey('orbit-item-toggle-item-0')));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('purchase-item-consumption-item-0')),
-    );
-    await tester.pumpAndSettle();
-
+    expect(find.text('Consumido por'), findsWidgets);
+    expect(find.text('Eu'), findsOneWidget);
+    expect(find.text('Matheus'), findsOneWidget);
     expect(
-      find.byKey(const ValueKey('save-purchase-consumption')),
+      find.byKey(const ValueKey('save-purchase-item-metadata')),
       findsOneWidget,
     );
   });

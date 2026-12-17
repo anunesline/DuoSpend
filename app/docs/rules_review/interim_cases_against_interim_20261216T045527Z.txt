@@ -1,0 +1,69 @@
+EVIDENCE|I1|alice (titular)|own transaction|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|own main wallet|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|own purchases/products/price history/budgets|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|create shared wallet|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|list own wallets (ownerId and memberIds queries)|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|owner adds partner to member list|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|shared wallet subcollections|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|card create, whole-collection list, invoices and charges|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|goal create, member query and movements|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|financial journal by its actor (transaction read of a missing doc first)|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|invites: create, list sent, cancel|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|consumers by wallet (shared and legacy principal)|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|consumption events: own scope write, product-only query|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|household data: Solo, shared and legacy wallet scope|ALLOW|ALLOWED
+EVIDENCE|I1|alice (titular)|partner profile and catalog reads|ALLOW|ALLOWED
+✔ I1 installed-app flows of the owner keep working (7347.8685ms)
+EVIDENCE|I2|mallory (terceiro)|read Alice transactions|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|read one Alice transaction|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|overwrite Alice main wallet|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|list profiles|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|read shared wallet|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|add self to shared wallet|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|take over wallet ownership|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|read shared wallet transactions|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|write shared wallet transaction|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|change Alice card|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|delete Alice card|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|create card for Alice|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|read Alice card invoices|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|read shared goal|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|join shared goal|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|read household tasks of the couple|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|write in the couple household|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|write in Alice Solo scope|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|consumption event in Alice scope|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|journal as Alice|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|read Alice invite|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|shared wallet consumers|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|reset markers|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|write minimum version|DENY|DENIED
+EVIDENCE|I2|mallory (terceiro)|write catalog|DENY|DENIED
+EVIDENCE|I2|anônimo (sem login)|read Alice profile without signing in|DENY|DENIED
+✔ I2 a third user cannot read or change other people data (the reproduced attack fails) (827.3403ms)
+EVIDENCE|I3|bob (parceiro)|read shared wallet wallets/w-home|ALLOW|ALLOWED
+EVIDENCE|I3|bob (parceiro)|list shared wallet transactions|ALLOW|ALLOWED
+EVIDENCE|I3|bob (parceiro)|create shared wallet transaction|ALLOW|ALLOWED
+EVIDENCE|I3|bob (parceiro)|charge on the card shared with the household|ALLOW|ALLOWED
+EVIDENCE|I3|bob (parceiro)|update usage of the shared card|ALLOW|ALLOWED
+EVIDENCE|I3|bob (parceiro)|update Alice private card|DENY|DENIED
+EVIDENCE|I3|bob (parceiro)|update shared goal|ALLOW|ALLOWED
+EVIDENCE|I3|bob (parceiro)|complete shared household task|ALLOW|ALLOWED
+EVIDENCE|I3|bob (parceiro)|read Alice Solo transactions|DENY|DENIED
+EVIDENCE|I3|carol (convidada)|list invites sent to her e-mail|ALLOW|ALLOWED
+EVIDENCE|I3|carol (convidada)|decline the invite|ALLOW|ALLOWED
+EVIDENCE|I3|carol (convidada)|change the invited e-mail|DENY|DENIED
+✔ I3 the shared-wallet partner keeps access to the shared data (405.6185ms)
+EVIDENCE|I4|alice (app atual)|task with UTC dates and clientBuild|ALLOW|ALLOWED
+EVIDENCE|I4|alice (app atual)|reopen with history entry in one batch|ALLOW|ALLOWED
+EVIDENCE|I4|alice (app atual)|delete a history entry|DENY|DENIED
+EVIDENCE|I4|alice (app atual)|read appConfig/minimumVersion|ALLOW|ALLOWED
+✔ I4 shapes written by the current app are accepted (197.0258ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 10295.2514

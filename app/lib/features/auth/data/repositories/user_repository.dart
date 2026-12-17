@@ -1,7 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
 import '../../../home/data/models/wallet_model.dart';
-import '../models/user_model.dart';
 
 class UserProfileSummary {
   final String userId;
@@ -17,100 +19,69 @@ class UserProfileSummary {
 
 class UserRepository {
   final FirebaseFirestore _firestore;
+  final FirebaseAuth? _auth;
+  final Future<Map<String, dynamic>> Function(Map<String, dynamic>)? _sharedProfilesCallable;
 
   UserRepository({
     FirebaseFirestore? firestore,
-  }) : _firestore = firestore ?? FirebaseFirestore.instance;
+    FirebaseAuth? auth,
+    Future<Map<String, dynamic>> Function(Map<String, dynamic>)? sharedProfilesCallable,
+  }) : _firestore = firestore ?? FirebaseFirestore.instance,
+       _auth = auth,
+       _sharedProfilesCallable = sharedProfilesCallable;
 
-  Future<void> createUser(UserModel user) async {
-    final doc = _firestore.collection('users').doc(user.uid);
-    final snapshot = await doc.get();
-
-    if (!snapshot.exists) {
-      await doc.set(user.toMap());
-
-      final wallet = WalletModel(
-        id: 'principal',
-        name: 'Carteira Principal',
-        balance: 0,
-      );
-
-      await doc.collection('wallets').doc(wallet.id).set(wallet.toMap());
-    }
+  Future<void> bootstrapAccount() async {
+    await FirebaseFunctions.instance.httpsCallable('bootstrapUserAccount').call();
   }
 
-  Future<String?> getUserDisplayName(
-    String userId,
-  ) async {
-    final normalizedUserId = userId.trim();
-
-    if (normalizedUserId.isEmpty) {
-      return null;
-    }
-
-    final snapshot = await _firestore
-        .collection('users')
-        .doc(normalizedUserId)
-        .get();
-
-    if (!snapshot.exists || snapshot.data() == null) {
-      return null;
-    }
-
-    final data = snapshot.data()!;
-
-    final displayName = _readNonEmptyString(
-      data['displayName'],
-    );
-
-    if (displayName != null) {
-      return displayName;
-    }
-
-    final name = _readNonEmptyString(
-      data['name'],
-    );
-
-    if (name != null) {
-      return name;
-    }
-
-    final email = _readNonEmptyString(
-      data['email'],
-    );
-
-    return email;
-  }
+  Future<String?> getUserDisplayName(String userId) async =>
+      (await getUserProfileSummaries([userId]))[userId]?.displayName;
 
   Future<Map<String, UserProfileSummary>> getUserProfileSummaries(
     Iterable<String> userIds,
   ) async {
-    final normalizedIds = userIds
-        .map((id) => id.trim())
-        .where((id) => id.isNotEmpty)
-        .toSet();
-    final entries = await Future.wait(
-      normalizedIds.map((userId) async {
-        final snapshot = await _firestore.collection('users').doc(userId).get();
-        final data = snapshot.data();
-        if (!snapshot.exists || data == null) return null;
-        final displayName = _readNonEmptyString(data['displayName']) ??
-            _readNonEmptyString(data['name']) ??
-            _readNonEmptyString(data['email']);
-        if (displayName == null) return null;
-        return MapEntry(
-          userId,
-          UserProfileSummary(
-            userId: userId,
-            displayName: displayName,
-            photoUrl: _readNonEmptyString(data['photoUrl']),
-          ),
-        );
-      }),
+    final uid = (_auth ?? FirebaseAuth.instance).currentUser?.uid;
+    if (uid == null || !userIds.contains(uid)) return const {};
+    final doc = await _firestore.collection('users').doc(uid).get();
+    final data = doc.data();
+    final name = _readNonEmptyString(data?['displayName']) ??
+        _readNonEmptyString(data?['name']);
+    if (name == null) return const {};
+    return {uid: UserProfileSummary(userId: uid, displayName: name,
+      photoUrl: _readNonEmptyString(data?['photoUrl']))};
+  }
+
+  Future<Map<String, UserProfileSummary>> getWalletProfileSummaries(
+    WalletModel wallet, Iterable<String> memberIds,
+  ) {
+    if (!wallet.isShared) return getUserProfileSummaries(memberIds);
+    return getSharedProfileSummaries(
+      walletId: wallet.id, memberIds: memberIds.where(wallet.memberIds.contains),
     );
+  }
+
+  Future<Map<String, UserProfileSummary>> getSharedProfileSummaries({
+    String? walletId, String? householdId, required Iterable<String> memberIds,
+  }) async {
+    final ids = memberIds.toSet().toList();
+    if (ids.isEmpty) return const {};
+    final payload = <String, dynamic>{
+      if (walletId != null) 'walletId': walletId,
+      if (householdId != null) 'householdId': householdId,
+      'memberIds': ids,
+    };
+    final transport = _sharedProfilesCallable;
+    final result = transport == null
+        ? (await FirebaseFunctions.instance.httpsCallable('getV1SharedProfiles').call(payload)).data as Map
+        : await transport(payload);
+    final profiles = result['profiles'] as List;
     return Map.unmodifiable({
-      for (final entry in entries)
-        if (entry != null) entry.key: entry.value,
+      for (final row in profiles.cast<Map>())
+        row['userId'] as String: UserProfileSummary(
+          userId: row['userId'] as String,
+          displayName: _readNonEmptyString(row['displayName']) ?? 'Membro de Nós',
+          photoUrl: _readNonEmptyString(row['photoUrl']),
+        ),
     });
   }
 

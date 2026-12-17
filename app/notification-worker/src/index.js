@@ -142,10 +142,20 @@ async function validateConnectedHousehold(senderUserId, recipientUserId, scopeId
     structuredQuery: {
       from: [{collectionId: "wallets"}],
       where: {
-        fieldFilter: {
-          field: {fieldPath: "memberIds"},
-          op: "ARRAY_CONTAINS",
-          value: {stringValue: senderUserId},
+        compositeFilter: {
+          op: "AND",
+          filters: [
+            {fieldFilter: {
+              field: {fieldPath: "type"},
+              op: "EQUAL",
+              value: {stringValue: "shared"},
+            }},
+            {fieldFilter: {
+              field: {fieldPath: "memberIds"},
+              op: "ARRAY_CONTAINS",
+              value: {stringValue: senderUserId},
+            }},
+          ],
         },
       },
     },

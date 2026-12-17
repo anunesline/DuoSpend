@@ -193,7 +193,9 @@ class _HistoryPageState extends State<HistoryPage> {
         SnackBar(
           content: Text(
             accept
-                ? 'Despesa compartilhada confirmada.'
+                ? transactionController.lastAcceptanceReconciliationStatus == 'unknown'
+                    ? 'Despesa aceita. Os acertos ainda não foram confirmados; atualize para conferir.'
+                    : 'Despesa compartilhada confirmada.'
                 : 'Despesa compartilhada recusada.',
           ),
         ),

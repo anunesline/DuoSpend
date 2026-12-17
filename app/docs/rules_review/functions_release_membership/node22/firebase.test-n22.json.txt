@@ -1,0 +1,13 @@
+{
+  "firestore": { "rules": "firestore.rules.interim-v3" },
+  "functions": [
+    { "source": "n22/pkg", "codebase": "membership", "ignore": ["node_modules", "test"] },
+    { "source": "origin/app/functions/others_cb", "codebase": "others" }
+  ],
+  "emulators": {
+    "auth": { "host": "127.0.0.1", "port": 9099 },
+    "functions": { "host": "127.0.0.1", "port": 5001 },
+    "firestore": { "host": "127.0.0.1", "port": 8080 },
+    "ui": { "enabled": false }
+  }
+}

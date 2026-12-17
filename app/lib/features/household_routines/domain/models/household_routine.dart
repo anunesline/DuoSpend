@@ -1,3 +1,6 @@
+import '../../../../core/app_version/client_build.dart';
+import 'household_timestamp.dart';
+
 class HouseholdRoutineStep {
   final String title;
   final String? notes;
@@ -79,13 +82,18 @@ class HouseholdRoutine {
       'name': name,
       'steps': steps.map((step) => step.toMap()).toList(),
       'repeatEveryDays': repeatEveryDays,
-      'createdAt': createdAt.toIso8601String(),
-      'updatedAt': updatedAt.toIso8601String(),
+      'createdAt': HouseholdTimestamp.encodeCreatedAt(createdAt),
+      'updatedAt': HouseholdTimestamp.encodeUpdatedAt(updatedAt),
+      'clientBuild': kOrbitClientBuild,
     };
   }
 
   factory HouseholdRoutine.fromMap(Map<String, dynamic> map) {
     final rawSteps = map['steps'];
+    final times = HouseholdTimestamp.readPair(
+      map['createdAt'],
+      map['updatedAt'],
+    );
     return HouseholdRoutine(
       id: map['id']?.toString() ?? '',
       scopeId: map['scopeId']?.toString() ?? '',
@@ -94,15 +102,9 @@ class HouseholdRoutine {
           ? rawSteps.whereType<Map>().map((step) => HouseholdRoutineStep.fromMap(Map<String, dynamic>.from(step))).toList()
           : const [],
       repeatEveryDays: _intFromValue(map['repeatEveryDays']),
-      createdAt: _dateFromValue(map['createdAt']) ?? DateTime.now(),
-      updatedAt: _dateFromValue(map['updatedAt']) ?? DateTime.now(),
+      createdAt: times.createdAt,
+      updatedAt: times.updatedAt,
     );
-  }
-
-  static DateTime? _dateFromValue(dynamic value) {
-    if (value == null) return null;
-    if (value is DateTime) return value;
-    return DateTime.tryParse(value.toString());
   }
 
   static int? _intFromValue(dynamic value) {

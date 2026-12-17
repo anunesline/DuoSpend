@@ -7,6 +7,7 @@ import 'package:app/features/home/data/models/wallet_model.dart';
 import 'package:app/features/home/data/repositories/credit_card_repository.dart';
 import 'package:app/features/wallet/presentation/controllers/credit_card_controller.dart';
 import 'package:app/features/wallet/presentation/pages/credit_cards_page.dart';
+import 'support/fake_credit_card_callable.dart';
 
 void main() {
   const userId = 'user-1';
@@ -38,6 +39,7 @@ void main() {
           mockUser: MockUser(uid: userId),
           signedIn: true,
         ),
+        callable: fakeCreditCardCallable(firestore, ownerId: userId),
       ),
       loadWallets: () async => const [],
     );

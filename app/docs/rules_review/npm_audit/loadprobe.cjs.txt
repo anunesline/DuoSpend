@@ -1,0 +1,14 @@
+const path=process.argv[2];process.chdir(path);
+const m=require(path+'/index.js');
+const admin=require(path+'/node_modules/firebase-admin');
+(async()=>{
+ const r=await fetch('http://'+process.env.FIREBASE_AUTH_EMULATOR_HOST+'/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'probe@example.test',password:'probe-123456',returnSecureToken:true})}).then(r=>r.json());
+ await admin.auth().verifyIdToken(r.idToken);
+ const db=admin.firestore();
+ await db.runTransaction(async tx=>{const s=await tx.get(db.collection('savingsGoals').where('walletId','==','w'));tx.set(db.doc('probe/x'),{a:1});});
+ await db.doc('probe/x').get();
+ const keys=Object.keys(require.cache).map(k=>k.replace(/\\/g,'/'));
+ const pk=new Set(keys.map(k=>{const i=k.lastIndexOf('node_modules/');if(i<0)return null;const r=k.slice(i+13).split('/');return r[0].startsWith('@')?r[0]+'/'+r[1]:r[0];}).filter(Boolean));
+ for(const p of ['websocket-driver','faye-websocket','@firebase/database','body-parser','express','qs','node-forge','fast-xml-parser','@google-cloud/storage','@google-cloud/firestore','google-gax','uuid','gaxios','teeny-request','retry-request','semver','jsonwebtoken','google-auth-library']) console.log('PROBE',p.padEnd(26), pk.has(p)?'LOADED':'not loaded');
+ process.exit(0);
+})().catch(e=>{console.error('PROBE_ERR',e);process.exit(1)});

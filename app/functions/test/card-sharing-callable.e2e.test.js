@@ -56,7 +56,7 @@ async function seed({cardId, owner, partner, walletId = `${cardId}-household`, s
 test('titular ativa, repete e desativa compartilhamento preservando dados financeiros', async () => {
   const owner = await user('share-owner');
   const partner = await user('share-partner');
-  const cardId = `callable-card-${sequence}`;
+  const cardId = `callable-card-${randomUUID()}`;
   const walletId = `${cardId}-household`;
   await seed({cardId, owner, partner, walletId});
 
@@ -83,7 +83,7 @@ test('não titular, carteira inválida e carteira de terceiro são rejeitados se
   const owner = await user('deny-owner');
   const partner = await user('deny-partner');
   const third = await user('deny-third');
-  const cardId = `callable-deny-${sequence}`;
+  const cardId = `callable-deny-${randomUUID()}`;
   const walletId = `${cardId}-household`;
   await seed({cardId, owner, partner, walletId});
   await db.doc(`wallets/${cardId}-other`).set({ownerId: third.uid, memberIds: [third.uid], type: 'shared'});
@@ -100,7 +100,7 @@ test('não titular, carteira inválida e carteira de terceiro são rejeitados se
 test('carteira individual ou inexistente não ativa compartilhamento', async () => {
   const owner = await user('invalid-owner');
   const partner = await user('invalid-partner');
-  const cardId = `callable-invalid-${sequence}`;
+  const cardId = `callable-invalid-${randomUUID()}`;
   await seed({cardId, owner, partner});
   await db.doc(`wallets/${cardId}-individual`).set({ownerId: owner.uid, memberIds: [owner.uid], type: 'individual'});
   for (const householdWalletId of [`${cardId}-individual`, `${cardId}-missing`]) {
@@ -108,4 +108,31 @@ test('carteira individual ou inexistente não ativa compartilhamento', async () 
     assert.equal(result.http, 403, JSON.stringify(result));
   }
   assert.equal((await db.doc(`creditCards/${cardId}`).get()).data().sharedWithHousehold, false);
+});
+
+test('reset do titular impede novo vínculo sem impedir revogação', async () => {
+  const owner = await user('reset-owner');
+  const partner = await user('reset-partner');
+  const cardId = `callable-reset-${randomUUID()}`;
+  const walletId = `${cardId}-household`;
+  await seed({cardId, owner, partner, walletId});
+  const cardRef = db.doc(`creditCards/${cardId}`);
+  const accessRef = db.doc(`creditCardAccess/${partner.uid}/cards/${cardId}`);
+  const resetRef = db.doc(`personalFinancialResets/${owner.uid}`);
+  const grant = {cardId, householdWalletId: walletId, enabled: true};
+
+  await resetRef.set({status: 'running'});
+  const blocked = await call(grant, owner.idToken);
+  assert.equal(blocked.body.error?.message, 'personal_financial_reset_in_progress');
+  assert.equal((await cardRef.get()).data().householdWalletId, null);
+  assert.equal((await accessRef.get()).exists, false);
+  assert.equal((await cardRef.collection('authorizationEvents').get()).size, 0);
+
+  await resetRef.update({status: 'completed'});
+  assert.equal((await call(grant, owner.idToken)).http, 200);
+  await resetRef.update({status: 'running'});
+  assert.equal((await call({...grant, enabled: false}, owner.idToken)).http, 200);
+  assert.equal((await accessRef.get()).data().status, 'revoked');
+  assert.equal((await cardRef.collection('authorizationEvents').get()).size, 2);
+  assert.equal((await cardRef.collection('charges').doc('charge-1').get()).data().amount, 22);
 });

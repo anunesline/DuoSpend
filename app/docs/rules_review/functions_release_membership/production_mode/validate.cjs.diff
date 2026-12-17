@@ -1,0 +1,253 @@
+--- /c/Users/anune/AppData/Local/Temp/claude/5c297074a4180148/68acd20c-1445-4cd6-ad1b-d06d3c0d7f80/scratchpad/validate.cjs.before-prod	2026-12-17 11:27:24.640078500 -0300
++++ validate.cjs	2026-12-17 11:29:18.309284600 -0300
+@@ -3,32 +3,47 @@
+ // Orbit — validação das 4 funções de membros (acceptPartnerInvite,
+ // ensureHouseholdDocument, leaveSharedWallet, removeSharedMember).
+ //
+-// Roda SÓ contra:
+-//   - o emulador local (projectId começando com "demo-"), ou
+-//   - o projeto de teste "orbit-staging-a02".
+-// Qualquer outro projectId, em especial "saturnduospend", é recusado, e não
+-// existe opção para mudar isso.
++// Alvos aceitos:
++//   - emulador local: projectId "demo-*";
++//   - projeto de teste "orbit-staging-a02";
++//   - PRODUÇÃO "saturnduospend": só com --target=production E
++//     --i-understand-production (as duas). Sem elas, a produção é recusada.
++//   - "demo-*" com as duas flags simula o modo produção no emulador (mesmas
++//     travas), para testar o script sem tocar na nuvem.
++// Qualquer outro projectId é recusado.
+ //
+ // Uso:
+ //   node validate.cjs --project demo-orbit-security            (emulador)
+ //   node validate.cjs --project orbit-staging-a02 --api-key <chave web>
+-//   node validate.cjs --project ... --cleanup-only             (só limpeza)
++//   node validate.cjs --project saturnduospend --target=production --i-understand-production --api-key <chave web>
++//   node validate.cjs --project ... [mesmas flags] --cleanup-only   (só limpeza)
+ // Ou por variáveis: ORBIT_VALIDATION_PROJECT, ORBIT_VALIDATION_API_KEY.
+-// No staging, ORBIT_VALIDATION_ADMIN_TOKEN (saída de
++// Fora do emulador, ORBIT_VALIDATION_ADMIN_TOKEN (saída de
+ // `gcloud auth print-access-token`, da conta da Aline) é usado só para:
+-//   (1) marcar o e-mail dos usuários de teste como verificado, e
+-//   (2) apagar os documentos households/* criados pelas funções na limpeza.
++//   (1) marcar o e-mail dos usuários de teste como verificado;
++//   (2) apagar os documentos households/* dos usuários de teste na limpeza;
++//   (3) no modo produção, LER (sem alterar) qual conjunto de regras está ativo.
+ // Todo o resto usa os tokens dos próprios usuários de teste, passando pelas
+ // regras do Firestore.
++//
++// Dados reais: o script só lê, altera e apaga documentos cujo id ele mesmo
++// gerou (prefixo staging-a02-test-<rodada>-) ou que as funções criaram para os
++// usuários de teste (households/household:<uids de teste>). A única consulta
++// é "metas com memberIds contendo o uid de um usuário de teste"; o resultado é
++// filtrado pelo prefixo. Não há leitura de coleções inteiras nem delete por
++// coleção.
+ 
+ const crypto = require('node:crypto');
+ const fs = require('node:fs');
+ const path = require('node:path');
+ 
+ const STAGING_PROJECT = 'orbit-staging-a02';
+-const FORBIDDEN = ['saturnduospend'];
++const PRODUCTION_PROJECT = 'saturnduospend';
+ const PREFIX = 'staging-a02-test-';
+-const CREDENTIALS_FILE = path.join(__dirname, '.staging-credentials.local.json');
++const EXPECTED_RULES_SHA256 = '35b01e946d5d12d8dd46c8a8835353a596d7b4d587c498cab45f61727fb3c218'; // firestore.rules.interim-v3
++const CREDENTIALS_FILE = path.join(__dirname, '.staging-credentials.local.json'); // manifesto local (git ignora)
++const RUN_LEDGER_FILE = path.join(__dirname, '.production-runs.local.json'); // rodadas do modo produção (git ignora)
++const LOCAL_V3_RULES = path.join(__dirname, '..', '..', 'firestore.rules.interim-v3');
+ const REPORT_DIR = path.join(__dirname, 'results');
+ // uid -> papel, para que relatórios e saída nunca mostrem uids, e-mails ou senhas.
+ const uidRoles = new Map();
+@@ -40,6 +55,8 @@
+ 
+ // ---------------------------------------------------------------- arguments
+ function argument(name) {
++  const inline = process.argv.find((arg) => arg.startsWith(`--${name}=`));
++  if (inline) return inline.slice(name.length + 3);
+   const index = process.argv.indexOf(`--${name}`);
+   return index > 0 ? process.argv[index + 1] : undefined;
+ }
+@@ -47,15 +64,25 @@
+ const apiKey = String(argument('api-key') || process.env.ORBIT_VALIDATION_API_KEY || '').trim();
+ const adminToken = String(process.env.ORBIT_VALIDATION_ADMIN_TOKEN || '').trim();
+ const cleanupOnly = process.argv.includes('--cleanup-only');
++const target = String(argument('target') || '').trim();
++const understood = process.argv.includes('--i-understand-production');
+ 
+ function refuse(message) {
+   console.error(`RECUSADO: ${message}`);
+   process.exit(2);
+ }
+-if (!projectId) refuse('informe --project (demo-* para o emulador ou orbit-staging-a02).');
+-if (FORBIDDEN.includes(projectId.toLowerCase())) refuse(`o projeto "${projectId}" é a produção e nunca pode ser usado.`);
++if (!projectId) refuse('informe --project (demo-*, orbit-staging-a02 ou, com as flags de produção, saturnduospend).');
++if (target && target !== 'production') refuse(`--target só aceita "production"; recebido "${target}".`);
++const productionMode = target === 'production';
++if (productionMode !== understood) {
++  refuse('o modo produção exige as DUAS flags: --target=production e --i-understand-production.');
++}
++const isProductionId = projectId.toLowerCase() === PRODUCTION_PROJECT;
++if (isProductionId && projectId !== PRODUCTION_PROJECT) refuse(`escreva o id exatamente "${PRODUCTION_PROJECT}".`);
++if (isProductionId && !productionMode) refuse(`o projeto "${projectId}" é a produção: só com --target=production e --i-understand-production.`);
+ const emulator = /^demo-[a-z0-9-]+$/.test(projectId);
+-if (!emulator && projectId !== STAGING_PROJECT) refuse(`só "${STAGING_PROJECT}" ou "demo-*" são aceitos; recebido "${projectId}".`);
++if (productionMode && !emulator && !isProductionId) refuse(`no modo produção só "${PRODUCTION_PROJECT}" (ou demo-* para simular no emulador); recebido "${projectId}".`);
++if (!emulator && !isProductionId && projectId !== STAGING_PROJECT) refuse(`só "${STAGING_PROJECT}", "demo-*" ou, com as flags, "${PRODUCTION_PROJECT}"; recebido "${projectId}".`);
+ if (emulator) {
+   for (const variable of ['FIRESTORE_EMULATOR_HOST', 'FIREBASE_AUTH_EMULATOR_HOST']) {
+     const host = process.env[variable];
+@@ -63,10 +90,13 @@
+   }
+ } else {
+   for (const variable of ['FIRESTORE_EMULATOR_HOST', 'FIREBASE_AUTH_EMULATOR_HOST', 'FUNCTIONS_EMULATOR_HOST']) {
+-    if (process.env[variable]) refuse(`${variable} está definido; no staging não pode haver emulador configurado.`);
++    if (process.env[variable]) refuse(`${variable} está definido; fora do emulador não pode haver emulador configurado.`);
+   }
+-  if (!apiKey) refuse('no staging, informe --api-key (chave do app Web do projeto orbit-staging-a02).');
+-  if (!adminToken) refuse('no staging, defina ORBIT_VALIDATION_ADMIN_TOKEN com `gcloud auth print-access-token`.');
++  if (!apiKey) refuse(`informe --api-key (chave do app Web do projeto ${projectId}).`);
++  if (!adminToken) refuse('defina ORBIT_VALIDATION_ADMIN_TOKEN com `gcloud auth print-access-token`.');
++}
++if (productionMode && emulator && !process.env.ORBIT_VALIDATION_SIMULATED_RULES_FILE) {
++  refuse('simulação do modo produção no emulador exige ORBIT_VALIDATION_SIMULATED_RULES_FILE (arquivo de regras carregado no emulador).');
+ }
+ 
+ // ---------------------------------------------------------------- endpoints
+@@ -136,17 +166,34 @@
+ // Cada parte do caminho é codificada: ids de casa têm '|'.
+ const docUrl = (docPath) => `${firestoreBase}/${docPath.split('/').map(encodeURIComponent).join('/')}`;
+ const asUser = (user) => ({authorization: `Bearer ${user.idToken}`});
++let manifestHook = null;
+ async function createDoc(user, collectionPath, id, data) {
++  assertTestPath(`${collectionPath}/${id}`);
++  if (!String(id).startsWith(PREFIX) && !String(collectionPath).includes(PREFIX)) throw new Error(`id fora do prefixo de teste: ${collectionPath}/${id}`);
++  if (manifestHook) manifestHook(`${collectionPath}/${id}`, user.role); // antes de gravar: nada criado fica fora do manifesto
+   const result = await http(`${docUrl(collectionPath)}?documentId=${encodeURIComponent(id)}`, {
+     method: 'POST', headers: asUser(user), body: {fields: encode(data).mapValue.fields},
+   });
+   if (result.status !== 200) throw new Error(`create ${collectionPath}/${id} as ${user.role}: HTTP ${result.status} ${JSON.stringify(result.body)}`);
+ }
++// Trava de dados reais: só caminhos com o prefixo da rodada de teste ou a casa
++// (households/household:...) formada SÓ por uids dos usuários de teste.
++function assertTestPath(docPath) {
++  const parts = String(docPath).split('/');
++  if (parts.some((part) => part.startsWith(PREFIX))) return;
++  if (parts.length === 2 && parts[0] === 'households' && parts[1].startsWith('household:')) {
++    const uids = parts[1].slice('household:'.length).split('|');
++    if (uids.length > 0 && uids.every((uid) => uidRoles.has(uid))) return;
++  }
++  throw new Error(sanitize(`caminho fora dos dados de teste recusado: ${docPath}`));
++}
+ async function getDoc(user, docPath) {
++  assertTestPath(docPath);
+   const result = await http(docUrl(docPath), {headers: asUser(user)});
+   return {status: result.status, data: result.status === 200 ? fields(result.body) : null};
+ }
+ async function deleteDoc(headers, docPath) {
++  assertTestPath(docPath);
+   const result = await http(docUrl(docPath), {method: 'DELETE', headers});
+   return result.status;
+ }
+@@ -222,6 +269,47 @@
+   && (!reason || call.error?.message === reason);
+ const show = (call) => `HTTP ${call.http} ${call.error ? `${call.error.status}/${call.error.message}` : JSON.stringify(call.result)}`;
+ 
++// ---------------------------------------------------------------- produção
++const sha256 = (text) => crypto.createHash('sha256').update(text).digest('hex');
++const lf = (text) => String(text).replace(/\r\n/g, '\n');
++// Lê (sem alterar) o conjunto de regras ativo e exige a v3. No emulador, a
++// simulação compara o arquivo que foi carregado nele.
++async function assertActiveRulesAreV3() {
++  const local = fs.readFileSync(LOCAL_V3_RULES, 'utf8');
++  if (sha256(local) !== EXPECTED_RULES_SHA256) refuse('a cópia local de firestore.rules.interim-v3 não tem o SHA esperado.');
++  let source;
++  let rulesetName;
++  if (emulator) {
++    rulesetName = `(simulado) ${path.basename(process.env.ORBIT_VALIDATION_SIMULATED_RULES_FILE)}`;
++    source = fs.readFileSync(process.env.ORBIT_VALIDATION_SIMULATED_RULES_FILE, 'utf8');
++  } else {
++    const rulesBase = 'https://firebaserules.googleapis.com/v1';
++    const release = await http(`${rulesBase}/projects/${projectId}/releases/cloud.firestore`, {headers: adminHeaders()});
++    if (release.status !== 200 || !release.body?.rulesetName) refuse(`não consegui ler a release cloud.firestore (HTTP ${release.status}).`);
++    rulesetName = release.body.rulesetName;
++    const ruleset = await http(`${rulesBase}/${rulesetName}`, {headers: adminHeaders()});
++    if (ruleset.status !== 200) refuse(`não consegui ler o ruleset ativo (HTTP ${ruleset.status}).`);
++    const files = ruleset.body?.source?.files || [];
++    if (files.length !== 1) refuse(`o ruleset ativo tem ${files.length} arquivos; esperado 1.`);
++    source = files[0].content;
++  }
++  const same = sha256(source) === EXPECTED_RULES_SHA256 || sha256(lf(source)) === sha256(lf(local));
++  if (!same) refuse(`as regras ativas (${rulesetName}, SHA ${sha256(source).slice(0, 12)}…) não são a v3. Publique a v3 antes.`);
++  console.log(`Regras ativas conferidas: v3 (${rulesetName}).`);
++}
++function loadLedger() {
++  try { return JSON.parse(fs.readFileSync(RUN_LEDGER_FILE, 'utf8')); } catch (_) { return {runs: []}; }
++}
++function saveLedger(ledger) { fs.writeFileSync(RUN_LEDGER_FILE, JSON.stringify(ledger, null, 2)); }
++function markLedger(runId, status) {
++  if (!productionMode) return;
++  const ledger = loadLedger();
++  const entry = ledger.runs.find((item) => item.run === runId);
++  if (entry) { entry.status = status; entry.updatedAt = new Date().toISOString(); }
++  else ledger.runs.push({run: runId, projectId, status, startedAt: new Date().toISOString()});
++  saveLedger(ledger);
++}
++
+ async function main() {
+   const state = loadCredentials();
+   if (cleanupOnly) {
+@@ -229,10 +317,21 @@
+     await cleanup(state);
+     return;
+   }
+-  if (state && state.users?.length) refuse(`já existe ${path.basename(CREDENTIALS_FILE)} de uma rodada anterior; rode --cleanup-only antes.`);
++  if (state && (state.users?.length || state.docs?.length)) refuse(`já existe ${path.basename(CREDENTIALS_FILE)} de uma rodada anterior; rode --cleanup-only antes.`);
++  if (productionMode) {
++    const pending = loadLedger().runs.filter((item) => item.status !== 'clean');
++    if (pending.length) refuse(`há rodada(s) de produção sem limpeza confirmada: ${pending.map((item) => item.run).join(', ')}. Rode --cleanup-only.`);
++    await assertActiveRulesAreV3();
++    markLedger(run, 'started');
++  }
+   const fresh = {projectId, run, startedAt: new Date().toISOString(), users: [], docs: [], households: []};
+   saveCredentials(fresh);
+-  const track = (docPath, ownerRole) => { fresh.docs.push({path: docPath, role: ownerRole}); saveCredentials(fresh); };
++  const track = (docPath, ownerRole) => {
++    const existing = fresh.docs.find((doc) => doc.path === docPath);
++    if (existing) existing.role = ownerRole; else fresh.docs.push({path: docPath, role: ownerRole});
++    saveCredentials(fresh);
++  };
++  manifestHook = track;
+ 
+   console.log(`Projeto: ${projectId} (${emulator ? 'emulador local' : 'staging'}) — rodada ${run}`);
+   const owner = await createUser(fresh, 'owner');
+@@ -244,6 +343,11 @@
+   const W1 = id('wallet-1');
+   const W2 = id('wallet-2');
+   const scope = (a, b) => `household:${[a.uid, b.uid].sort().join('|')}`;
++  // As casas que as funções podem criar entram no manifesto ANTES das chamadas.
++  for (const householdId of [scope(owner, member), `household:${owner.uid}`, `household:${member.uid}`]) {
++    if (!fresh.households.includes(householdId)) fresh.households.push(householdId);
++  }
++  saveCredentials(fresh);
+   const now = new Date().toISOString();
+   const future = new Date(Date.now() + 7 * 86400000).toISOString();
+   const past = new Date(Date.now() - 86400000).toISOString();
+@@ -464,7 +568,7 @@
+   results.push({code: 'S12', title: 'limpeza (dados e usuários de teste)', passed, checks});
+   console.log(`${passed ? 'APROVADO' : 'REPROVADO'} S12 limpeza (dados e usuários de teste)`);
+   for (const check of checks.filter((c) => !c.ok)) console.log(`   FALHOU ${check.label} — ${check.detail}`);
+-  if (passed) fs.rmSync(CREDENTIALS_FILE, {force: true});
++  if (passed) { fs.rmSync(CREDENTIALS_FILE, {force: true}); markLedger(state.run, 'clean'); }
+   else console.log(`Algo ficou: ${path.basename(CREDENTIALS_FILE)} foi mantido para rodar --cleanup-only de novo.`);
+ }
+ 
+@@ -472,7 +576,7 @@
+   fs.mkdirSync(REPORT_DIR, {recursive: true});
+   const file = path.join(REPORT_DIR, `validation-${projectId}-${new Date().toISOString().replace(/[:.]/g, '')}.json`);
+   // Sem e-mails, senhas, tokens nem uids: só cenários e verificações.
+-  fs.writeFileSync(file, JSON.stringify({projectId, run, mode: emulator ? 'emulator' : 'staging', finishedAt: new Date().toISOString(),
++  fs.writeFileSync(file, JSON.stringify({projectId, run, mode: productionMode ? (emulator ? 'production-simulated' : 'production') : (emulator ? 'emulator' : 'staging'), finishedAt: new Date().toISOString(),
+     node: process.version, results}, null, 2));
+   console.log(`Relatório: ${path.relative(process.cwd(), file)}`);
+ }

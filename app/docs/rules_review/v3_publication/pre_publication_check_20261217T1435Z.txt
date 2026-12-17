@@ -1,0 +1,4 @@
+projeto: saturnduospend
+release cloud.firestore -> projects/saturnduospend/rulesets/d61ce134-8c07-4631-bcd9-ff15d085d44c
+release atualizada em: 2026-12-16T15:04:55.578838Z; ruleset criado em: 2026-12-16T15:04:54.426607Z
+arquivo: firestore.rules.interim-v2  SHA-256 7c8c745f543ced4d0e3bd0bc7efd379356bac5959035131601aa21c044f282c1  => v2 (firestore.rules.interim-v2)

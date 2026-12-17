@@ -1,0 +1,37 @@
+--- interim-v3-cbcba1ec
++++ interim-v3-35b01e94
+@@ -13,6 +13,8 @@
+ // in households/{scopeId} (status 'closed'); remaining wallet members keep it.
+ // v3 also lets a list item be read by members of its list's scope, because
+ // the installed app loads the items of a list by listId only.
++// v3 also ties a savings goal of a shared wallet to the wallet's current
++// members: a removed member can no longer get, change or delete it.
+ service cloud.firestore {
+   match /databases/{database}/documents {
+     function signedIn() { return request.auth != null; }
+@@ -108,14 +110,22 @@
+       return signedIn() && (data.get('createdByUserId', '') == request.auth.uid
+         || (data.get('memberIds', null) is list && request.auth.uid in data.get('memberIds', [])));
+     }
++    // v3: a goal whose walletId is a top-level (shared) wallet also requires
++    // current membership of that wallet; Solo goals ('principal') unchanged.
++    function goalAccess(data) {
++      let walletId = data.get('walletId', '');
++      return goalMember(data) && (!(walletId is string && walletId.size() > 0
++          && exists(/databases/$(database)/documents/wallets/$(walletId)))
++        || walletMember(walletId));
++    }
+     match /savingsGoals/{goalId} {
+-      allow get, update, delete: if goalMember(resource.data);
++      allow get, update, delete: if goalAccess(resource.data);
+       allow list: if signedIn() && (request.auth.uid in resource.data.memberIds
+         || resource.data.createdByUserId == request.auth.uid);
+-      allow create: if goalMember(request.resource.data);
++      allow create: if goalAccess(request.resource.data);
+       match /{document=**} {
+         allow read, write: if exists(/databases/$(database)/documents/savingsGoals/$(goalId))
+-          && goalMember(get(/databases/$(database)/documents/savingsGoals/$(goalId)).data);
++          && goalAccess(get(/databases/$(database)/documents/savingsGoals/$(goalId)).data);
+       }
+     }
+ 

@@ -1,0 +1,79 @@
+=== node --test test/membership-goals.test.js (exit 0)
+GOALS_EVIDENCE|gw-remove|removed list=gw-remove-other-goal,gw-remove-solo-partner|owner list=gw-remove-casa-a,gw-remove-casa-b,gw-remove-solo-owner
+✔ removal takes the member out of the shared goals only, keeping progress and history (5395.062ms)
+GOALS_EVIDENCE|gw-leave|removed list=gw-leave-other-goal,gw-leave-solo-partner|owner list=gw-leave-casa-a,gw-leave-casa-b,gw-leave-solo-owner
+✔ voluntary leave detaches the leaving member from the shared goals (392.0841ms)
+GOALS_EVIDENCE|gw-repeat|removed list=gw-repeat-other-goal,gw-repeat-solo-partner|owner list=gw-repeat-casa-a,gw-repeat-casa-b,gw-repeat-solo-owner
+✔ repeating the removal is a no-op (516.7431ms)
+GOALS_EVIDENCE|gw-concurrent|removed list=gw-concurrent-other-goal,gw-concurrent-solo-partner|owner list=gw-concurrent-casa-a,gw-concurrent-casa-b,gw-concurrent-solo-owner
+✔ concurrent removals converge (3213.1781ms)
+GOALS_EVIDENCE|gw-fail|after crash: wallet, goals and household unchanged
+GOALS_EVIDENCE|gw-fail|removed list=gw-fail-other-goal,gw-fail-solo-partner|owner list=gw-fail-casa-a,gw-fail-casa-b,gw-fail-solo-owner
+✔ a failure in the middle leaves everything as it was; the retry completes (474.6217ms)
+GOALS_EVIDENCE|gw-legacy|removed list=gw-legacy-other-goal,gw-legacy-solo-partner|owner list=gw-legacy-casa-a,gw-legacy-casa-b,gw-legacy-solo-owner
+✔ a member removed before this change is detached on the next removal call (284.6273ms)
+✔ callers without rights change nothing in goals (112.7776ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12531.6478
+=== node --test test/moderation.test.js test/invite.test.js test/card-access.test.js test/membership.test.js test/membership-goals.test.js test/financial-ledger.test.js test/invoice-ledger.test.js (exit 0)
+✔ reconciles owner and household access idempotently (1574.5801ms)
+✔ requires backend administrator and ignores arbitrary destination identity (72.0141ms)
+✔ reset defers reconstruction grants but commits stale access revocations (2311.6841ms)
+✔ revokes household access when sharing or membership is removed (264.5107ms)
+✔ does not create household access for incomplete or inconsistent data (187.6842ms)
+✔ inactivated card retains projection for history without granting payment authority (109.363ms)
+✔ concurrent reconciliation converges to one deterministic projection per identity (5974.5191ms)
+✔ titular links a legitimate shared wallet atomically and preserves financial fields (99.1342ms)
+✔ non-owner, individual wallet, third-party wallet, and mismatched wallet are rejected (81.8129ms)
+✔ one household link is enforced and repeated activation is idempotent (199.3637ms)
+✔ disabling sharing revokes household access but preserves owner and financial fields (156.6392ms)
+✔ converte valores exatos para centavos sem aceitar frações de centavo (3.6819ms)
+✔ fingerprint de comando é determinístico e independe da ordem das chaves (2.4074ms)
+✔ repetição com o mesmo commandId e payload diferente é conflito (1.0791ms)
+✔ revisão avança uma vez e rejeita concorrência obsoleta (0.8533ms)
+✔ operação de ledger preserva centavos, revisão e identidade do comando (3.1255ms)
+✔ commands require valid revisions and integer cents (0.8784ms)
+✔ accepts a pending invite atomically for the verified recipient (1454.5448ms)
+✔ accepting an invite reconciles cards explicitly linked to that household wallet (2934.0485ms)
+✔ rejects a third party and leaves both documents unchanged (60.0685ms)
+✔ rejects an unverified recipient (12.9842ms)
+✔ repeated acceptance is idempotent (119.0431ms)
+✔ already-member acceptance does not duplicate the member (77.7192ms)
+✔ invoice amount uses persisted integer cents before legacy total (2.6802ms)
+✔ legacy invoice starts at revision zero and invalid revisions fail closed (1.7683ms)
+✔ credit projection reconciles entitlement, active applications, reversals, and recovery (1.2583ms)
+GOALS_EVIDENCE|gw-remove|removed list=gw-remove-other-goal,gw-remove-solo-partner|owner list=gw-remove-casa-a,gw-remove-casa-b,gw-remove-solo-owner
+✔ removal takes the member out of the shared goals only, keeping progress and history (1749.7384ms)
+GOALS_EVIDENCE|gw-leave|removed list=gw-leave-other-goal,gw-leave-solo-partner|owner list=gw-leave-casa-a,gw-leave-casa-b,gw-leave-solo-owner
+✔ voluntary leave detaches the leaving member from the shared goals (373.7394ms)
+GOALS_EVIDENCE|gw-repeat|removed list=gw-repeat-other-goal,gw-repeat-solo-partner|owner list=gw-repeat-casa-a,gw-repeat-casa-b,gw-repeat-solo-owner
+✔ repeating the removal is a no-op (547.0808ms)
+GOALS_EVIDENCE|gw-concurrent|removed list=gw-concurrent-other-goal,gw-concurrent-solo-partner|owner list=gw-concurrent-casa-a,gw-concurrent-casa-b,gw-concurrent-solo-owner
+✔ concurrent removals converge (3766.1757ms)
+GOALS_EVIDENCE|gw-fail|after crash: wallet, goals and household unchanged
+GOALS_EVIDENCE|gw-fail|removed list=gw-fail-other-goal,gw-fail-solo-partner|owner list=gw-fail-casa-a,gw-fail-casa-b,gw-fail-solo-owner
+✔ a failure in the middle leaves everything as it was; the retry completes (368.5844ms)
+GOALS_EVIDENCE|gw-legacy|removed list=gw-legacy-other-goal,gw-legacy-solo-partner|owner list=gw-legacy-casa-a,gw-legacy-casa-b,gw-legacy-solo-owner
+✔ a member removed before this change is detached on the next removal call (277.4113ms)
+✔ callers without rights change nothing in goals (102.5601ms)
+✔ voluntary exit removes only the authenticated non-owner and revokes card access (4608.6945ms)
+✔ owner may remove a persisted partner but cannot remove owner or third party (2160.3915ms)
+✔ non-owner cannot remove a partner and repeated removal is idempotent (307.0769ms)
+✔ owner voluntary exit and reset/dissolution are not silently treated as removal (128.7238ms)
+✔ concurrent removals converge without restoring membership (5419.0766ms)
+✔ materialização remove dados financeiros e privados (2.2712ms)
+✔ identidade inválida é rejeitada (1.5265ms)
+ℹ tests 40
+ℹ suites 0
+ℹ pass 40
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14257.4086

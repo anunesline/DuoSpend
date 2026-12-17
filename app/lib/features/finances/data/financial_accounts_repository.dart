@@ -39,6 +39,7 @@ class AccountTransfer {
 class FinancialAccountsRepository {
   final FirebaseFirestore firestore;
   final FirebaseAuth auth;
+  final Future<void> Function(String, Map<String, dynamic>)? _callable;
   late final WalletRepository wallets = WalletRepository(
     firestore: firestore,
     auth: auth,
@@ -46,8 +47,16 @@ class FinancialAccountsRepository {
   FinancialAccountsRepository({
     FirebaseFirestore? firestore,
     FirebaseAuth? auth,
+    Future<void> Function(String, Map<String, dynamic>)? callable,
   }) : firestore = firestore ?? FirebaseFirestore.instance,
-       auth = auth ?? FirebaseAuth.instance;
+       auth = auth ?? FirebaseAuth.instance,
+       _callable = callable;
+
+  Future<void> _callFunction(String name, Map<String, dynamic> payload) async {
+    final callable = _callable;
+    if (callable != null) return callable(name, payload);
+    await FirebaseFunctions.instance.httpsCallable(name).call(payload);
+  }
 
   String get userId {
     final id = auth.currentUser?.uid;
@@ -196,13 +205,11 @@ class FinancialAccountsRepository {
     required String operationId,
   }) async {
     _validateAmount(amount);
-    await FirebaseFunctions.instance
-        .httpsCallable('depositIntoWallet')
-        .call({
-          'walletId': id.trim(),
-          'amount': amount,
-          'operationId': operationId.trim(),
-        });
+    await _callFunction('depositIntoWallet', {
+      'walletId': id.trim(),
+      'amount': amount,
+      'operationId': operationId.trim(),
+    });
   }
 
   Future<void> transfer({
@@ -213,14 +220,12 @@ class FinancialAccountsRepository {
   }) async {
     _validateAmount(amount);
     if (fromId == toId) throw ArgumentError('Escolha outra conta de destino.');
-    await FirebaseFunctions.instance
-        .httpsCallable('transferBetweenWallets')
-        .call({
-          'fromId': fromId,
-          'toId': toId,
-          'amount': amount,
-          'operationId': operationId,
-        });
+    await _callFunction('transferBetweenWallets', {
+      'fromId': fromId,
+      'toId': toId,
+      'amount': amount,
+      'operationId': operationId,
+    });
   }
 
   Future<List<AccountTransfer>> loadTransfers(String id) async {

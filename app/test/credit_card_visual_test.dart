@@ -12,7 +12,8 @@ import 'package:app/features/wallet/presentation/pages/credit_cards_page.dart';
 
 class VisualCardRepository extends CreditCardRepository {
   VisualCardRepository({this.empty = false, this.failCategories = false})
-    : super(firestore: FakeFirebaseFirestore(), auth: MockFirebaseAuth());
+    : super(firestore: FakeFirebaseFirestore(),
+        auth: MockFirebaseAuth(mockUser: MockUser(uid: 'user'), signedIn: true));
 
   final bool empty;
   bool failCategories;
@@ -102,7 +103,10 @@ Future<CreditCardController> mountCardDetail(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  final controller = CreditCardController(repository: repository);
+  final controller = CreditCardController(
+    repository: repository,
+    loadWallets: () async => const [],
+  );
   addTearDown(controller.dispose);
   await tester.pumpWidget(
     MaterialApp(

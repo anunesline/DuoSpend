@@ -5,6 +5,7 @@ import 'package:app/features/consumption/application/purchase_consumption_loader
 import 'package:app/features/home/data/repositories/wallet_repository.dart';
 import 'package:app/features/transactions/data/models/transaction_model.dart';
 import 'package:app/features/transactions/data/repositories/firebase_purchase_repository.dart';
+import 'fixtures/fake_purchase_repository.dart';
 import 'package:app/features/transactions/domain/purchase/models/purchase_model.dart';
 import 'package:app/features/transactions/presentation/pages/history_page.dart';
 import 'package:app/features/transactions/presentation/pages/purchase_detail_page.dart';
@@ -41,7 +42,7 @@ void main() {
       mockUser: MockUser(uid: 'member-a'),
       signedIn: true,
     );
-    repository = FirebasePurchaseRepository(firestore: db, auth: auth);
+    repository = fakePurchaseRepository(firestore: db, auth: auth);
     loader = PurchaseConsumptionLoader(
       purchases: repository,
       wallets: WalletRepository(firestore: db, auth: auth),

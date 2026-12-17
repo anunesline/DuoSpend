@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../goals/data/repositories/savings_goal_repository.dart';
 import '../../home/data/models/wallet_model.dart';
 import '../../home/data/repositories/wallet_repository.dart';
 import '../../wallet/presentation/controllers/wallet_details_controller.dart';
@@ -56,11 +57,12 @@ class _AccountsPageState extends State<AccountsPage> {
         _loading = false;
       });
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _loading = false;
           _error = true;
         });
+      }
     }
   }
 
@@ -91,6 +93,10 @@ class _AccountsPageState extends State<AccountsPage> {
         firestore: widget.repository.firestore,
         auth: widget.repository.auth,
       ),
+      goalsLoader: SavingsGoalRepository(
+        auth: widget.repository.auth,
+        firestore: widget.repository.firestore,
+      ).getGoalsByWallet,
       accountsRepository: widget.repository,
       onAdd: widget.onCreateForWallet == null || account.isArchived
           ? null

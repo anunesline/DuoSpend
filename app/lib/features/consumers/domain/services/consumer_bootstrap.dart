@@ -20,7 +20,7 @@ class ConsumerBootstrap {
 
     await repository.save(
       ConsumerProfileEntity(
-        id: '${walletId}_owner',
+        id: scopedConsumerId(repository, walletId, 'owner'),
         walletId: walletId,
         name: 'Eu',
         type: ConsumerType.person,

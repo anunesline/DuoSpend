@@ -1,0 +1,488 @@
+{
+  "projectId": "demo-orbit-security",
+  "run": "d4056c3f",
+  "mode": "emulator",
+  "finishedAt": "2026-12-17T03:57:01.491Z",
+  "node": "v22.24.0",
+  "results": [
+    {
+      "code": "S01",
+      "title": "convite inválido: destinatário errado, convite inexistente, e-mail não verificado",
+      "passed": true,
+      "checks": [
+        {
+          "label": "terceiro não aceita convite de outro e-mail",
+          "ok": true,
+          "detail": "HTTP 403 PERMISSION_DENIED/invite_recipient_mismatch"
+        },
+        {
+          "label": "convite inexistente é recusado",
+          "ok": true,
+          "detail": "HTTP 403 PERMISSION_DENIED/invite_not_found"
+        },
+        {
+          "label": "e-mail não verificado é recusado",
+          "ok": true,
+          "detail": "HTTP 403 PERMISSION_DENIED/verified_email_required"
+        },
+        {
+          "label": "chamada sem login é recusada",
+          "ok": true,
+          "detail": "HTTP 403 PERMISSION_DENIED/Authentication is required."
+        },
+        {
+          "label": "carteira continua só com a dona",
+          "ok": true,
+          "detail": "[\"<owner>\"]"
+        }
+      ]
+    },
+    {
+      "code": "S02",
+      "title": "convite expirado",
+      "passed": true,
+      "checks": [
+        {
+          "label": "convite vencido é recusado",
+          "ok": true,
+          "detail": "HTTP 403 PERMISSION_DENIED/invite_expired"
+        },
+        {
+          "label": "convite vencido continua pendente",
+          "ok": true,
+          "detail": "pending"
+        }
+      ]
+    },
+    {
+      "code": "S03",
+      "title": "convite válido aceito",
+      "passed": true,
+      "checks": [
+        {
+          "label": "HTTP 200 e status accepted, não idempotente",
+          "ok": true,
+          "detail": "HTTP 200 {\"status\":\"accepted\",\"idempotent\":false,\"walletId\":\"staging-a02-test-d4056c3f-wallet-1\",\"cardAccess\":{\"walletId\":\"staging-a02-test-d4056c3f-wallet-1\",\"cardsReconciled\":0}}"
+        },
+        {
+          "label": "membro lê a carteira, com os 2 membros",
+          "ok": true,
+          "detail": "[\"<member>\",\"<owner>\"]"
+        },
+        {
+          "label": "casa ativa criada e legível pelo membro",
+          "ok": true,
+          "detail": "HTTP 200 active"
+        },
+        {
+          "label": "convite marcado como aceito pelo membro",
+          "ok": true,
+          "detail": "accepted"
+        }
+      ]
+    },
+    {
+      "code": "S04",
+      "title": "convite reusado",
+      "passed": true,
+      "checks": [
+        {
+          "label": "mesmo membro: idempotente, sem mudança",
+          "ok": true,
+          "detail": "HTTP 200 {\"status\":\"accepted\",\"idempotent\":true,\"walletId\":\"staging-a02-test-d4056c3f-wallet-1\",\"cardAccess\":{\"walletId\":\"staging-a02-test-d4056c3f-wallet-1\",\"cardsReconciled\":0}}"
+        },
+        {
+          "label": "outra pessoa: convite indisponível",
+          "ok": true,
+          "detail": "HTTP 403 PERMISSION_DENIED/invite_unavailable"
+        },
+        {
+          "label": "carteira continua com 2 membros",
+          "ok": true,
+          "detail": "[\"<member>\",\"<owner>\"]"
+        }
+      ]
+    },
+    {
+      "code": "S05",
+      "title": "ensureHouseholdDocument",
+      "passed": true,
+      "checks": [
+        {
+          "label": "membro: retorna a casa, idempotente (já criada pelo convite)",
+          "ok": true,
+          "detail": "HTTP 200 {\"householdId\":\"household:<member>|<owner>\",\"idempotent\":true}"
+        },
+        {
+          "label": "dona: mesmo resultado",
+          "ok": true,
+          "detail": "HTTP 200 {\"householdId\":\"household:<member>|<owner>\",\"idempotent\":true}"
+        },
+        {
+          "label": "terceiro é recusado",
+          "ok": true,
+          "detail": "HTTP 403 PERMISSION_DENIED/active_shared_wallet_required"
+        },
+        {
+          "label": "carteira só com a dona: aceita e cria casa de 1 membro (comportamento atual, registrado)",
+          "ok": true,
+          "detail": "HTTP 200 {\"householdId\":\"household:<owner>\",\"idempotent\":false}"
+        },
+        {
+          "label": "sem walletId é recusado",
+          "ok": true,
+          "detail": "HTTP 403 PERMISSION_DENIED/household_wallet_required"
+        }
+      ]
+    },
+    {
+      "code": "S06",
+      "title": "preparar dados da casa (metas, aportes, rotina, lista, item, meta Solo)",
+      "passed": true,
+      "checks": [
+        {
+          "label": "membro lê savingsGoals antes da remoção",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "membro lê savingsGoals antes da remoção",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "membro lê household_routines antes da remoção",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "membro lê household_list_items antes da remoção",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "membro lista 3 metas (2 da casa e 1 Solo)",
+          "ok": true,
+          "detail": "[\"staging-a02-test-d4056c3f-goal-by-member\",\"staging-a02-test-d4056c3f-goal-by-owner\",\"staging-a02-test-d4056c3f-goal-solo-member\"]"
+        }
+      ]
+    },
+    {
+      "code": "S07",
+      "title": "remoção por quem não é dono é recusada",
+      "passed": true,
+      "checks": [
+        {
+          "label": "membro não remove a dona",
+          "ok": true,
+          "detail": "HTTP 403 PERMISSION_DENIED/owner_cannot_be_removed"
+        },
+        {
+          "label": "terceiro não remove o membro",
+          "ok": true,
+          "detail": "HTTP 403 PERMISSION_DENIED/shared_membership_required"
+        },
+        {
+          "label": "carteira continua com 2 membros",
+          "ok": true,
+          "detail": "[\"<member>\",\"<owner>\"]"
+        }
+      ]
+    },
+    {
+      "code": "S08",
+      "title": "remoção pela dona, com desvínculo e transferência das metas",
+      "passed": true,
+      "checks": [
+        {
+          "label": "HTTP 200, não idempotente, 2 metas ajustadas",
+          "ok": true,
+          "detail": "HTTP 200 {\"walletId\":\"staging-a02-test-d4056c3f-wallet-1\",\"idempotent\":false,\"removedMemberId\":\"<member>\",\"goalsDetached\":2,\"cardAccess\":{\"walletId\":\"staging-a02-test-d4056c3f-wallet-1\",\"cardsReconciled\":0}}"
+        },
+        {
+          "label": "carteira só com a dona",
+          "ok": true,
+          "detail": "[\"<owner>\"]"
+        },
+        {
+          "label": "meta criada pelo membro: responsável passa a ser a dona",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "label": "meta criada pelo membro: autor original registrado",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "label": "meta criada pelo membro: campos de auditoria",
+          "ok": true,
+          "detail": "{\"from\":\"<member>\",\"to\":\"<owner>\",\"reason\":\"member_removed\"}"
+        },
+        {
+          "label": "meta criada pelo membro: membro fora de memberIds",
+          "ok": true,
+          "detail": "[\"<owner>\"]"
+        },
+        {
+          "label": "meta criada pelo membro: valor e nome preservados",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "label": "aporte preservado, com o autor original",
+          "ok": true,
+          "detail": "{\"id\":\"m1\",\"goalId\":\"staging-a02-test-d4056c3f-goal-by-member\",\"type\":\"contribution\",\"amount\":70,\"createdByUserId\":\"<member>\",\"createdAt\":\"2026-12-17T03:56:39.349Z\"}"
+        },
+        {
+          "label": "meta da dona: só tira o membro, sem transferência",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "label": "meta Solo do membro intacta",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "label": "casa antiga marcada como fechada",
+          "ok": true,
+          "detail": "HTTP 200 closed"
+        }
+      ]
+    },
+    {
+      "code": "S09",
+      "title": "idempotência da remoção",
+      "passed": true,
+      "checks": [
+        {
+          "label": "repetir: idempotente, 0 metas ajustadas",
+          "ok": true,
+          "detail": "HTTP 200 {\"walletId\":\"staging-a02-test-d4056c3f-wallet-1\",\"idempotent\":true,\"removedMemberId\":\"<member>\",\"goalsDetached\":0,\"cardAccess\":{\"walletId\":\"staging-a02-test-d4056c3f-wallet-1\",\"cardsReconciled\":0}}"
+        },
+        {
+          "label": "meta não muda na repetição",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "code": "S10",
+      "title": "ex-membro perde o acesso (depende das regras v3 no projeto)",
+      "passed": true,
+      "checks": [
+        {
+          "label": "ex-membro NÃO lê savingsGoals",
+          "ok": true,
+          "detail": "HTTP 403"
+        },
+        {
+          "label": "ex-membro NÃO lê savingsGoals",
+          "ok": true,
+          "detail": "HTTP 403"
+        },
+        {
+          "label": "ex-membro NÃO lê household_routines",
+          "ok": true,
+          "detail": "HTTP 403"
+        },
+        {
+          "label": "ex-membro NÃO lê household_list_items",
+          "ok": true,
+          "detail": "HTTP 403"
+        },
+        {
+          "label": "ex-membro NÃO lê wallets",
+          "ok": true,
+          "detail": "HTTP 403"
+        },
+        {
+          "label": "ex-membro lista só a meta Solo",
+          "ok": true,
+          "detail": "[\"staging-a02-test-d4056c3f-goal-solo-member\"]"
+        },
+        {
+          "label": "ex-membro continua lendo a meta Solo",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "dona continua lendo savingsGoals",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "dona continua lendo household_routines",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "dona continua lendo household_list_items",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "ex-membro NÃO altera meta da casa",
+          "ok": true,
+          "detail": "HTTP 403"
+        },
+        {
+          "label": "ex-membro NÃO exclui meta da casa",
+          "ok": true,
+          "detail": "HTTP 403"
+        }
+      ]
+    },
+    {
+      "code": "S11",
+      "title": "saída voluntária do membro (leaveSharedWallet)",
+      "passed": true,
+      "checks": [
+        {
+          "label": "membro entra na carteira 2",
+          "ok": true,
+          "detail": "HTTP 200 {\"status\":\"accepted\",\"idempotent\":false,\"walletId\":\"staging-a02-test-d4056c3f-wallet-2\",\"cardAccess\":{\"walletId\":\"staging-a02-test-d4056c3f-wallet-2\",\"cardsReconciled\":0}}"
+        },
+        {
+          "label": "a dona não pode \"sair\" da própria carteira",
+          "ok": true,
+          "detail": "HTTP 403 PERMISSION_DENIED/owner_cannot_be_removed"
+        },
+        {
+          "label": "membro sai: HTTP 200, 1 meta ajustada",
+          "ok": true,
+          "detail": "HTTP 200 {\"walletId\":\"staging-a02-test-d4056c3f-wallet-2\",\"idempotent\":false,\"removedMemberId\":\"<member>\",\"goalsDetached\":1,\"cardAccess\":{\"walletId\":\"staging-a02-test-d4056c3f-wallet-2\",\"cardsReconciled\":0}}"
+        },
+        {
+          "label": "meta passa para a dona com motivo member_left",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "label": "repetir a saída é recusado sem mudar nada",
+          "ok": true,
+          "detail": "HTTP 403 PERMISSION_DENIED/shared_membership_required"
+        },
+        {
+          "label": "carteira 2 só com a dona",
+          "ok": true,
+          "detail": "[\"<owner>\"]"
+        }
+      ]
+    },
+    {
+      "code": "S12",
+      "title": "limpeza (dados e usuários de teste)",
+      "passed": true,
+      "checks": [
+        {
+          "label": "apagar savingsGoals",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "apagar partnerInvites",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "apagar household_list_items",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "apagar household_lists",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "apagar household_routines",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "apagar savingsGoals",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "apagar savingsGoals",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "apagar savingsGoals",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "apagar savingsGoals",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "apagar partnerInvites",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "apagar partnerInvites",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "apagar partnerInvites",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "apagar partnerInvites",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "apagar wallets",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "apagar wallets",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "apagar households (admin)",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "apagar households (admin)",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "apagar usuário owner",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "apagar usuário member",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "apagar usuário third",
+          "ok": true,
+          "detail": "HTTP 200"
+        },
+        {
+          "label": "apagar usuário unverified",
+          "ok": true,
+          "detail": "HTTP 200"
+        }
+      ]
+    }
+  ]
+}

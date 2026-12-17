@@ -3,6 +3,7 @@ class BalanceSettlementModel {
   static const String awaitingConfirmationStatus =
       'awaiting_confirmation';
   static const String settledStatus = 'settled';
+  static const String supersededStatus = 'superseded';
 
   final String id;
   final String walletId;
@@ -79,6 +80,8 @@ class BalanceSettlementModel {
   bool get isSettled {
     return status == settledStatus;
   }
+
+  bool get isSuperseded => status == supersededStatus;
 
   bool get hasPaymentDeclaration {
     return paymentDeclaredAt != null &&

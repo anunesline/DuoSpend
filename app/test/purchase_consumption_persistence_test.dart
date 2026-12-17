@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:app/features/consumption/presentation/controllers/purchase_consumption_controller.dart';
 import 'package:app/features/transactions/data/repositories/firebase_purchase_repository.dart';
+import 'fixtures/fake_purchase_repository.dart';
 import 'package:app/features/transactions/data/models/transaction_model.dart';
 import 'package:app/features/transactions/domain/purchase/models/item_consumption.dart';
 import 'package:app/features/transactions/domain/purchase/models/purchase_item_metadata_update.dart';
@@ -59,7 +60,7 @@ void main() {
 
   setUp(() async {
     firestore = FakeFirebaseFirestore();
-    repository = FirebasePurchaseRepository(
+    repository = fakePurchaseRepository(
       firestore: firestore,
       auth: MockFirebaseAuth(
         mockUser: MockUser(uid: 'member-a'),
@@ -313,7 +314,7 @@ void main() {
     await firestore
         .doc('wallets/shared-wallet/transactions/purchase')
         .set(transaction.toMap());
-    final intruder = FirebasePurchaseRepository(
+    final intruder = fakePurchaseRepository(
       firestore: firestore,
       auth: MockFirebaseAuth(
         mockUser: MockUser(uid: 'intruder'),

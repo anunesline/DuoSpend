@@ -1,3 +1,6 @@
+import '../../../../core/app_version/client_build.dart';
+import 'household_timestamp.dart';
+
 enum HouseholdListType { general, shopping }
 
 enum HouseholdListStatus { active, archived }
@@ -53,12 +56,18 @@ class HouseholdList {
         'name': name,
         'type': type.name,
         'status': status.name,
-        'createdAt': createdAt.toIso8601String(),
-        'updatedAt': updatedAt.toIso8601String(),
+        'createdAt': HouseholdTimestamp.encodeCreatedAt(createdAt),
+        'updatedAt': HouseholdTimestamp.encodeUpdatedAt(updatedAt),
         'financialReferenceId': financialReferenceId,
+        'clientBuild': kOrbitClientBuild,
       };
 
-  factory HouseholdList.fromMap(Map<String, dynamic> map) => HouseholdList(
+  factory HouseholdList.fromMap(Map<String, dynamic> map) {
+    final times = HouseholdTimestamp.readPair(
+      map['createdAt'],
+      map['updatedAt'],
+    );
+    return HouseholdList(
         id: map['id']?.toString() ?? '',
         scopeId: map['scopeId']?.toString() ?? '',
         name: map['name']?.toString() ?? '',
@@ -70,15 +79,12 @@ class HouseholdList {
           (value) => value.name == map['status']?.toString(),
           orElse: () => HouseholdListStatus.active,
         ),
-        createdAt: _readDate(map['createdAt']) ?? DateTime.now(),
-        updatedAt: _readDate(map['updatedAt']) ?? DateTime.now(),
+        createdAt: times.createdAt,
+        updatedAt: times.updatedAt,
         financialReferenceId: map['financialReferenceId']?.toString(),
       );
+  }
 }
 
-DateTime? householdListDateFromValue(Object? value) {
-  if (value is DateTime) return value;
-  return DateTime.tryParse(value?.toString() ?? '');
-}
-
-DateTime? _readDate(Object? value) => householdListDateFromValue(value);
+DateTime? householdListDateFromValue(Object? value) =>
+    HouseholdTimestamp.tryParse(value);

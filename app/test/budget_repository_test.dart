@@ -37,14 +37,23 @@ void main() {
     expect((await firestore.collection('users').doc(owner).collection('budgets').doc('budget').get()).exists, isTrue);
   });
 
-  test('membro pode administrar orçamento compartilhado criado por outro membro', () async {
+  test('autor administra orçamento Nós; titular não autor só consulta', () async {
     final firestore = FakeFirebaseFirestore();
     final ownerRepository = BudgetRepository(firestore: firestore, auth: auth(owner));
     final sharedWallet = wallet(shared: true);
-    final created = budget();
-    await ownerRepository.create(budget: created, wallet: sharedWallet);
     final memberRepository = BudgetRepository(firestore: firestore, auth: auth('member'));
-    expect((await memberRepository.getByWallet(wallet: sharedWallet)).single.id, 'budget');
+    final created = budget(userId: 'member');
+    await memberRepository.create(budget: created, wallet: sharedWallet);
+    expect((await ownerRepository.getByWallet(wallet: sharedWallet)).single.id, 'budget');
+    await expectLater(ownerRepository.update(
+      budget: created.copyWith(limitAmount: 999), wallet: sharedWallet,
+    ), throwsStateError);
+    await expectLater(ownerRepository.changeStatus(
+      budget: created, status: BudgetStatus.archived, wallet: sharedWallet,
+    ), throwsStateError);
+    await expectLater(ownerRepository.deleteFromMonth(
+      budget: created, month: created.month, wallet: sharedWallet,
+    ), throwsStateError);
     final edited = await memberRepository.update(
       budget: created.copyWith(category: 'Lazer', limitAmount: 500),
       wallet: sharedWallet,

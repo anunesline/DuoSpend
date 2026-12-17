@@ -1,0 +1,38 @@
+// Provas de recusa: nenhuma destas chamadas chega à rede (as travas são síncronas, antes de main()).
+const {spawnSync} = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const V = 'D:/2026/Saturn/APP/DuoSpend/app/functions-release-membership/staging-validation/validate.cjs';
+const LEDGER = path.join(path.dirname(V), '.production-runs.local.json');
+const v2 = 'D:/2026/Saturn/APP/DuoSpend/app/firestore.rules.interim-v2';
+const v3 = 'D:/2026/Saturn/APP/DuoSpend/app/firestore.rules.interim-v3';
+const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/EMULATOR_HOST|ORBIT_VALIDATION/.test(k)));
+const emu = {FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080', FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099'};
+const cases = [
+  ['produção sem flags', ['--project', 'saturnduospend'], {}],
+  ['produção só com --target=production', ['--project', 'saturnduospend', '--target=production'], {}],
+  ['produção só com --i-understand-production', ['--project', 'saturnduospend', '--i-understand-production'], {}],
+  ['--target com outro valor', ['--project', 'saturnduospend', '--target=prod', '--i-understand-production'], {}],
+  ['id com maiúsculas', ['--project', 'SaturnDuoSpend', '--target=production', '--i-understand-production'], {}],
+  ['flags de produção com outro projeto', ['--project', 'outro-projeto', '--target=production', '--i-understand-production'], {}],
+  ['flags de produção com o staging', ['--project', 'orbit-staging-a02', '--target=production', '--i-understand-production'], {}],
+  ['projeto desconhecido sem flags', ['--project', 'outro-projeto'], {}],
+  ['produção com emulador configurado', ['--project', 'saturnduospend', '--target=production', '--i-understand-production', '--api-key', 'x'], {...emu, ORBIT_VALIDATION_ADMIN_TOKEN: 'x'}],
+  ['produção sem --api-key', ['--project', 'saturnduospend', '--target=production', '--i-understand-production'], {ORBIT_VALIDATION_ADMIN_TOKEN: 'x'}],
+  ['produção sem token admin', ['--project', 'saturnduospend', '--target=production', '--i-understand-production', '--api-key', 'x'], {}],
+  ['simulação sem arquivo de regras', ['--project', 'demo-orbit-security', '--target=production', '--i-understand-production'], emu],
+  ['simulação com regras v2 ativas', ['--project', 'demo-orbit-security', '--target=production', '--i-understand-production'], {...emu, ORBIT_VALIDATION_SIMULATED_RULES_FILE: v2}],
+  ['simulação com rodada anterior sem limpeza', ['--project', 'demo-orbit-security', '--target=production', '--i-understand-production'], {...emu, ORBIT_VALIDATION_SIMULATED_RULES_FILE: v3}, 'ledger'],
+];
+let ok = 0;
+for (const [label, args, env, setup] of cases) {
+  if (setup === 'ledger') fs.writeFileSync(LEDGER, JSON.stringify({runs: [{run: 'abcd1234', projectId: 'demo-orbit-security', status: 'started'}]}));
+  const r = spawnSync(process.execPath, [V, ...args], {env: {...clean, ...env}, encoding: 'utf8', timeout: 20000});
+  if (setup === 'ledger') fs.rmSync(LEDGER, {force: true});
+  const msg = (r.stderr || '').trim().split('\n').pop();
+  const pass = r.status === 2 && /^RECUSADO:/.test(msg);
+  if (pass) ok += 1;
+  console.log(`${pass ? 'OK  ' : 'FALHA'} ${label} -> exit ${r.status}: ${msg}`);
+}
+console.log(`RECUSAS ${ok}/${cases.length}`);
+process.exit(ok === cases.length ? 0 : 1);

@@ -1,0 +1,10 @@
+{
+  "firestore": { "rules": "D:/2026/Saturn/APP/DuoSpend/app/firestore.rules.interim-v2" },
+  "functions": { "source": "D:/2026/Saturn/APP/DuoSpend/app/functions" },
+  "emulators": {
+    "auth": { "host": "127.0.0.1", "port": 9099 },
+    "functions": { "host": "127.0.0.1", "port": 5001 },
+    "firestore": { "host": "127.0.0.1", "port": 8080 },
+    "ui": { "enabled": false }
+  }
+}

@@ -1,0 +1,7 @@
+Thu Dec 17 14:56:25 UTC 2026
+projeto: saturnduospend
+release cloud.firestore -> projects/saturnduospend/rulesets/50f6c59d-5bd6-4fe1-8854-48d9d9c69993
+release atualizada em: 2026-12-17T14:56:34.354937Z; ruleset criado em: 2026-12-17T14:56:33.913695Z
+arquivo: firestore.rules.interim-v3  SHA-256 35b01e946d5d12d8dd46c8a8835353a596d7b4d587c498cab45f61727fb3c218  => v3 (firestore.rules.interim-v3)
+GET v1 functions -> HTTP 200 count=0
+GET v2 functions -> HTTP 200 count=0

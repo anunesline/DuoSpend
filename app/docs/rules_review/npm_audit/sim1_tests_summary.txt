@@ -1,0 +1,8 @@
+=== npm test (exit 0)
+# tests 31
+# pass 31
+# fail 0
+=== npm run test:e2e (exit 0)
+# tests 5
+# pass 5
+# fail 0

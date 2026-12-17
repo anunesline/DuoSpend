@@ -21,6 +21,108 @@ class TransactionDetailResult {
 
 /// One implementation of the existing edit/delete dialogs and financial calls.
 mixin TransactionDetailActions<T extends StatefulWidget> on State<T> {
+  Future<Map<String, int>?> requestInvoiceCorrectionShares({
+    required TransactionModel transaction,
+    required WalletModel wallet,
+    required Map<String, UserProfileSummary> memberNames,
+    required int correctedAmountCents,
+  }) async {
+    final memberIds = wallet.memberIds.toList()..sort();
+    if (!wallet.isShared || memberIds.isEmpty ||
+        transaction.memberShares.keys.any((id) => !memberIds.contains(id))) {
+      throw StateError('A divisão anterior não corresponde aos membros atuais.');
+    }
+    final inputs = {
+      for (final id in memberIds)
+        id: TextEditingController(
+          text: (transaction.memberShares[id] ?? 0).toStringAsFixed(2)
+              .replaceAll('.', ','),
+        ),
+    };
+    try {
+      final shares = await showDialog<Map<String, int>>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, refresh) {
+            return AlertDialog(
+              title: const Text('Nova divisão da compra'),
+              content: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text('Valor original: R\$ ${transaction.value.toStringAsFixed(2)}'),
+                  Text('Valor corrigido: R\$ ${(correctedAmountCents / 100).toStringAsFixed(2)}'),
+                  const SizedBox(height: 12),
+                  for (final id in memberIds)
+                    TextField(
+                      controller: inputs[id],
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: memberNames[id]?.displayName ?? id,
+                        helperText: 'Parcela anterior: R\$ ${(transaction.memberShares[id] ?? 0).toStringAsFixed(2)}',
+                        prefixText: 'R\$ ',
+                      ),
+                      onChanged: (_) => refresh(() {}),
+                    ),
+                  const SizedBox(height: 8),
+                  Builder(builder: (_) {
+                    final parsed = {for (final id in memberIds) id: _shareCents(inputs[id]!.text)};
+                    final valid = parsed.values.every((cents) => cents != null && cents > 0) &&
+                        parsed.values.fold<int>(0, (sum, cents) => sum + (cents ?? 0)) == correctedAmountCents;
+                    return Text(valid
+                        ? 'A soma confere com o valor corrigido.'
+                        : 'Informe todas as parcelas; a soma deve ser exatamente o valor corrigido.',
+                      style: TextStyle(color: valid ? null : Colors.red));
+                  }),
+                ]),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+                FilledButton(
+                  onPressed: () {
+                    final parsed = {for (final id in memberIds) id: _shareCents(inputs[id]!.text)};
+                    if (parsed.values.any((cents) => cents == null || cents <= 0) ||
+                        parsed.values.fold<int>(0, (sum, cents) => sum + (cents ?? 0)) != correctedAmountCents) {
+                      return;
+                    }
+                    Navigator.pop(dialogContext, parsed.map((id, cents) => MapEntry(id, cents!)));
+                  },
+                  child: const Text('Revisar divisão'),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+      if (shares == null || !mounted) return null;
+      return await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Confirmar correção financeira?'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Antes: R\$ ${transaction.value.toStringAsFixed(2)}'),
+            Text('Depois: R\$ ${(correctedAmountCents / 100).toStringAsFixed(2)}'),
+            for (final id in memberIds)
+              Text('${memberNames[id]?.displayName ?? id}: R\$ ${(shares[id]! / 100).toStringAsFixed(2)}'),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Voltar')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Confirmar')),
+          ],
+        ),
+      ) == true ? shares : null;
+    } finally {
+      for (final input in inputs.values) { input.dispose(); }
+    }
+  }
+
+  int? _shareCents(String input) {
+    final value = input.trim();
+    if (!RegExp(r'^\d+(?:[,.]\d{1,2})?$').hasMatch(value)) return null;
+    final parts = value.replaceAll(',', '.').split('.');
+    final units = int.tryParse(parts[0]);
+    final fraction = parts.length == 1 ? 0 : int.tryParse(parts[1].padRight(2, '0'));
+    if (units == null || fraction == null || units > 90071992547409) return null;
+    return units * 100 + fraction;
+  }
   TransactionMaintenanceService? _defaultMaintenanceService;
   TransactionMaintenanceService? get injectedMaintenanceService => null;
   TransactionMaintenanceService get maintenanceService =>
@@ -145,6 +247,7 @@ mixin TransactionDetailActions<T extends StatefulWidget> on State<T> {
     final notesController = TextEditingController(
       text: actionTransaction.notes ?? '',
     );
+    final reasonController = TextEditingController();
     var selectedDate = actionTransaction.date;
     TaxonomyItem selectedCategory = DuoTaxonomy.items.firstWhere(
       (item) =>
@@ -186,9 +289,10 @@ mixin TransactionDetailActions<T extends StatefulWidget> on State<T> {
         .toList(growable: false);
     final memberNames = userId == null
         ? const <String, UserProfileSummary>{}
-        : await UserRepository().getUserProfileSummaries(
-            authorizedWallets.expand((wallet) => wallet.memberIds),
-          );
+        : <String, UserProfileSummary>{
+            for (final wallet in authorizedWallets)
+              ...await UserRepository().getWalletProfileSummaries(wallet, wallet.memberIds),
+          };
     if (!mounted) {
       descriptionController.dispose();
       valueController.dispose();
@@ -402,6 +506,19 @@ mixin TransactionDetailActions<T extends StatefulWidget> on State<T> {
                         },
                 ),
                 const SizedBox(height: 12),
+                if (actionTransaction.isFinanciallySettled ||
+                    actionTransaction.paymentMethod == 'creditCard') ...[
+                  TextField(
+                    controller: reasonController,
+                    minLines: 2,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: 'Motivo da correção financeira',
+                      helperText: 'Obrigatório ao alterar o valor efetivado.',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 TextField(
                   controller: notesController,
                   minLines: 2,
@@ -428,6 +545,7 @@ mixin TransactionDetailActions<T extends StatefulWidget> on State<T> {
                     subcategory:
                         selectedSubcategory?.name ?? 'Sem subcategoria',
                     notes: notesController.text,
+                    financialReason: reasonController.text,
                     walletId: selectedWallet?.id,
                     contextLabel: selectedContext,
                     payerMemberId: selectedPayer,
@@ -445,14 +563,38 @@ mixin TransactionDetailActions<T extends StatefulWidget> on State<T> {
     descriptionController.dispose();
     valueController.dispose();
     notesController.dispose();
+    reasonController.dispose();
 
     if (draft == null || !mounted) return;
     final value = double.tryParse(
       draft.value.trim().replaceAll('.', '').replaceAll(',', '.'),
     );
+    if ((actionTransaction.isFinanciallySettled ||
+            actionTransaction.paymentMethod == 'creditCard') &&
+        value != actionTransaction.value &&
+        draft.financialReason.trim().isEmpty) {
+      showTransactionMessage('Informe o motivo da correção financeira.');
+      return;
+    }
     if (value == null || value <= 0 || draft.description.trim().isEmpty) {
       showTransactionMessage('Confira descrição e valor.');
       return;
+    }
+    Map<String, int>? invoiceMemberSharesCents;
+    if (actionTransaction.paymentMethod == 'creditCard' &&
+        actionTransaction.memberShares.isNotEmpty &&
+        value != actionTransaction.value) {
+      final wallet = authorizedWallets.where((item) =>
+          item.id == actionTransaction.walletId).firstOrNull;
+      if (wallet == null) {
+        showTransactionMessage('Carteira da compra não está disponível.');
+        return;
+      }
+      invoiceMemberSharesCents = await requestInvoiceCorrectionShares(
+        transaction: actionTransaction, wallet: wallet,
+        memberNames: memberNames, correctedAmountCents: (value * 100).round(),
+      );
+      if (invoiceMemberSharesCents == null || !mounted) return;
     }
     final originalContext = actionTransaction.walletId.trim();
     final contextChanged = draft.contextLabel != originalContextLabel;
@@ -505,6 +647,8 @@ mixin TransactionDetailActions<T extends StatefulWidget> on State<T> {
               category: draft.category,
               subcategory: draft.subcategory,
               notes: draft.notes,
+              financialReason: draft.financialReason,
+              invoiceMemberSharesCents: invoiceMemberSharesCents,
             );
       var finalTransaction = updated;
       if (draft.walletId != null && draft.walletId != originalContext) {
@@ -610,6 +754,7 @@ class _TransactionEditDraft {
   final String? walletId;
   final String contextLabel;
   final String? payerMemberId;
+  final String financialReason;
 
   const _TransactionEditDraft({
     required this.description,
@@ -621,5 +766,6 @@ class _TransactionEditDraft {
     required this.walletId,
     required this.contextLabel,
     required this.payerMemberId,
+    required this.financialReason,
   });
 }

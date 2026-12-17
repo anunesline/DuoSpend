@@ -1,0 +1,15 @@
+OK   produção sem flags -> exit 2: RECUSADO: o projeto "saturnduospend" é a produção: só com --target=production e --i-understand-production.
+OK   produção só com --target=production -> exit 2: RECUSADO: o modo produção exige as DUAS flags: --target=production e --i-understand-production.
+OK   produção só com --i-understand-production -> exit 2: RECUSADO: o modo produção exige as DUAS flags: --target=production e --i-understand-production.
+OK   --target com outro valor -> exit 2: RECUSADO: --target só aceita "production"; recebido "prod".
+OK   id com maiúsculas -> exit 2: RECUSADO: escreva o id exatamente "saturnduospend".
+OK   flags de produção com outro projeto -> exit 2: RECUSADO: no modo produção só "saturnduospend" (ou demo-* para simular no emulador); recebido "outro-projeto".
+OK   flags de produção com o staging -> exit 2: RECUSADO: no modo produção só "saturnduospend" (ou demo-* para simular no emulador); recebido "orbit-staging-a02".
+OK   projeto desconhecido sem flags -> exit 2: RECUSADO: só "orbit-staging-a02", "demo-*" ou, com as flags, "saturnduospend"; recebido "outro-projeto".
+OK   produção com emulador configurado -> exit 2: RECUSADO: FIRESTORE_EMULATOR_HOST está definido; fora do emulador não pode haver emulador configurado.
+OK   produção sem --api-key -> exit 2: RECUSADO: informe --api-key (chave do app Web do projeto saturnduospend).
+OK   produção sem token admin -> exit 2: RECUSADO: defina ORBIT_VALIDATION_ADMIN_TOKEN com `gcloud auth print-access-token`.
+OK   simulação sem arquivo de regras -> exit 2: RECUSADO: simulação do modo produção no emulador exige ORBIT_VALIDATION_SIMULATED_RULES_FILE (arquivo de regras carregado no emulador).
+OK   simulação com regras v2 ativas -> exit 2: RECUSADO: as regras ativas ((simulado) firestore.rules.interim-v2, SHA 7c8c745f543c…) não são a v3. Publique a v3 antes.
+OK   simulação com rodada anterior sem limpeza -> exit 2: RECUSADO: há rodada(s) de produção sem limpeza confirmada: abcd1234. Rode --cleanup-only.
+RECUSAS 14/14

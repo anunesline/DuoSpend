@@ -13,6 +13,7 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/fake_credit_card_callable.dart';
 
 const _userId = 'owner';
 
@@ -182,7 +183,11 @@ class _Harness {
       updatedAt: DateTime(2026, 9),
     );
     await firestore.collection('wallets').doc(wallet.id).set(wallet.toMap());
-    final cards = CreditCardRepository(firestore: firestore, auth: auth);
+    final cards = CreditCardRepository(
+      firestore: firestore,
+      auth: auth,
+      callable: fakeCreditCardCallable(firestore, ownerId: _userId),
+    );
     final transactions = TransactionRepository(
       firestore: firestore,
       auth: auth,

@@ -1,0 +1,83 @@
+=== node --test test/membership-goals.test.js (exit 0)
+GOALS_EVIDENCE|gw-remove|removed list=gw-remove-other-goal,gw-remove-solo-partner|owner list=gw-remove-casa-a,gw-remove-casa-b,gw-remove-solo-owner
+✔ removal takes the member out of the shared goals only, keeping progress and history (4506.3766ms)
+GOALS_EVIDENCE|gw-leave|removed list=gw-leave-other-goal,gw-leave-solo-partner|owner list=gw-leave-casa-a,gw-leave-casa-b,gw-leave-solo-owner
+✔ voluntary leave detaches the leaving member from the shared goals (484.3844ms)
+GOALS_EVIDENCE|gw-repeat|removed list=gw-repeat-other-goal,gw-repeat-solo-partner|owner list=gw-repeat-casa-a,gw-repeat-casa-b,gw-repeat-solo-owner
+✔ repeating the removal is a no-op (518.1048ms)
+GOALS_EVIDENCE|gw-concurrent|removed list=gw-concurrent-other-goal,gw-concurrent-solo-partner|owner list=gw-concurrent-casa-a,gw-concurrent-casa-b,gw-concurrent-solo-owner
+✔ concurrent removals converge (7122.2546ms)
+GOALS_EVIDENCE|gw-fail|after crash: wallet, goals and household unchanged
+GOALS_EVIDENCE|gw-fail|removed list=gw-fail-other-goal,gw-fail-solo-partner|owner list=gw-fail-casa-a,gw-fail-casa-b,gw-fail-solo-owner
+✔ a failure in the middle leaves everything as it was; the retry completes (576.9982ms)
+GOALS_EVIDENCE|gw-legacy|removed list=gw-legacy-other-goal,gw-legacy-solo-partner|owner list=gw-legacy-casa-a,gw-legacy-casa-b,gw-legacy-solo-owner
+✔ a member removed before this change is detached on the next removal call (407.1022ms)
+✔ callers without rights change nothing in goals (114.6619ms)
+GOALS_EVIDENCE|gw-resp|owner edited (saved 70 kept) and archived the goals created by the removed member; history author g-partner
+✔ the owner can edit and archive a goal the removed member created; the removed member cannot (437.0664ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 15437.3025
+=== node --test test/moderation.test.js test/invite.test.js test/card-access.test.js test/membership.test.js test/membership-goals.test.js test/financial-ledger.test.js test/invoice-ledger.test.js (exit 0)
+✔ reconciles owner and household access idempotently (1634.2719ms)
+✔ requires backend administrator and ignores arbitrary destination identity (51.0139ms)
+✔ reset defers reconstruction grants but commits stale access revocations (2377.1133ms)
+✔ revokes household access when sharing or membership is removed (243.3534ms)
+✔ does not create household access for incomplete or inconsistent data (146.9248ms)
+✔ inactivated card retains projection for history without granting payment authority (76.2163ms)
+✔ concurrent reconciliation converges to one deterministic projection per identity (3574.04ms)
+✔ titular links a legitimate shared wallet atomically and preserves financial fields (6118.3422ms)
+✔ non-owner, individual wallet, third-party wallet, and mismatched wallet are rejected (80.5001ms)
+✔ one household link is enforced and repeated activation is idempotent (169.4273ms)
+✔ disabling sharing revokes household access but preserves owner and financial fields (186.9454ms)
+✔ converte valores exatos para centavos sem aceitar frações de centavo (3.7877ms)
+✔ fingerprint de comando é determinístico e independe da ordem das chaves (2.5309ms)
+✔ repetição com o mesmo commandId e payload diferente é conflito (1.1019ms)
+✔ revisão avança uma vez e rejeita concorrência obsoleta (0.8737ms)
+✔ operação de ledger preserva centavos, revisão e identidade do comando (3.9926ms)
+✔ commands require valid revisions and integer cents (1.1588ms)
+✔ accepts a pending invite atomically for the verified recipient (1532.9621ms)
+✔ accepting an invite reconciles cards explicitly linked to that household wallet (5085.9659ms)
+✔ rejects a third party and leaves both documents unchanged (75.8616ms)
+✔ rejects an unverified recipient (10.4332ms)
+✔ repeated acceptance is idempotent (116.7342ms)
+✔ already-member acceptance does not duplicate the member (86.7946ms)
+✔ invoice amount uses persisted integer cents before legacy total (2.8593ms)
+✔ legacy invoice starts at revision zero and invalid revisions fail closed (1.5167ms)
+✔ credit projection reconciles entitlement, active applications, reversals, and recovery (1.4801ms)
+GOALS_EVIDENCE|gw-remove|removed list=gw-remove-other-goal,gw-remove-solo-partner|owner list=gw-remove-casa-a,gw-remove-casa-b,gw-remove-solo-owner
+✔ removal takes the member out of the shared goals only, keeping progress and history (1889.116ms)
+GOALS_EVIDENCE|gw-leave|removed list=gw-leave-other-goal,gw-leave-solo-partner|owner list=gw-leave-casa-a,gw-leave-casa-b,gw-leave-solo-owner
+✔ voluntary leave detaches the leaving member from the shared goals (384.4654ms)
+GOALS_EVIDENCE|gw-repeat|removed list=gw-repeat-other-goal,gw-repeat-solo-partner|owner list=gw-repeat-casa-a,gw-repeat-casa-b,gw-repeat-solo-owner
+✔ repeating the removal is a no-op (600.8551ms)
+GOALS_EVIDENCE|gw-concurrent|removed list=gw-concurrent-other-goal,gw-concurrent-solo-partner|owner list=gw-concurrent-casa-a,gw-concurrent-casa-b,gw-concurrent-solo-owner
+✔ concurrent removals converge (3376.2452ms)
+GOALS_EVIDENCE|gw-fail|after crash: wallet, goals and household unchanged
+GOALS_EVIDENCE|gw-fail|removed list=gw-fail-other-goal,gw-fail-solo-partner|owner list=gw-fail-casa-a,gw-fail-casa-b,gw-fail-solo-owner
+✔ a failure in the middle leaves everything as it was; the retry completes (464.0064ms)
+GOALS_EVIDENCE|gw-legacy|removed list=gw-legacy-other-goal,gw-legacy-solo-partner|owner list=gw-legacy-casa-a,gw-legacy-casa-b,gw-legacy-solo-owner
+✔ a member removed before this change is detached on the next removal call (366.6203ms)
+✔ callers without rights change nothing in goals (87.5482ms)
+GOALS_EVIDENCE|gw-resp|owner edited (saved 70 kept) and archived the goals created by the removed member; history author g-partner
+✔ the owner can edit and archive a goal the removed member created; the removed member cannot (373.5365ms)
+✔ voluntary exit removes only the authenticated non-owner and revokes card access (7967.5314ms)
+✔ owner may remove a persisted partner but cannot remove owner or third party (2338.6677ms)
+✔ non-owner cannot remove a partner and repeated removal is idempotent (312.7556ms)
+✔ owner voluntary exit and reset/dissolution are not silently treated as removal (2101.2352ms)
+✔ concurrent removals converge without restoring membership (3628.1347ms)
+✔ materialização remove dados financeiros e privados (2.5574ms)
+✔ identidade inválida é rejeitada (1.4998ms)
+ℹ tests 41
+ℹ suites 0
+ℹ pass 41
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 17965.8418

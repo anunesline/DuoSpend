@@ -4,11 +4,12 @@ import '../../domain/models/household_list.dart';
 import '../../domain/models/household_list_item.dart';
 import '../../domain/repositories/household_list_repository.dart';
 
-class FirestoreHouseholdListRepository implements HouseholdListRepository {
+class FirestoreHouseholdListRepository
+    implements HouseholdListRepository, HouseholdPurchaseReversalStore {
   final FirebaseFirestore firestore;
 
   FirestoreHouseholdListRepository({FirebaseFirestore? firestore})
-      : firestore = firestore ?? FirebaseFirestore.instance;
+    : firestore = firestore ?? FirebaseFirestore.instance;
 
   CollectionReference<Map<String, dynamic>> get _lists =>
       firestore.collection('household_lists');
@@ -25,7 +26,9 @@ class FirestoreHouseholdListRepository implements HouseholdListRepository {
   Future<HouseholdList?> getListById(String listId) async {
     final snapshot = await _lists.doc(listId).get();
     final data = snapshot.data();
-    return !snapshot.exists || data == null ? null : HouseholdList.fromMap(data);
+    return !snapshot.exists || data == null
+        ? null
+        : HouseholdList.fromMap(data);
   }
 
   @override
@@ -49,25 +52,11 @@ class FirestoreHouseholdListRepository implements HouseholdListRepository {
     required HouseholdList list,
     required String targetScopeId,
   }) async {
-    final items = await getItemsByList(list.id);
-    final events = await getPurchaseEventsByList(
-      scopeId: list.scopeId,
-      listId: list.id,
+    // Moving a list would rewrite item scopes and append-only purchase events.
+    // Keep the existing documents intact until an authorized migration exists.
+    throw UnsupportedError(
+      'Converter uma lista pessoal para Nós está temporariamente indisponível.',
     );
-    final now = DateTime.now();
-    final batch = firestore.batch();
-    batch.set(_lists.doc(list.id), {
-      ...list.toMap(),
-      'scopeId': targetScopeId,
-      'updatedAt': now.toIso8601String(),
-    });
-    for (final item in items) {
-      batch.set(_items.doc(item.id), {...item.toMap(), 'scopeId': targetScopeId});
-    }
-    for (final event in events) {
-      batch.set(_events.doc(event.id), {...event.toMap(), 'scopeId': targetScopeId});
-    }
-    await batch.commit();
   }
 
   @override
@@ -79,7 +68,13 @@ class FirestoreHouseholdListRepository implements HouseholdListRepository {
 
   @override
   Future<List<HouseholdListItem>> getItemsByList(String listId) async {
-    final snapshot = await _items.where('listId', isEqualTo: listId).get();
+    // The parent read is authorized by Firestore before its scope is used.
+    final list = await getListById(listId);
+    if (list == null || list.scopeId.trim().isEmpty) return [];
+    final snapshot = await _items
+        .where('listId', isEqualTo: listId)
+        .where('scopeId', isEqualTo: list.scopeId)
+        .get();
     final items = snapshot.docs
         .map((doc) => HouseholdListItem.fromMap(doc.data()))
         .toList();
@@ -90,6 +85,21 @@ class FirestoreHouseholdListRepository implements HouseholdListRepository {
     return items;
   }
 
+  @override
+  Future<bool> revertPurchase({
+    required HouseholdListItem item,
+    required HouseholdListItemPurchaseEvent reversal,
+  }) => firestore.runTransaction((transaction) async {
+    final reversalReference = _events.doc(reversal.id);
+    final existing = await transaction.get(reversalReference);
+    transaction.set(_items.doc(item.id), item.toMap());
+    if (existing.exists) return false;
+    transaction.set(reversalReference, reversal.toMap());
+    return true;
+  });
+
+  /// Writes the item and its history event in one batch (a purchase, or a
+  /// reversal on stores without [HouseholdPurchaseReversalStore]).
   @override
   Future<void> markItemPurchased({
     required HouseholdListItem item,
@@ -105,23 +115,22 @@ class FirestoreHouseholdListRepository implements HouseholdListRepository {
   Future<bool> markItemPurchasedFromFinancialTransaction({
     required HouseholdListItem item,
     required HouseholdListItemPurchaseEvent event,
-  }) =>
-      firestore.runTransaction((transaction) async {
-        final itemReference = _items.doc(item.id);
-        final eventReference = _events.doc(event.id);
-        final itemSnapshot = await transaction.get(itemReference);
-        final data = itemSnapshot.data();
-        if (!itemSnapshot.exists || data == null) return false;
-        final persistedItem = HouseholdListItem.fromMap(data);
-        if (persistedItem.isPurchased ||
-            persistedItem.financialReferenceId == event.sourceReferenceId) {
-          return false;
-        }
+  }) => firestore.runTransaction((transaction) async {
+    final itemReference = _items.doc(item.id);
+    final eventReference = _events.doc(event.id);
+    final itemSnapshot = await transaction.get(itemReference);
+    final data = itemSnapshot.data();
+    if (!itemSnapshot.exists || data == null) return false;
+    final persistedItem = HouseholdListItem.fromMap(data);
+    if (persistedItem.isPurchased ||
+        persistedItem.financialReferenceId == event.sourceReferenceId) {
+      return false;
+    }
 
-        transaction.set(itemReference, item.toMap());
-        transaction.set(eventReference, event.toMap());
-        return true;
-      });
+    transaction.set(itemReference, item.toMap());
+    transaction.set(eventReference, event.toMap());
+    return true;
+  });
 
   @override
   Future<List<HouseholdListItemPurchaseEvent>> getPurchaseEvents({
@@ -129,11 +138,19 @@ class FirestoreHouseholdListRepository implements HouseholdListRepository {
     String? identityKey,
   }) async {
     final snapshot = await _events.where('scopeId', isEqualTo: scopeId).get();
-    final events = snapshot.docs
-        .map((doc) => HouseholdListItemPurchaseEvent.fromMap(doc.data()))
-        .where((event) => identityKey == null || event.identityKey == identityKey)
-        .toList()
-      ..sort((a, b) => a.purchasedAt.compareTo(b.purchasedAt));
+    // Reversed purchases (un-checked items) do not count as purchases.
+    final events =
+        HouseholdListItemPurchaseEvent.effective(
+              snapshot.docs.map(
+                (doc) => HouseholdListItemPurchaseEvent.fromMap(doc.data()),
+              ),
+            )
+            .where(
+              (event) =>
+                  identityKey == null || event.identityKey == identityKey,
+            )
+            .toList()
+          ..sort((a, b) => a.purchasedAt.compareTo(b.purchasedAt));
     return events;
   }
 

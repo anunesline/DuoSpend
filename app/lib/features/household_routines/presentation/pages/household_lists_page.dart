@@ -33,7 +33,9 @@ class HouseholdListsPage extends StatelessWidget {
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
-            side: BorderSide(color: DuoColors.orbitBorder.withValues(alpha: .6)),
+            side: BorderSide(
+              color: DuoColors.orbitBorder.withValues(alpha: .6),
+            ),
           ),
           title: Text(list == null ? 'Nova lista' : 'Editar lista'),
           content: Column(
@@ -139,23 +141,16 @@ class HouseholdListsPage extends StatelessWidget {
     if (confirmed == true) await controller.archiveList(list);
   }
 
-  Future<void> _share(BuildContext context, HouseholdList list) async {
+  void _share(BuildContext context, HouseholdList list) {
     final targetScopeId = sharedScopeId;
     if (targetScopeId == null || list.scopeId != scopeId) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Compartilhar com Nós?'),
-        content: const Text('A mesma lista ficará disponível para os membros da carteira compartilhada.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Compartilhar')),
-        ],
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Converter uma lista pessoal para Nós está temporariamente indisponível. Suas listas e seu histórico permanecem intactos.',
+        ),
       ),
     );
-    if (confirmed == true) {
-      await controller.shareListWithScope(list: list, targetScopeId: targetScopeId);
-    }
   }
 
   @override
@@ -190,7 +185,8 @@ class HouseholdListsPage extends StatelessWidget {
                         ),
                         onEdit: () => _editList(context, list),
                         onArchive: () => _archive(context, list),
-                        onShare: sharedScopeId == null || list.scopeId != scopeId
+                        onShare:
+                            sharedScopeId == null || list.scopeId != scopeId
                             ? null
                             : () => _share(context, list),
                         isShared: list.scopeId != scopeId,
@@ -241,7 +237,9 @@ class _ListCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = controller.itemsForList(list.id);
     final purchased = items.where((item) => item.isPurchased).length;
-    final color = list.isShopping ? const Color(0xFF4E8BFF) : DuoColors.orbitAccent;
+    final color = list.isShopping
+        ? const Color(0xFF4E8BFF)
+        : DuoColors.orbitAccent;
     return InkWell(
       onTap: onOpen,
       borderRadius: BorderRadius.circular(15),
@@ -250,7 +248,9 @@ class _ListCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: DuoColors.orbitCardSurface,
           borderRadius: BorderRadius.circular(15),
-          border: Border.all(color: DuoColors.orbitBorder.withValues(alpha: .52)),
+          border: Border.all(
+            color: DuoColors.orbitBorder.withValues(alpha: .52),
+          ),
         ),
         child: Row(
           children: [
@@ -278,7 +278,10 @@ class _ListCard extends StatelessWidget {
                   if (isShared)
                     const Text(
                       'Nós · compartilhada',
-                      style: TextStyle(color: DuoColors.orbitAccent, fontSize: 10),
+                      style: TextStyle(
+                        color: DuoColors.orbitAccent,
+                        fontSize: 10,
+                      ),
                     ),
                   const SizedBox(height: 3),
                   Text(
@@ -345,14 +348,14 @@ class _ListIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: 42,
-        height: 42,
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: .14),
-          borderRadius: BorderRadius.circular(13),
-        ),
-        child: Icon(icon, color: color, size: 22),
-      );
+    width: 42,
+    height: 42,
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .14),
+      borderRadius: BorderRadius.circular(13),
+    ),
+    child: Icon(icon, color: color, size: 22),
+  );
 }
 
 class _EmptyLists extends StatelessWidget {
@@ -361,33 +364,40 @@ class _EmptyLists extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(22),
-        decoration: BoxDecoration(
-          color: DuoColors.orbitCardSurface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: DuoColors.orbitBorder.withValues(alpha: .48)),
+    padding: const EdgeInsets.all(22),
+    decoration: BoxDecoration(
+      color: DuoColors.orbitCardSurface,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: DuoColors.orbitBorder.withValues(alpha: .48)),
+    ),
+    child: Column(
+      children: [
+        const Icon(
+          Icons.shopping_basket_outlined,
+          size: 31,
+          color: DuoColors.orbitAccent,
         ),
-        child: Column(
-          children: [
-            const Icon(Icons.shopping_basket_outlined,
-                size: 31, color: DuoColors.orbitAccent),
-            const SizedBox(height: 10),
-            const Text('Nenhuma lista por aqui ainda',
-                style: TextStyle(
-                    color: DuoColors.orbitTextPrimary,
-                    fontWeight: FontWeight.w800)),
-            const SizedBox(height: 4),
-            const Text('Crie uma lista para organizar sua próxima compra.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: DuoColors.orbitTextSecondary, fontSize: 11)),
-            const SizedBox(height: 14),
-            FilledButton.icon(
-              onPressed: onCreate,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Criar lista'),
-            ),
-          ],
+        const SizedBox(height: 10),
+        const Text(
+          'Nenhuma lista por aqui ainda',
+          style: TextStyle(
+            color: DuoColors.orbitTextPrimary,
+            fontWeight: FontWeight.w800,
+          ),
         ),
-      );
+        const SizedBox(height: 4),
+        const Text(
+          'Crie uma lista para organizar sua próxima compra.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: DuoColors.orbitTextSecondary, fontSize: 11),
+        ),
+        const SizedBox(height: 14),
+        FilledButton.icon(
+          onPressed: onCreate,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Criar lista'),
+        ),
+      ],
+    ),
+  );
 }

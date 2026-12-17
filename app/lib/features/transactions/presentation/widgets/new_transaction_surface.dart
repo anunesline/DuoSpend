@@ -245,9 +245,9 @@ class TransactionQuantityControl extends StatelessWidget {
       _button(
         Icons.remove,
         'Diminuir quantidade',
-        quantity > 0 && onChanged != null
+        quantity > 1 && onChanged != null
             ? () => onChanged!(
-                (quantity - 1).clamp(0, double.infinity).toDouble(),
+                (quantity - 1).clamp(1, double.infinity).toDouble(),
               )
             : null,
       ),
@@ -323,6 +323,7 @@ class _NewTransactionItemsSheetState extends State<NewTransactionItemsSheet> {
   // Only deselected rows are retained for re-selection during this sheet session.
   // Selected items and totals always come directly from the existing controller.
   final Map<String, String> _draftPrices = {};
+  final Map<String, PurchaseItemModel> _removedItems = {};
   bool _openingEditor = false;
   String _money(double amount) =>
       NumberFormat.currency(locale: 'pt_BR', symbol: r'R$').format(amount);
@@ -383,6 +384,10 @@ class _NewTransactionItemsSheetState extends State<NewTransactionItemsSheet> {
       };
       final query = widget.productRepository.normalize(_search.text);
       final products = widget.productRepository.search(_search.text).toList();
+      final catalogProductIds = products.map((product) => product.id).toSet();
+      final catalogProductNames = products
+          .map((product) => widget.productRepository.normalize(product.name))
+          .toSet();
       final enabled = !_openingEditor && !widget.controller.isSaving;
       final selectedByProduct = <String, PurchaseItemModel>{
         for (final item in selected.values)
@@ -405,6 +410,20 @@ class _NewTransactionItemsSheetState extends State<NewTransactionItemsSheet> {
                       .contains(query),
             )
             .map((item) => _itemRow(item, true, enabled)),
+      );
+      productRows.addAll(
+        _removedItems.values
+            .where(
+              (item) =>
+                  !catalogProductIds.contains(item.productId) &&
+                  !catalogProductNames.contains(
+                    widget.productRepository.normalize(item.name),
+                  ) &&
+                  widget.productRepository
+                      .normalize('${item.name} ${item.brand}')
+                      .contains(query),
+            )
+            .map((item) => _itemRow(item, false, enabled)),
       );
       return SafeArea(
         top: false,
@@ -458,6 +477,7 @@ class _NewTransactionItemsSheetState extends State<NewTransactionItemsSheet> {
                   children: [
                     Expanded(
                       child: TextField(
+                        key: const ValueKey('transaction-items-search'),
                         controller: _search,
                         onChanged: (_) => setState(() {}),
                         style: const TextStyle(
@@ -673,16 +693,37 @@ class _NewTransactionItemsSheetState extends State<NewTransactionItemsSheet> {
     enabled: enabled,
   );
 
-  Widget _itemRow(PurchaseItemModel item, bool selected, bool enabled) =>
-      _itemLine(
-        productId: item.productId ?? item.id,
-        name: item.name,
-        brand: item.brand,
-        quantity: item.quantity,
-        initialPrice: item.unitPrice.toStringAsFixed(2),
-        item: item,
-        enabled: enabled,
-      );
+  Widget _itemRow(PurchaseItemModel item, bool selected, bool enabled) => Row(
+    children: [
+      Checkbox(
+        key: ValueKey('item-selection-${item.id}-$selected'),
+        value: selected,
+        onChanged: enabled
+            ? (value) {
+                if (value == true) {
+                  _removedItems.remove(item.id);
+                  widget.onRestore(item);
+                } else {
+                  _removedItems[item.id] = item;
+                  widget.onRemove(item);
+                }
+                setState(() {});
+              }
+            : null,
+      ),
+      Expanded(
+        child: _itemLine(
+          productId: item.productId ?? item.id,
+          name: item.name,
+          brand: item.brand,
+          quantity: item.quantity,
+          initialPrice: item.unitPrice.toStringAsFixed(2),
+          item: selected ? item : null,
+          enabled: enabled && selected,
+        ),
+      ),
+    ],
+  );
 
   Widget _itemLine({
     required String productId,

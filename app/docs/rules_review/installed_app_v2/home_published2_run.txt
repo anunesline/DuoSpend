@@ -1,0 +1,15 @@
+V2 fixture seeded
+A02 device emulator-5554 VIRTUAL (AVD) model=sdk_gphone16k_x86_64
+A02 APK manifest verified before installation: no FirebaseInitProvider
+V2 screenshot saved solo
+V2 screenshot saved shared
+12-16 14:02:17.729  9129  9129 I flutter : V2_HOME_STEP solo_balance found=true after=113s
+12-16 14:02:31.468  9129  9129 I flutter : V2_HOME_SOLO_TEXTS U | rbit | Organize. Planeje. Conquiste. | Solo | Nós | Olá, usuário! 👋 | Que tal deixar o dia mais leve e as finanças no controle? | Saldo disponível | R$ 100,00 | Carteira Principal | Saldo previsto | até 31/12 | R$ 100,00 | Orçamento de dezembro | Defina seu orçamento do mês | Tudo em dia | Sem vencimentos | Próximos 30 dias | Meta em andamento | Seu próximo sonho | Criar uma meta | Insights da IA | Ver tudo | Adicione transações para receber insights financeiros. | Rotinas de hoje | Ver todas | Nenhuma rotina para hoje. Organize seu próximo passo. | Início | Finanças | Rotinas | IA
+12-16 14:02:31.484  9129  9129 I flutter : V2_HOME_SCREENSHOT solo
+12-16 14:02:56.883  9129  9129 I flutter : V2_HOME_STEP shared_greeting found=true after=7s
+12-16 14:03:25.468  9129  9129 I flutter : V2_HOME_STEP shared_balance found=true after=28s
+12-16 14:03:40.925  9129  9129 I flutter : V2_HOME_SHARED_TEXTS M | U | rbit | Organize. Planeje. Conquiste. | Solo | Nós | Boa tarde, nós! 💜 | Tudo que importa para vocês, em um só lugar. | Resumo de nós | Ver detalhes | dezembro de 2026 | Total disponível | R$ 0,00 | Nós V2 | Gastos do mês | R$ 0,00 | Despesas confirmadas | Comprometido | R$ 0,00 | Próximos 30 dias | Distribuição dos gastos do mês | Orçamento de dezembro | Defina seu orçamento do mês | Acerto entre vocês | Ver acertos | Nenhum acerto pendente | Acompanhem os pagamentos por aqui. | Nós este mês | Contribuição | Dona | — | R$ 0,00 | Membro | — | R$ 0,00 | Sem despesas confirmadas neste mês. | Próximas contas a pagar | Ver contas a pagar | Sem contas a pagar nos próximos 30 dias. | Nossas metas | Ver todas | Viagem V2 | 20% | R$ 200,00 de R$ 1.000,00 | Insights para vocês | Ver tudo | Viagem V2 não possui prazo; não é possível calcular uma reserva mensal. | Rotinas da casa | Ver todas | Nenhuma rotina para hoje. Organize seu próximo passo. | 
+12-16 14:03:40.925  9129  9129 I flutter : V2_HOME_SCREENSHOT shared
+12-16 14:03:55.386  9129  9129 I flutter : V2_HOME_RESULT solo=true shared=true shared_balance=true errors=none
+12-16 14:03:55.387  9129  9129 I flutter : V2_INSTALLED_VALIDATED home=true
+exit 0

@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const admin = require('firebase-admin');
+const {randomUUID} = require('node:crypto');
 const {createCardAccessService} = require('../index');
 
 if (!admin.apps.length) admin.initializeApp({projectId: 'demo-orbit-security'});
@@ -37,6 +38,32 @@ test('requires backend administrator and ignores arbitrary destination identity'
   const result = await service.reconcile({cardId: 'access-admin', uid: 'attacker', idToken: 'adminToken'});
   assert.equal(result.desiredAccessCount, 0);
   assert.equal((await db.collection('creditCardAccess').doc('attacker').collection('cards').doc('access-admin').get()).exists, false);
+});
+
+test('reset defers reconstruction grants but commits stale access revocations', async () => {
+  const scenario = randomUUID();
+  const cardId = `access-reset-rebuild-${scenario}`;
+  const owner = `rebuild-owner-${scenario}`;
+  const oldMember = `rebuild-old-${scenario}`;
+  const nextMember = `rebuild-next-${scenario}`;
+  const projection = (uid) => db.doc(`creditCardAccess/${uid}/cards/${cardId}`);
+  const marker = db.doc(`personalFinancialResets/${owner}`);
+  await seedCard(cardId, {owner, members: [owner, oldMember]});
+  const rebuild = () => service.reconcile({cardId, idToken: 'adminToken'});
+  await rebuild();
+  await marker.set({status: 'running'});
+  await db.doc(`wallets/${cardId}-wallet`).update({memberIds: [owner, nextMember]});
+
+  for (const retry of [rebuild, () => service.reconcileWalletInternal({walletId: `${cardId}-wallet`, reconciledBy: owner})]) {
+    await assert.rejects(retry(), /personal_financial_reset_in_progress/);
+    assert.equal((await projection(oldMember).get()).data().status, 'revoked');
+    assert.equal((await projection(nextMember).get()).exists, false);
+    assert.equal((await projection(owner).get()).data().status, 'active');
+  }
+  await marker.update({status: 'completed'});
+  await rebuild();
+  assert.equal((await projection(nextMember).get()).data().status, 'active');
+  assert.equal((await projection(oldMember).get()).data().status, 'revoked');
 });
 
 test('revokes household access when sharing or membership is removed', async () => {
@@ -85,16 +112,17 @@ test('concurrent reconciliation converges to one deterministic projection per id
 });
 
 test('titular links a legitimate shared wallet atomically and preserves financial fields', async () => {
-  await db.doc('creditCards/link-card').set({ownerMemberId: 'card-owner', walletId: 'owner-wallet', modality: 'balance', balanceAmount: 42, usedLimit: 7, sharedWithHousehold: false});
-  await db.doc('wallets/link-wallet').set({ownerId: 'card-owner', memberIds: ['card-owner', 'card-partner'], type: 'shared'});
-  const result = await service.setHouseholdSharing({cardId: 'link-card', householdWalletId: 'link-wallet', enabled: true, idToken: 'ownerToken'});
-  const card = (await db.doc('creditCards/link-card').get()).data();
+  const suffix = randomUUID();
+  await db.doc(`creditCards/link-card-${suffix}`).set({ownerMemberId: 'card-owner', walletId: 'owner-wallet', modality: 'balance', balanceAmount: 42, usedLimit: 7, sharedWithHousehold: false});
+  await db.doc(`wallets/link-wallet-${suffix}`).set({ownerId: 'card-owner', memberIds: ['card-owner', 'card-partner'], type: 'shared'});
+  const result = await service.setHouseholdSharing({cardId: `link-card-${suffix}`, householdWalletId: `link-wallet-${suffix}`, enabled: true, idToken: 'ownerToken'});
+  const card = (await db.doc(`creditCards/link-card-${suffix}`).get()).data();
   assert.equal(result.enabled, true);
-  assert.equal(card.householdWalletId, 'link-wallet');
+  assert.equal(card.householdWalletId, `link-wallet-${suffix}`);
   assert.equal(card.walletId, 'owner-wallet');
   assert.equal(card.balanceAmount, 42);
   assert.equal(card.usedLimit, 7);
-  assert.equal((await db.doc('creditCardAccess/card-partner/cards/link-card').get()).data().status, 'active');
+  assert.equal((await db.doc(`creditCardAccess/card-partner/cards/link-card-${suffix}`).get()).data().status, 'active');
 });
 
 test('non-owner, individual wallet, third-party wallet, and mismatched wallet are rejected', async () => {
@@ -107,22 +135,24 @@ test('non-owner, individual wallet, third-party wallet, and mismatched wallet ar
 });
 
 test('one household link is enforced and repeated activation is idempotent', async () => {
-  await db.doc('creditCards/link-once').set({ownerMemberId: 'card-owner', sharedWithHousehold: false});
-  await db.doc('wallets/link-once-a').set({ownerId: 'card-owner', memberIds: ['card-owner', 'card-partner'], type: 'shared'});
-  await db.doc('wallets/link-once-b').set({ownerId: 'card-owner', memberIds: ['card-owner', 'card-partner'], type: 'shared'});
-  await service.setHouseholdSharing({cardId: 'link-once', householdWalletId: 'link-once-a', enabled: true, idToken: 'ownerToken'});
-  await service.setHouseholdSharing({cardId: 'link-once', householdWalletId: 'link-once-a', enabled: true, idToken: 'ownerToken'});
-  await assert.rejects(service.setHouseholdSharing({cardId: 'link-once', householdWalletId: 'link-once-b', enabled: true, idToken: 'ownerToken'}), /card_already_linked/);
+  const suffix = randomUUID();
+  await db.doc(`creditCards/link-once-${suffix}`).set({ownerMemberId: 'card-owner', sharedWithHousehold: false});
+  await db.doc(`wallets/link-once-a-${suffix}`).set({ownerId: 'card-owner', memberIds: ['card-owner', 'card-partner'], type: 'shared'});
+  await db.doc(`wallets/link-once-b-${suffix}`).set({ownerId: 'card-owner', memberIds: ['card-owner', 'card-partner'], type: 'shared'});
+  await service.setHouseholdSharing({cardId: `link-once-${suffix}`, householdWalletId: `link-once-a-${suffix}`, enabled: true, idToken: 'ownerToken'});
+  await service.setHouseholdSharing({cardId: `link-once-${suffix}`, householdWalletId: `link-once-a-${suffix}`, enabled: true, idToken: 'ownerToken'});
+  await assert.rejects(service.setHouseholdSharing({cardId: `link-once-${suffix}`, householdWalletId: `link-once-b-${suffix}`, enabled: true, idToken: 'ownerToken'}), /card_already_linked/);
 });
 
 test('disabling sharing revokes household access but preserves owner and financial fields', async () => {
-  await db.doc('creditCards/unlink-card').set({ownerMemberId: 'card-owner', walletId: 'owner-wallet', usedLimit: 11, sharedWithHousehold: false});
-  await db.doc('wallets/unlink-wallet').set({ownerId: 'card-owner', memberIds: ['card-owner', 'card-partner'], type: 'shared'});
-  await service.setHouseholdSharing({cardId: 'unlink-card', householdWalletId: 'unlink-wallet', enabled: true, idToken: 'ownerToken'});
-  await service.setHouseholdSharing({cardId: 'unlink-card', householdWalletId: 'unlink-wallet', enabled: false, idToken: 'ownerToken'});
-  const card = (await db.doc('creditCards/unlink-card').get()).data();
+  const suffix = randomUUID();
+  await db.doc(`creditCards/unlink-card-${suffix}`).set({ownerMemberId: 'card-owner', walletId: 'owner-wallet', usedLimit: 11, sharedWithHousehold: false});
+  await db.doc(`wallets/unlink-wallet-${suffix}`).set({ownerId: 'card-owner', memberIds: ['card-owner', 'card-partner'], type: 'shared'});
+  await service.setHouseholdSharing({cardId: `unlink-card-${suffix}`, householdWalletId: `unlink-wallet-${suffix}`, enabled: true, idToken: 'ownerToken'});
+  await service.setHouseholdSharing({cardId: `unlink-card-${suffix}`, householdWalletId: `unlink-wallet-${suffix}`, enabled: false, idToken: 'ownerToken'});
+  const card = (await db.doc(`creditCards/unlink-card-${suffix}`).get()).data();
   assert.equal(card.householdWalletId, null);
   assert.equal(card.usedLimit, 11);
-  assert.equal((await db.doc('creditCardAccess/card-partner/cards/unlink-card').get()).data().status, 'revoked');
-  assert.equal((await db.doc('creditCardAccess/card-owner/cards/unlink-card').get()).data().status, 'active');
+  assert.equal((await db.doc(`creditCardAccess/card-partner/cards/unlink-card-${suffix}`).get()).data().status, 'revoked');
+  assert.equal((await db.doc(`creditCardAccess/card-owner/cards/unlink-card-${suffix}`).get()).data().status, 'active');
 });

@@ -85,9 +85,12 @@ void main() {
       ['household-scope'],
     );
     expect(
-      (await repository.getByProduct(productId: 'iogurte-natural'))
+      (await repository.getByScopeAndProduct(
+        scopeId: 'household:aline|matheus',
+        productId: 'iogurte-natural',
+      ))
           .map((item) => item.id),
-      ['household-scope', 'unknown-scope'],
+      ['household-scope'],
     );
   });
 
@@ -186,6 +189,26 @@ void main() {
     expect(restored.schemaVersion, 1);
   });
 
+  test('replay legado usa defaults sem regravar o documento histórico', () async {
+    final firestore = FakeFirebaseFirestore();
+    final legacy = {
+      'id': 'legacy',
+      'productId': 'arroz',
+      'type': 'finished',
+      'occurredAt': occurredAt.toIso8601String(),
+    };
+    final reference = firestore.doc('consumption_events/legacy');
+    await reference.set(legacy);
+    final repository = FirestoreConsumptionEventRepository(firestore: firestore);
+    await repository.record(ConsumptionEvent.fromMap(legacy));
+    expect((await reference.get()).data(), legacy);
+    await expectLater(
+      repository.record(ConsumptionEvent.fromMap({...legacy, 'type': 'spoiled'})),
+      throwsStateError,
+    );
+    expect((await reference.get()).data(), legacy);
+  });
+
   test('inativação preserva o evento e uma correção pode apontar para ele', () {
     final original = event();
     final inactive = original.invalidate(
@@ -218,6 +241,10 @@ void main() {
     await repository.record(later);
     await repository.record(event());
     await repository.record(event());
+    await expectLater(
+      repository.record(event(type: ConsumptionEventType.spoiled)),
+      throwsStateError,
+    );
 
     final beforeInvalidation = await repository.getByScopeAndProduct(
       scopeId: 'household:aline|matheus',
@@ -230,15 +257,18 @@ void main() {
       invalidatedAt: recordedAt,
       invalidatedByUserId: 'aline',
     );
+    await repository.record(event());
     expect((await repository.getById('event-1'))!.isActive, isFalse);
     expect(
-      (await repository.getByProduct(
+      (await repository.getByScopeAndProduct(
+        scopeId: 'household:aline|matheus',
         productId: 'iogurte-natural',
       )).map((item) => item.id),
       ['later'],
     );
     expect(
-      (await repository.getByProduct(
+      (await repository.getByScopeAndProduct(
+        scopeId: 'household:aline|matheus',
         productId: 'iogurte-natural',
         includeInactive: true,
       )).map((item) => item.id),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app/features/consumption/domain/intelligence/consumption_intelligence_engine.dart';
 import 'package:app/features/consumption/domain/interactions/consumption_interaction.dart';
 import 'package:app/features/consumption/domain/models/consumption_event.dart';
@@ -16,6 +18,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('carga tardia não notifica depois do descarte do controller', () async {
+    final gate = Completer<void>();
+    final state = OrbitIntelligenceController(
+      userId: 'aline',
+      scopeId: 'user:aline',
+      products: _DelayedProducts(gate),
+      events: _Events(),
+    );
+    final loading = state.load();
+    state.dispose();
+    gate.complete();
+    await loading;
+  });
+
   OrbitIntelligenceController controller() => OrbitIntelligenceController(
     userId: 'aline',
     scopeId: 'user:aline',
@@ -638,13 +654,6 @@ class _Events implements ConsumptionEventRepository {
   @override
   Future<ConsumptionEvent?> getById(String id) async => null;
   @override
-  Future<List<ConsumptionEvent>> getByProduct({
-    required String productId,
-    DateTime? from,
-    DateTime? until,
-    bool includeInactive = false,
-  }) async => [];
-  @override
   Future<List<ConsumptionEvent>> getByScope({
     required String scopeId,
     DateTime? from,
@@ -668,6 +677,15 @@ class _Events implements ConsumptionEventRepository {
   }) async {}
   @override
   Future<void> record(ConsumptionEvent event) async {}
+}
+
+class _DelayedProducts extends ProductRepository {
+  _DelayedProducts(this.gate);
+
+  final Completer<void> gate;
+
+  @override
+  Future<void> initialize({required String userId}) => gate.future;
 }
 
 class _TrackingController extends OrbitIntelligenceController {

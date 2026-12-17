@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app/features/goals/data/models/savings_goal_model.dart';
 import 'package:app/features/goals/domain/models/savings_goal.dart';
 import 'package:app/features/home/data/models/credit_card_invoice_model.dart';
@@ -9,14 +11,19 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/fake_goal_listing.dart';
+import '../../support/mock_wallet_read_transport.dart';
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   final today = DateTime(2026, 9, 10);
   late FakeFirebaseFirestore db;
   late MockFirebaseAuth auth;
 
-  setUp(() {
+  setUp(() async {
     db = FakeFirebaseFirestore();
     auth = MockFirebaseAuth(mockUser: MockUser(uid: 'user'), signedIn: true);
+    await mockWalletReadTransport(db, auth);
   });
 
   Future<WalletModel> seedAccount(
@@ -113,13 +120,47 @@ void main() {
   WalletDetailsController controllerFor(WalletModel wallet) {
     final controller = WalletDetailsController(
       wallet: wallet,
-      loader: (selected) =>
-          WalletDetailsData.load(selected, firestore: db, auth: auth),
+      loader: (selected) => WalletDetailsData.load(
+        selected,
+        firestore: db,
+        auth: auth,
+        goalsLoader: fakeGoalListingRepository(firestore: db, auth: auth)
+            .getGoalsByWallet,
+      ),
       clock: () => today,
     );
     addTearDown(controller.dispose);
     return controller;
   }
+
+  test('goal failure does not delay or clear wallet transactions', () async {
+    final wallet = WalletModel(id: 'solo', name: 'Solo', balance: 100);
+    final goals = Completer<List<SavingsGoal>>();
+    final transaction = TransactionModel(
+      id: 'tx', description: 'Persistida', walletId: wallet.id, value: 12,
+      type: 'expense', date: today, category: 'Casa', subcategory: 'Outros',
+    );
+    final controller = WalletDetailsController(
+      wallet: wallet,
+      loader: (_) async => WalletDetailsData(wallet: wallet, transactions: [transaction]),
+      goalsLoader: (_) => goals.future,
+      clock: () => today,
+    );
+    addTearDown(controller.dispose);
+    await controller.load();
+    expect(controller.loading, isFalse);
+    expect(controller.loadingGoals, isTrue);
+    expect(controller.periodTransactions.single.id, 'tx');
+    final finished = Completer<void>();
+    controller.addListener(() {
+      if (!controller.loadingGoals && !finished.isCompleted) finished.complete();
+    });
+    goals.completeError(StateError('permission-denied'));
+    await finished.future;
+    expect(controller.activeGoalCount, isNull, reason: 'Unknown is not zero.');
+    expect(controller.error, isNull);
+    expect(controller.periodTransactions.single.id, 'tx');
+  });
 
   test(
     'real wallet loader isolates both accounts and every aggregate',

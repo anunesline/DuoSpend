@@ -14,13 +14,6 @@ abstract interface class ConsumptionEventRepository {
     bool includeInactive = false,
   });
 
-  Future<List<ConsumptionEvent>> getByProduct({
-    required String productId,
-    DateTime? from,
-    DateTime? until,
-    bool includeInactive = false,
-  });
-
   Future<List<ConsumptionEvent>> getByScopeAndProduct({
     required String scopeId,
     required String productId,

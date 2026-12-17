@@ -17,6 +17,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
+import 'support/mock_wallet_read_transport.dart';
+
 void main() {
   setUpAll(() => initializeDateFormatting('pt_BR'));
 
@@ -30,6 +32,7 @@ void main() {
           signedIn: true,
         );
         final reference = DateTime.now();
+        await mockWalletReadTransport(db, auth);
         final accounts = [
           WalletModel(
             id: 'principal',
@@ -87,7 +90,7 @@ void main() {
           partnerInviteRepository: PartnerInviteRepository(
             firestore: db,
             auth: auth,
-            userRepository: UserRepository(firestore: db),
+            userRepository: UserRepository(firestore: db, auth: auth),
           ),
         );
         addTearDown(walletContext.dispose);

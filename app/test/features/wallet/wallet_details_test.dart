@@ -381,7 +381,7 @@ void main() {
         expect(find.textContaining('123,45'), findsNothing);
         expect(find.textContaining('200,00'), findsNothing);
         expect(find.textContaining('100,00'), findsNothing);
-        await tester.tap(find.text('Extrato'));
+        await tester.tap(find.byType(Tab).at(1));
         await tester.pumpAndSettle();
         expect(find.text('Pagamento'), findsOneWidget);
         expect(tester.takeException(), isNull);

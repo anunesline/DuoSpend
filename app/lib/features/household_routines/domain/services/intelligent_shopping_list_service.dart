@@ -45,7 +45,7 @@ class IntelligentShoppingListService {
       displayName: displayName.trim(),
       identityKey: identityKey,
       status: HouseholdListItemStatus.pending,
-      createdAt: at,
+      createdAt: at.toUtc(),
       createdBy: addedBy.trim().isEmpty ? null : addedBy.trim(),
       updatedAt: at,
       productId: productId.trim(),

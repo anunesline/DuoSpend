@@ -26,9 +26,6 @@ class OrbitSettingsPage extends StatefulWidget {
 }
 
 class _OrbitSettingsPageState extends State<OrbitSettingsPage> {
-  final _resetService = OrbitResetService();
-  OrbitResetRequest? _pendingRequest;
-  bool _busy = false;
   late bool _divideExpensesEnabled;
   OrbitPersonality? _personality;
 
@@ -47,12 +44,7 @@ class _OrbitSettingsPageState extends State<OrbitSettingsPage> {
         userId,
       );
     }
-    final walletId = widget.sharedWalletId;
-    final pending = walletId == null
-        ? null
-        : await _resetService.getPendingSharedReset(walletId);
-    if (!mounted) return;
-    setState(() => _pendingRequest = pending);
+    if (mounted) setState(() {});
   }
 
   @override
@@ -92,7 +84,7 @@ class _OrbitSettingsPageState extends State<OrbitSettingsPage> {
                       ? Icons.radio_button_checked_rounded
                       : Icons.radio_button_unchecked_rounded,
                 ),
-                onTap: _busy ? null : () => _selectPersonality(personality),
+                onTap: () => _selectPersonality(personality),
               ),
           ]),
           if (widget.sharedWalletId != null) ...[
@@ -102,9 +94,11 @@ class _OrbitSettingsPageState extends State<OrbitSettingsPage> {
             _card([
               SwitchListTile(
                 title: const Text('Dividir despesas'),
-                subtitle: const Text('Permite registrar a participação de cada membro e gerar acertos derivados.'),
+                subtitle: const Text(
+                  'Permite registrar a participação de cada membro e gerar acertos derivados.',
+                ),
                 value: _divideExpensesEnabled,
-                onChanged: _busy ? null : _setDivideExpenses,
+                onChanged: _setDivideExpenses,
               ),
             ]),
           ],
@@ -118,26 +112,20 @@ class _OrbitSettingsPageState extends State<OrbitSettingsPage> {
               subtitle: const Text(
                 'Apaga somente seus dados individuais. Sua conta e o Orbit a Dois são preservados.',
               ),
-              onTap: _busy ? null : _resetMine,
+              onTap: _resetMine,
             ),
             if (widget.sharedWalletId != null) ...[
               const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.people_outline_rounded),
                 title: const Text('Reiniciar nosso Orbit'),
-                subtitle: Text(
-                  _pendingRequest == null
-                      ? 'Os dados compartilhados só serão apagados após a confirmação dos dois.'
-                      : 'Existe uma solicitação aguardando confirmação.',
+                subtitle: const Text(
+                  'Temporariamente indisponível para preservar os dados financeiros.',
                 ),
-                onTap: _busy ? null : _sharedReset,
+                onTap: _sharedReset,
               ),
             ],
           ]),
-          if (_busy) ...[
-            const SizedBox(height: 18),
-            const Center(child: CircularProgressIndicator()),
-          ],
         ],
       ),
     );
@@ -176,118 +164,19 @@ class _OrbitSettingsPageState extends State<OrbitSettingsPage> {
             ? Icons.radio_button_checked_rounded
             : Icons.radio_button_unchecked_rounded,
       ),
-      onTap: _busy
-          ? null
-          : () => OrbitAppearanceController.instance.setThemeMode(value),
+      onTap: () => OrbitAppearanceController.instance.setThemeMode(value),
     );
   }
 
-  Future<void> _resetMine() async {
-    final confirmed = await _confirm(
-      title: 'Zerar meus dados?',
-      body:
-          'Transações, orçamentos, metas, cartões, compras e rotinas individuais serão apagados. '
-          'Seu login, nome, e-mail, foto e dados compartilhados não serão apagados.',
-      action: 'Zerar meus dados',
+  void _resetMine() {
+    // Do not start the legacy sequence until the backend can resume it safely.
+    _message(
+      'O reset pessoal está indisponível para preservar seus dados financeiros.',
     );
-    if (!confirmed) return;
-    await _run(() async {
-      await _resetService.resetMyData();
-      _message('Seus dados individuais foram zerados.');
-    });
   }
 
-  Future<void> _sharedReset() async {
-    final walletId = widget.sharedWalletId;
-    if (walletId == null) return;
-
-    final pending = _pendingRequest;
-    if (pending == null) {
-      final confirmed = await _confirm(
-        title: 'Solicitar reset compartilhado?',
-        body:
-            'Os dados compartilhados só serão apagados após a confirmação dos dois membros. A conexão entre vocês será mantida.',
-        action: 'Solicitar confirmação',
-      );
-      if (!confirmed) return;
-      await _run(() async {
-        await _resetService.requestSharedReset(
-          walletId: walletId,
-          memberIds: widget.sharedMemberIds,
-        );
-        _message('Solicitação enviada. Aguarde a confirmação da outra pessoa.');
-      });
-    } else if (pending.hasConfirmed(_currentUserId)) {
-      final confirmed = await _confirm(
-        title: 'Cancelar solicitação?',
-        body: 'O reset compartilhado ainda não foi confirmado pelos dois.',
-        action: 'Cancelar solicitação',
-      );
-      if (!confirmed) return;
-      await _run(() async {
-        await _resetService.cancelSharedReset(
-          walletId: walletId,
-          requestId: pending.id,
-        );
-        _message('Solicitação de reset cancelada.');
-      });
-    } else {
-      final confirmed = await _confirm(
-        title: 'Confirmar reset compartilhado?',
-        body: 'Ao confirmar, os dados compartilhados serão apagados.',
-        action: 'Confirmar reset',
-      );
-      if (!confirmed) return;
-      await _run(() async {
-        final reset = await _resetService.confirmSharedReset(
-          walletId: walletId,
-          requestId: pending.id,
-          memberIds: widget.sharedMemberIds,
-        );
-        _message(
-          reset ? 'Dados compartilhados zerados.' : 'Confirmação registrada.',
-        );
-      });
-    }
-    await _load();
-  }
-
-  String get _currentUserId => _resetService.auth.currentUser?.uid ?? '';
-
-  Future<void> _run(Future<void> Function() action) async {
-    setState(() => _busy = true);
-    try {
-      await action();
-    } catch (error) {
-      _message('Não foi possível concluir: $error');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<bool> _confirm({
-    required String title,
-    required String body,
-    required String action,
-  }) async {
-    return await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: Text(title),
-            content: Text(body),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('Cancelar'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: Text(action),
-              ),
-            ],
-          ),
-        ) ??
-        false;
+  void _sharedReset() {
+    _message(OrbitResetService.sharedResetUnavailableMessage);
   }
 
   void _message(String text) {
@@ -304,11 +193,11 @@ class _OrbitSettingsPageState extends State<OrbitSettingsPage> {
     ),
   );
 
-  Widget _card(List<Widget> children) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: DuoColors.surface,
+  Widget _card(List<Widget> children) => Material(
+    color: DuoColors.surface,
+    shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: DuoColors.divider),
+      side: const BorderSide(color: DuoColors.divider),
     ),
     child: Column(children: children),
   );

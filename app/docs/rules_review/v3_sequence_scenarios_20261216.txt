@@ -1,0 +1,20 @@
+SEQ|S1 hoje: v2, sem função (remoção impossível, bob ainda membro)|routinesList=ALLOWED|routineUpdate=ALLOWED|goalGet=ALLOWED|goalUpdate=ALLOWED|walletTx=ALLOWED
+✔ S1 hoje: v2, sem função (remoção impossível, bob ainda membro) (5881.6951ms)
+SEQ|S2 função antes das regras: v2 + remoção pela função (casa fechada)|routinesList=ALLOWED|routineUpdate=ALLOWED|goalGet=ALLOWED|goalUpdate=ALLOWED|walletTx=DENIED
+✔ S2 função antes das regras: v2 + remoção pela função (casa fechada) (1413.3351ms)
+SEQ|S3 v3 antes da função: v3, sem documento da casa (bob ainda membro)|routinesList=ALLOWED|routineUpdate=ALLOWED|goalGet=ALLOWED|goalUpdate=ALLOWED|walletTx=ALLOWED
+✔ S3 v3 antes da função: v3, sem documento da casa (bob ainda membro) (1598.9048ms)
+[2026-12-16T19:23:27.803Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x767267b1 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L179:24 for 'update' @ L179, false for 'update' @ L234, false for 'update' @ L179, false for 'update' @ L234
+SEQ|S4 v3 + remoção pela função (casa fechada)|routinesList=DENIED|routineUpdate=DENIED|goalGet=ALLOWED|goalUpdate=ALLOWED|walletTx=DENIED
+✔ S4 v3 + remoção pela função (casa fechada) (1129.8383ms)
+SEQ|S5 v3 + remoção direta na carteira, sem função (casa não fechada)|routinesList=ALLOWED|routineUpdate=ALLOWED|goalGet=ALLOWED|goalUpdate=ALLOWED|walletTx=DENIED
+✔ S5 v3 + remoção direta na carteira, sem função (casa não fechada) (992.1936ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13279.3454

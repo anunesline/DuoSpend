@@ -1,21 +1,28 @@
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../home/data/models/wallet_model.dart';
 import '../../data/models/balance_settlement_model.dart';
 import '../../data/repositories/balance_settlement_repository.dart';
 import '../../domain/purchase/usecases/settle_balance_use_case.dart';
+import '../../domain/services/pending_settlement_creation_store.dart';
 
 class BalanceSettlementController extends ChangeNotifier {
   final BalanceSettlementRepository _repository;
   final SettleBalanceUseCase _settleBalanceUseCase;
+  final PendingSettlementCreationStore _pendingCreationStore;
 
   BalanceSettlementController({
     BalanceSettlementRepository? repository,
     SettleBalanceUseCase? settleBalanceUseCase,
+    PendingSettlementCreationStore pendingCreationStore =
+        const PendingSettlementCreationStore(),
   }) : _repository =
            repository ?? BalanceSettlementRepository(),
        _settleBalanceUseCase =
-           settleBalanceUseCase ?? SettleBalanceUseCase();
+           settleBalanceUseCase ?? SettleBalanceUseCase(),
+       _pendingCreationStore = pendingCreationStore;
 
   List<BalanceSettlementModel> _settlements = [];
 
@@ -24,6 +31,59 @@ class BalanceSettlementController extends ChangeNotifier {
   bool _isLoading = false;
   String? _errorMessage;
   String? _walletId;
+  final Map<(String, String), BalanceSettlementModel> _confirmedReceipts = {};
+  final Set<(String, String)> _unknownReceipts = {};
+  final Set<String> _receiptRefreshNeeded = {};
+  final Set<String> _recoveredWallets = {};
+  String? _reconciliationNotice;
+  String? get reconciliationNotice => _reconciliationNotice;
+
+  String _receiptPrefix(String uid, String walletId) =>
+      'orbit.receipt.pending.${Uri.encodeComponent(uid)}/${Uri.encodeComponent(walletId)}/';
+
+  Future<void> _recoverPendingReceipts(String walletId) async {
+    final uid = _repository.authenticatedUid;
+    if (uid == null) return;
+    final store = await SharedPreferences.getInstance();
+    final prefix = _receiptPrefix(uid, walletId);
+    for (final localKey in store.getKeys().where((key) => key.startsWith(prefix))) {
+      if (_repository.authenticatedUid != uid || _walletId != walletId) return;
+      final id = Uri.decodeComponent(localKey.substring(prefix.length));
+      final key = (walletId, id);
+      if (isProcessing(id)) continue;
+      _unknownReceipts.add(key);
+      try {
+        final status = await _repository.getReceiptStatus(walletId: walletId,
+          settlementId: id, receiverWalletId: store.getString(localKey));
+        if (_repository.authenticatedUid != uid || _walletId != walletId) return;
+        if (status.status != 'settled' || status.destinationMatches != true) continue;
+        if (!await store.remove(localKey)) continue;
+        if (_repository.authenticatedUid != uid || _walletId != walletId) return;
+        _unknownReceipts.remove(key);
+        _recoveredWallets.add(walletId);
+        for (final item in _settlements.where((row) => row.walletId == walletId && row.id == id).toList()) {
+          _confirmedReceipts[key] = item.copyWith(status: 'settled');
+          _replaceSettlement(_confirmedReceipts[key]!);
+        }
+      } catch (error) {
+        debugPrint('Estado do recebimento ainda indisponível: $error');
+      }
+    }
+  }
+
+  bool isReceiptUnknown(BalanceSettlementModel settlement) =>
+      _unknownReceipts.contains((settlement.walletId, settlement.id));
+
+  String? receiptNoticeFor(String walletId) {
+    if (_unknownReceipts.any((key) => key.$1 == walletId)) {
+      return 'Ainda não foi possível verificar se o recebimento foi confirmado. Atualize os acertos antes de agir.';
+    }
+    if (_receiptRefreshNeeded.contains(walletId)) {
+      return 'Recebimento confirmado. Não foi possível atualizar os acertos.';
+    }
+    if (_recoveredWallets.contains(walletId)) return 'Recebimento confirmado no servidor.';
+    return null;
+  }
 
   List<BalanceSettlementModel> get settlements {
     return List<BalanceSettlementModel>.unmodifiable(
@@ -91,12 +151,44 @@ class BalanceSettlementController extends ChangeNotifier {
     _setLoading(true);
 
     try {
-      _settlements = await _repository.getSettlements(
+      await _recoverPendingReceipts(normalizedWalletId);
+      var creationUnknown = false;
+      final uid = _repository.authenticatedUid;
+      if (uid != null) {
+        try {
+          final pending = await _pendingCreationStore.load(uid, normalizedWalletId);
+          if (pending != null) {
+            final result = await _pendingCreationStore.recover(pending,
+              currentUid: () => _repository.authenticatedUid);
+            creationUnknown = result != 'applied' && result != 'notRequired';
+          }
+        } catch (error) {
+          creationUnknown = true;
+          debugPrint('Criação financeira ainda indeterminada: $error');
+        }
+      }
+      try {
+        final status = await _repository.recoverPendingReconciliation(normalizedWalletId);
+        _reconciliationNotice = creationUnknown || status == 'pending' || status == 'failed'
+            ? 'A transação foi registrada, mas os acertos ainda estão pendentes. Atualize para conferir.'
+            : null;
+      } catch (error) {
+        _reconciliationNotice =
+            'Ainda não foi possível verificar a atualização dos acertos. Atualize para conferir.';
+        debugPrint('Reconciliação de acertos ainda indisponível: $error');
+      }
+      if (_walletId != normalizedWalletId) return;
+      final persisted = await _repository.getSettlements(
         walletId: normalizedWalletId,
       );
+      if (_walletId != normalizedWalletId) return;
+      _applyPersistedSettlements(normalizedWalletId, persisted);
 
       _clearError();
     } catch (error) {
+      if (_confirmedReceipts.keys.any((key) => key.$1 == normalizedWalletId)) {
+        _receiptRefreshNeeded.add(normalizedWalletId);
+      }
       _setError(
         'Não foi possível carregar os acertos. '
         'Tente novamente.',
@@ -303,9 +395,11 @@ class BalanceSettlementController extends ChangeNotifier {
     DateTime? confirmedAt,
     String? notes,
   }) async {
-    if (settlement.isSettled) {
+    final key = (wallet.id, settlement.id);
+    if (settlement.isSettled || _confirmedReceipts.containsKey(key)) {
       return true;
     }
+    if (isReceiptUnknown(settlement)) return false;
 
     if (!_canProcessSettlement(settlement)) {
       return false;
@@ -316,7 +410,24 @@ class BalanceSettlementController extends ChangeNotifier {
       true,
     );
 
+    SharedPreferences? store;
+    String? localKey;
+    var submitted = false;
     try {
+      final uid = _repository.authenticatedUid;
+      if (uid == null) throw StateError('Usuário não autenticado.');
+      store = await SharedPreferences.getInstance();
+      localKey = '${_receiptPrefix(uid, wallet.id)}${Uri.encodeComponent(settlement.id)}';
+      if (_repository.authenticatedUid != uid) throw StateError('Sessão alterada.');
+      if (store.containsKey(localKey)) {
+        _unknownReceipts.add(key);
+        return false;
+      }
+      if (!await store.setString(localKey, receiverWalletId.trim())) {
+        throw StateError('Não foi possível guardar a confirmação pendente.');
+      }
+      if (_repository.authenticatedUid != uid) throw StateError('Sessão alterada.');
+      submitted = true;
       final updatedSettlement =
           await _settleBalanceUseCase.confirmReceipt(
             settlement: settlement,
@@ -326,17 +437,41 @@ class BalanceSettlementController extends ChangeNotifier {
             notes: notes,
           );
 
-      _replaceSettlement(updatedSettlement);
+      if (!updatedSettlement.isSettled || updatedSettlement.id != settlement.id || updatedSettlement.walletId != wallet.id) {
+        throw const FormatException('Resposta de confirmação inconclusiva.');
+      }
+      _confirmedReceipts[key] = updatedSettlement;
+      try {
+        await store.remove(localKey);
+      } catch (_) {
+        // A pending marker can safely be reconciled by read after restart.
+      }
+      if (_walletId == null || _walletId == wallet.id) _replaceSettlement(updatedSettlement);
       _clearError();
-
-      await _reloadCurrentWalletSettlements();
+      notifyListeners();
+      try {
+        await _settleBalanceUseCase.synchronizeAfterReceipt(wallet.id);
+        if (_walletId == wallet.id) await loadSettlements(walletId: wallet.id);
+      } catch (error) {
+        _receiptRefreshNeeded.add(wallet.id);
+        debugPrint('Recebimento confirmado; sincronização indisponível: $error');
+      }
 
       return true;
     } catch (error) {
-      _setError(
-        'Não foi possível confirmar o recebimento. '
-        'Tente novamente.',
-      );
+      if (!submitted || _isDefinitiveReceiptRejection(error)) {
+        if (submitted && localKey != null) {
+          try {
+            await store?.remove(localKey);
+          } catch (_) {
+            // Preserve the original rejection if local cleanup fails.
+          }
+        }
+        _setError('Não foi possível confirmar o recebimento. Tente novamente.');
+      } else {
+        _unknownReceipts.add(key);
+        _clearError();
+      }
 
       debugPrint(
         'Erro ao confirmar recebimento do acerto: $error',
@@ -349,6 +484,26 @@ class BalanceSettlementController extends ChangeNotifier {
         false,
       );
     }
+  }
+
+  bool _isDefinitiveReceiptRejection(Object error) =>
+      error is ArgumentError || error is StateError ||
+      (error is FirebaseFunctionsException && const {
+        'invalid-argument', 'failed-precondition', 'permission-denied',
+        'unauthenticated', 'not-found', 'already-exists',
+      }.contains(error.code));
+
+  void _applyPersistedSettlements(String walletId, List<BalanceSettlementModel> persisted) {
+    final byId = {for (final row in persisted) row.id: row};
+    var confirmedMissing = false;
+    for (final entry in _confirmedReceipts.entries.where((entry) => entry.key.$1 == walletId)) {
+      if (byId[entry.key.$2]?.isSettled != true) {
+        confirmedMissing = true;
+        byId[entry.key.$2] = entry.value;
+      }
+    }
+    if (!confirmedMissing) _receiptRefreshNeeded.remove(walletId);
+    _settlements = byId.values.toList();
   }
 
   Future<bool> hasSettlementTransaction({
@@ -440,9 +595,11 @@ class BalanceSettlementController extends ChangeNotifier {
     }
 
     try {
-      _settlements = await _repository.getSettlements(
+      final persisted = await _repository.getSettlements(
         walletId: currentWalletId,
       );
+      if (_walletId != currentWalletId) return;
+      _applyPersistedSettlements(currentWalletId, persisted);
 
       _clearError();
       notifyListeners();

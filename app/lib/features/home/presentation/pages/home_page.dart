@@ -22,6 +22,7 @@ import '../../../consumption/data/repositories/firestore_consumption_event_repos
 import '../../../consumption/domain/interactions/consumption_interaction.dart';
 import '../../../household_routines/domain/services/household_scope_id.dart';
 import '../../../goals/presentation/pages/savings_goals_page.dart';
+import '../../../goals/domain/models/savings_goal.dart';
 import '../../../household_routines/presentation/controllers/household_routines_controller.dart';
 import '../../../household_routines/presentation/pages/household_routines_hub_page.dart';
 import '../../../receipt_scanner/domain/models/receipt_transaction_draft.dart';
@@ -37,6 +38,7 @@ import '../../../transactions/presentation/pages/registered_products_page.dart';
 import '../../../wallet/presentation/pages/credit_cards_page.dart';
 import '../../data/repositories/wallet_repository.dart';
 import '../../../wallet/presentation/wallet_details_navigation.dart';
+import '../../../wallet/presentation/controllers/wallet_details_controller.dart';
 import '../../../settings/presentation/pages/orbit_settings_page.dart';
 import '../../../auth/data/repositories/user_repository.dart';
 import '../../data/models/partner_invite_model.dart';
@@ -92,6 +94,8 @@ class HomePage extends StatefulWidget {
   final PurchaseController purchaseController;
   final ProductRepository productRepository;
   final HouseholdRoutinesController householdRoutinesController;
+  final Future<List<SavingsGoal>> Function(String)? walletGoalsLoader;
+  final Future<WalletDetailsData> Function(WalletModel)? walletDetailsDataLoader;
 
   const HomePage({
     super.key,
@@ -101,6 +105,8 @@ class HomePage extends StatefulWidget {
     required this.purchaseController,
     required this.productRepository,
     required this.householdRoutinesController,
+    this.walletGoalsLoader,
+    this.walletDetailsDataLoader,
   });
 
   @override
@@ -280,8 +286,8 @@ class _HomePageState extends State<HomePage> {
 
     String? partnerName;
     String? partnerPhotoUrl;
-    if (partnerId != null) {
-      final profiles = await UserRepository().getUserProfileSummaries([
+    if (partnerId != null && sharedWallet != null) {
+      final profiles = await UserRepository().getWalletProfileSummaries(sharedWallet, [
         partnerId,
       ]);
       final profile = profiles[partnerId];
@@ -587,6 +593,8 @@ class _HomePageState extends State<HomePage> {
       currentUserId: controller.user?.uid,
       onAdd: () => _openNewTransactionPage(),
       onRoutines: _openHouseholdRoutinesPage,
+      goalsLoader: widget.walletGoalsLoader,
+      dataLoader: widget.walletDetailsDataLoader,
     );
     if (mounted) await _loadHome();
   }
@@ -847,6 +855,8 @@ class _HomePageState extends State<HomePage> {
         currentUserId: controller.user?.uid,
         onAdd: () => _openNewTransactionPage(),
         onRoutines: _openHouseholdRoutinesPage,
+        goalsLoader: widget.walletGoalsLoader,
+        dataLoader: widget.walletDetailsDataLoader,
       );
       if (mounted) await _loadHome();
     }
@@ -1288,6 +1298,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _refreshVersion++;
+    _orbitAiController?.dispose();
     _scrollController.dispose();
     transactionController.dispose();
     orbitController.dispose();

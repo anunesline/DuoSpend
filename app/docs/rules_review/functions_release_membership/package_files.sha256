@@ -1,0 +1,12 @@
+4d56952b0fb13bf8f9b6c13a6d4c34a075bac3af447636a1df4335d7576e2f97 *./.gitignore
+2f0f432b387e302ad78bc0f8cb238f66879062c5f77f49252251a1bfdc585fb9 *./card-access.js
+dd8cc583517f186e3e6f9975da2aa203e22a79ab7cccfe01bde85af2ceed36e7 *./index.js
+cc22bc47e18c8d1b35b8de813c00accf350cac230cd18a14dd4251bd39016424 *./membership.js
+5034dfbf4049c2685c7074a9d0d2459fe7f28772d72c5d9b9c0f5b7ad545bb2e *./package-lock.json
+cabaaf7f7ed18cdba27d4bed8067c6be419ba478ebceb1b86f50def1d5f1f4d4 *./package.json
+a6550cef571593266b48c4de67f6738bb081b723e86b35fc420668f34c324005 *./test/card-access.test.js
+23cda34d138cfed08c133fdb68b8af8019ba42d58aebde240bd6dc9e4f4a9e1f *./test/invite-callable.e2e.test.js
+1f6e1c162e6af6eddf90416132d97a816bc2be7d56e77fbb8ff517d31c4744f9 *./test/invite.test.js
+44d8abb7b6d4d6574dc254f05fad0344f52aa44a9ea3575c148cb2e6403837d5 *./test/membership-goals.test.js
+f6f27ae1ad5feae55a91d110d6e56108da90168bc9e009e520e318d119f55d7e *./test/membership.test.js
+299b0e694a9ba3b58d7efa122ee869a328d657c427b7415df68c56be5f72db5a *./test/moderation.test.js

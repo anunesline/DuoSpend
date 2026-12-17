@@ -1,0 +1,89 @@
+i  emulators: Starting emulators: auth, functions, firestore
+i  emulators: Detected demo project ID "demo-orbit-security", emulated services will use a demo configuration and attempts to access non-emulated services for this project will fail.
+i  firestore: Firestore Emulator logging to firestore-debug.log
++  firestore: Firestore Emulator was started in standard edition.
++  firestore: Firestore Emulator UI websocket is running on 9150.
+i  functions: Watching "D:\2026\Saturn\APP\DuoSpend\app\functions" for Cloud Functions...
+!  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory.
+!  functions: Please note that there will be breaking changes when you upgrade.
+!  functions: Your requested "node" version "20" doesn't match your global version "24". Using node@24 from host.
+Serving at port 8001
+
+!!  functions: Failed to load function definition from source: FirebaseError: User code failed to load. Cannot determine backend specification. Timeout after 10000. See https://firebase.google.com/docs/functions/tips#avoid_deployment_timeouts_during_initialization'
+i  Running script: node functions/test/a02-android-fixture.js && node functions/test/run-a02-android-smoke.js
+A02 Android: candidate D:\2026\Saturn\APP\DuoSpend\app\firestore.rules.interim-v2 7c8c745f543ced4d0e3bd0bc7efd379356bac5959035131601aa21c044f282c1
+A02 device emulator-5554 VIRTUAL (AVD) model=sdk_gphone16k_x86_64
+A02 APK manifest verified before installation: no FirebaseInitProvider
+Performing Streamed Install
+Success
+Starting: Intent { cmp=com.example.app.debug/com.example.app.MainActivity }
+Status: timeout
+LaunchState: UNKNOWN (-1)
+Activity: com.example.app.debug/com.example.app.MainActivity
+WaitTime: 32385
+Complete
+A02 Android pid 5126
+Error: --------- beginning of main
+12-16 15:09:56.159  5126  5189 I flutter : [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(104)] Using the Impeller rendering backend (OpenGLES).
+12-16 15:09:56.408  5126  5197 I flutter : The Dart VM service is listening on http://127.0.0.1:41305/EeGgaQgYxdQ=/
+12-16 15:09:58.253  5126  5126 I flutter : 00:00 +0: A02 Android: bootstrap, privacidade Solo e fluxos financeiros Solo e Nós
+12-16 15:10:06.533  5126  5126 I flutter : ══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+12-16 15:10:06.533  5126  5126 I flutter : The following FormatException was thrown running a test:
+12-16 15:10:06.533  5126  5126 I flutter : Unexpected character (at character 1)
+12-16 15:10:06.533  5126  5126 I flutter : Function us-central1-bootstrapUserAccount does not exist, valid functions a...
+12-16 15:10:06.533  5126  5126 I flutter : ^
+12-16 15:10:06.534  5126  5126 I flutter : 
+12-16 15:10:06.534  5126  5126 I flutter : When the exception was thrown, this was the stack:
+12-16 15:10:06.534  5126  5126 I flutter : #0      _ChunkedJsonParser.fail (dart:convert-patch/convert_patch.dart:1467:5)
+12-16 15:10:06.534  5126  5126 I flutter : #1      _ChunkedJsonParser.parseNumber (dart:convert-patch/convert_patch.dart:1333:9)
+12-16 15:10:06.534  5126  5126 I flutter : #2      _ChunkedJsonParser.parse (dart:convert-patch/convert_patch.dart:935:22)
+12-16 15:10:06.534  5126  5126 I flutter : #3      _parseJson (dart:convert-patch/convert_patch.dart:35:10)
+12-16 15:10:06.534  5126  5126 I flutter : #4      JsonDecoder.convert (dart:convert/json.dart:640:36)
+12-16 15:10:06.534  5126  5126 I flutter : #5      JsonCodec.decode (dart:convert/json.dart:219:41)
+12-16 15:10:06.534  5126  5126 I flutter : #6      jsonDecode (dart:convert/json.dart:160:12)
+12-16 15:10:06.534  5126  5126 I flutter : #7      main.<anonymous closure>.invoke (file:///D:/2026/Saturn/APP/DuoSpend/app/integration_test/a02_candidate_android_test.dart:74:20)
+12-16 15:10:06.534  5126  5126 I flutter : <asynchronous suspension>
+12-16 15:10:06.534  5126  5126 I flutter : #8      main.<anonymous closure>.bootstrap (file:///D:/2026/Saturn/APP/DuoSpend/app/integration_test/a02_candidate_android_test.dart:91:14)
+12-16 15:10:06.534  5126  5126 I flutter : <asynchronous suspension>
+12-16 15:10:06.534  5126  5126 I flutter : #9      main.<anonymous closure> (file:///D:/2026/Saturn/APP/DuoSpend/app/integration_test/a02_candidate_android_test.dart:94:5)
+12-16 15:10:06.534  5126  5126 I flutter : <asynchronous suspension>
+12-16 15:10:06.534  5126  5126 I flutter : #10     testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:192:15)
+12-16 15:10:06.534  5126  5126 I flutter : <asynchronous suspension>
+12-16 15:10:06.534  5126  5126 I flutter : #11     TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1952:5)
+12-16 15:10:06.534  5126  5126 I flutter : <asynchronous suspension>
+12-16 15:10:06.534  5126  5126 I flutter : #12     TestWidgetsFlutterBinding._createTestCompletionHandler.<anonymous closure> (package:flutter_test/src/binding.dart:1706:12)
+12-16 15:10:06.534  5126  5126 I flutter : <asynchronous suspension>
+12-16 15:10:06.535  5126  5126 I flutter : 
+12-16 15:10:06.535  5126  5126 I flutter : The test description was:
+12-16 15:10:06.535  5126  5126 I flutter :   A02 Android: bootstrap, privacidade Solo e fluxos financeiros Solo e Nós
+12-16 15:10:06.535  5126  5126 I flutter : ════════════════════════════════════════════════════════════════════════════════════════════════════
+12-16 15:10:06.543  5126  5126 I flutter : 00:08 +0: A02 Android: bootstrap, privacidade Solo e fluxos financeiros Solo e Nós [E]
+12-16 15:10:06.545  5126  5126 I flutter :   Test failed. See exception logs above.
+12-16 15:10:06.545  5126  5126 I flutter :   The test description was: A02 Android: bootstrap, privacidade Solo e fluxos financeiros Solo e Nós
+12-16 15:10:06.546  5126  5126 I flutter :   
+12-16 15:10:06.564  5126  5126 I flutter : 00:08 +0 -1: (tearDownAll)
+12-16 15:10:06.583  5126  5126 I flutter : 00:08 +1 -1: Some tests failed.
+
+
+    at main (D:\2026\Saturn\APP\DuoSpend\app\functions\test\run-a02-android-smoke.js:65:15)
+    at Object.<anonymous> (D:\2026\Saturn\APP\DuoSpend\app\functions\test\run-a02-android-smoke.js:83:1)
+    at Module._compile (node:internal/modules/cjs/loader:1854:14)
+    at Object..js (node:internal/modules/cjs/loader:1985:10)
+    at Module.load (node:internal/modules/cjs/loader:1577:32)
+    at Module._load (node:internal/modules/cjs/loader:1379:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:255:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47
+!  Script exited unsuccessfully (code 1)
+i  emulators: Shutting down emulators.
+i  functions: Stopping Functions Emulator
+i  firestore: Stopping Firestore Emulator
+!  Firestore Emulator has exited upon receiving signal: SIGINT
+i  auth: Stopping Authentication Emulator
+i  eventarc: Stopping Eventarc Emulator
+i  tasks: Stopping Cloud Tasks Emulator
+i  hub: Stopping emulator hub
+i  logging: Stopping Logging Emulator
+
+Error: Script "node functions/test/a02-android-fixture.js && node functions/test/run-a02-android-smoke.js" exited with code 1
+exit 1

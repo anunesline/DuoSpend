@@ -1,5 +1,4 @@
 import 'package:app/features/goals/data/models/savings_goal_model.dart';
-import 'package:app/features/goals/data/repositories/savings_goal_repository.dart';
 import 'package:app/features/goals/domain/models/savings_goal.dart';
 import 'package:app/features/goals/presentation/pages/savings_goals_page.dart';
 import 'package:app/features/home/data/models/wallet_model.dart';
@@ -7,6 +6,8 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/fake_goal_listing.dart';
 
 void main() {
   final now = DateTime(2026, 10, 3);
@@ -49,7 +50,7 @@ void main() {
     tester,
   ) async {
     final firestore = FakeFirebaseFirestore();
-    final repository = SavingsGoalRepository(
+    final repository = fakeGoalListingRepository(
       firestore: firestore,
       auth: MockFirebaseAuth(mockUser: MockUser(uid: 'aline'), signedIn: true),
     );
@@ -117,7 +118,7 @@ void main() {
     'ações do card não dão edição/arquivamento a membro sem autoria',
     (tester) async {
       final firestore = FakeFirebaseFirestore();
-      final repository = SavingsGoalRepository(
+      final repository = fakeGoalListingRepository(
         firestore: firestore,
         auth: MockFirebaseAuth(
           mockUser: MockUser(uid: 'matheus'),
@@ -168,7 +169,7 @@ void main() {
     tester,
   ) async {
     final firestore = FakeFirebaseFirestore();
-    final repository = SavingsGoalRepository(
+    final repository = fakeGoalListingRepository(
       firestore: firestore,
       auth: MockFirebaseAuth(mockUser: MockUser(uid: 'aline'), signedIn: true),
     );

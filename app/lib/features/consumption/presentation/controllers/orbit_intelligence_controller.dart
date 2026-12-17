@@ -82,6 +82,13 @@ class OrbitIntelligenceController extends ChangeNotifier {
   List<OrbitIntelligenceItem> _centralItems = const [];
   final Map<String, OrbitPersonalityRenderResult> _rendered = {};
   final Set<String> _presented = {};
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 
   List<OrbitIntelligenceEntry> get actions =>
       entries
@@ -206,12 +213,14 @@ class OrbitIntelligenceController extends ChangeNotifier {
   );
 
   Future<void> load() async {
+    if (_disposed) return;
     isLoading = true;
     errorMessage = null;
     notifyListeners();
     try {
       final referenceAt = DateTime.now();
       await products.initialize(userId: userId);
+      if (_disposed) return;
       final results = <OrbitIntelligenceEntry>[];
       for (final product in products.search('')) {
         final metrics = await products.getPurchaseMetrics(
@@ -219,10 +228,12 @@ class OrbitIntelligenceController extends ChangeNotifier {
           productId: product.id,
           scopeId: scopeId,
         );
+        if (_disposed) return;
         final events = await _events.getByScopeAndProduct(
           scopeId: scopeId,
           productId: product.id,
         );
+        if (_disposed) return;
         final result = engine.analyze(
           productId: product.id,
           scopeId: scopeId,
@@ -242,14 +253,18 @@ class OrbitIntelligenceController extends ChangeNotifier {
       entries = List.unmodifiable(results);
       final wallet = await (_walletRepository ?? WalletRepository())
           .getHomeWallet();
+      if (_disposed) return;
       if (wallet != null && _scopeMatchesWallet(wallet)) {
         final transactions =
             await (_transactionRepository ?? TransactionRepository())
                 .getTransactionsByWallet(wallet.id, wallet: wallet);
+        if (_disposed) return;
         final budgets = await (_budgetRepository ?? BudgetRepository())
             .getByWallet(wallet: wallet);
+        if (_disposed) return;
         final creditCards =
             await (_creditCardRepository ?? CreditCardRepository()).getCards();
+        if (_disposed) return;
         final invoiceSources = <FinancialCardInvoiceSource>[];
         final cardsForWallet = creditCards.where(
           (card) => card.walletId == wallet.id,
@@ -258,6 +273,7 @@ class OrbitIntelligenceController extends ChangeNotifier {
           final invoices =
               await (_creditCardRepository ?? CreditCardRepository())
                   .getInvoices(cardId: card.id);
+          if (_disposed) return;
           invoiceSources.addAll(
             invoices.map(
               (invoice) => FinancialCardInvoiceSource(
@@ -278,11 +294,16 @@ class OrbitIntelligenceController extends ChangeNotifier {
         financialSignals = const [];
       }
       await _rebuildCentralItems();
+      if (_disposed) return;
     } catch (_) {
-      errorMessage = 'Não foi possível carregar a inteligência do Orbit.';
+      if (!_disposed) {
+        errorMessage = 'Não foi possível carregar a inteligência do Orbit.';
+      }
     } finally {
-      isLoading = false;
-      notifyListeners();
+      if (!_disposed) {
+        isLoading = false;
+        notifyListeners();
+      }
     }
   }
 

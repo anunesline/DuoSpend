@@ -5,6 +5,7 @@ import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 
 import 'package:app/features/home/data/models/credit_card_invoice_model.dart';
 import 'package:app/features/home/data/models/credit_card_model.dart';
+import 'package:app/features/home/data/models/shared_card_invoice_summary.dart';
 import 'package:app/features/home/data/models/wallet_model.dart';
 import 'package:app/features/home/data/repositories/credit_card_repository.dart';
 import 'package:app/features/wallet/presentation/controllers/credit_card_controller.dart';
@@ -12,10 +13,13 @@ import 'package:app/features/wallet/presentation/pages/credit_cards_page.dart';
 import 'package:app/features/transactions/data/models/transaction_model.dart';
 
 class _FakeCardRepository extends CreditCardRepository {
-  _FakeCardRepository(this.cards)
-    : super(firestore: FakeFirebaseFirestore(), auth: MockFirebaseAuth());
+  _FakeCardRepository(this.cards, {String viewerId = 'user-1'})
+    : super(firestore: FakeFirebaseFirestore(), auth: _authFor(viewerId));
 
   List<CreditCardModel> cards;
+  int invoiceReads = 0;
+  int purchaseReads = 0;
+  int summaryReads = 0;
 
   @override
   Future<List<CreditCardModel>> getCards() async => cards;
@@ -23,13 +27,28 @@ class _FakeCardRepository extends CreditCardRepository {
   @override
   Future<List<CreditCardInvoiceModel>> getInvoices({
     required String cardId,
-  }) async => const [];
+  }) async {
+    invoiceReads++;
+    return const [];
+  }
+
+  @override
+  Future<List<SharedCardInvoiceSummary>> getSharedInvoiceSummaries({
+    required String cardId,
+  }) async {
+    summaryReads++;
+    return [SharedCardInvoiceSummary(total: 12,
+      dueDate: DateTime.utc(2026, 12, 20), status: 'open')];
+  }
 
   @override
   Future<List<TransactionModel>> getCardPurchases({
     required String cardId,
     WalletModel? transactionWallet,
-  }) async => const [];
+  }) async {
+    purchaseReads++;
+    return const [];
+  }
 
   @override
   Future<CreditCardModel> updateCard({required CreditCardModel card}) async =>
@@ -70,10 +89,49 @@ Future<CreditCardRepository> _repositoryWithWallet(
   } else {
     await firestore.collection('wallets').doc(walletId).set(walletData);
   }
-  return CreditCardRepository(firestore: firestore, auth: _authFor('user-1'));
+  return CreditCardRepository(
+    firestore: firestore,
+    auth: _authFor('user-1'),
+    callable: (name, payload) async {
+      expect(name, 'updateCreditCardDetails');
+      expect(payload['walletId'], walletId);
+      expect(payload.containsKey('ownerMemberId'), isFalse);
+      if (walletData['type'] == 'shared') {
+        throw StateError('Selecione uma carteira individual.');
+      }
+      return {
+        'card': {...payload, 'id': payload['cardId'], 'ownerMemberId': 'user-1'},
+      };
+    },
+  );
 }
 
 void main() {
+  testWidgets('membro vê somente resumo, sem carregar fatura ou compras', (tester) async {
+    const card = CreditCardModel(id: 'shared-card', ownerMemberId: 'owner',
+      name: 'Cartão Nós', sharedWithHousehold: true, closingDay: 10, dueDay: 20);
+    final repository = _FakeCardRepository([card], viewerId: 'member');
+    final controller = CreditCardController(repository: repository,
+      loadWallets: () async => const []);
+    await tester.pumpWidget(MaterialApp(home: CreditCardsPage(
+      individualWallets: const [], controller: controller)));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('resumo da fatura disponível'), findsOneWidget);
+    expect(find.text('Fatura atual'), findsNothing);
+    await tester.tap(find.text('Cartão Nós'));
+    await tester.pumpAndSettle();
+    expect(find.text('Resumo do cartão compartilhado'), findsOneWidget);
+    expect(find.text('Resumo das faturas'), findsOneWidget);
+    expect(find.textContaining('12,00'), findsWidgets);
+    expect(find.text('Status: Em aberto'), findsOneWidget);
+    expect(find.text('Compras recentes'), findsNothing);
+    expect(find.text('Ver detalhes da fatura'), findsNothing);
+    expect(find.text('Informar valor atual da fatura'), findsNothing);
+    expect(repository.summaryReads, 1);
+    expect(repository.invoiceReads, 0);
+    expect(repository.purchaseReads, 0);
+  });
+
   testWidgets('abre detalhe de cartão sem carteira', (tester) async {
     final card = const CreditCardModel(
       id: 'card-1',

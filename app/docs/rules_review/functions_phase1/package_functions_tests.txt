@@ -1,0 +1,80 @@
+=== npm test (exit 0)
+
+> test
+> node --test test/moderation.test.js test/invite.test.js test/card-access.test.js test/membership.test.js test/membership-goals.test.js
+
+✔ reconciles owner and household access idempotently (11730.659ms)
+✔ requires backend administrator and ignores arbitrary destination identity (44.9678ms)
+✔ revokes household access when sharing or membership is removed (264.54ms)
+✔ does not create household access for incomplete or inconsistent data (174.8416ms)
+✔ inactivated card retains projection for history without granting payment authority (121.0067ms)
+✔ concurrent reconciliation converges to one deterministic projection per identity (3048.6061ms)
+✔ titular links a legitimate shared wallet atomically and preserves financial fields (107.9137ms)
+✔ non-owner, individual wallet, third-party wallet, and mismatched wallet are rejected (106.9431ms)
+✔ one household link is enforced and repeated activation is idempotent (218.0479ms)
+✔ disabling sharing revokes household access but preserves owner and financial fields (182.4398ms)
+✔ accepts a pending invite atomically for the verified recipient (5881.0708ms)
+✔ accepting an invite reconciles cards explicitly linked to that household wallet (2005.8702ms)
+✔ rejects a third party and leaves both documents unchanged (64.8328ms)
+✔ rejects an unverified recipient (19.0377ms)
+✔ repeated acceptance is idempotent (163.8325ms)
+✔ already-member acceptance does not duplicate the member (122.7003ms)
+GOALS_EVIDENCE|gw-remove|removed list=gw-remove-other-goal,gw-remove-solo-partner|owner list=gw-remove-casa-a,gw-remove-casa-b,gw-remove-solo-owner
+✔ removal takes the member out of the shared goals only, keeping progress and history (6205.1401ms)
+GOALS_EVIDENCE|gw-leave|removed list=gw-leave-other-goal,gw-leave-solo-partner|owner list=gw-leave-casa-a,gw-leave-casa-b,gw-leave-solo-owner
+✔ voluntary leave detaches the leaving member from the shared goals (476.5078ms)
+GOALS_EVIDENCE|gw-repeat|removed list=gw-repeat-other-goal,gw-repeat-solo-partner|owner list=gw-repeat-casa-a,gw-repeat-casa-b,gw-repeat-solo-owner
+✔ repeating the removal is a no-op (643.9889ms)
+GOALS_EVIDENCE|gw-concurrent|removed list=gw-concurrent-other-goal,gw-concurrent-solo-partner|owner list=gw-concurrent-casa-a,gw-concurrent-casa-b,gw-concurrent-solo-owner
+✔ concurrent removals converge (3585.7433ms)
+GOALS_EVIDENCE|gw-fail|after crash: wallet, goals and household unchanged
+GOALS_EVIDENCE|gw-fail|removed list=gw-fail-other-goal,gw-fail-solo-partner|owner list=gw-fail-casa-a,gw-fail-casa-b,gw-fail-solo-owner
+✔ a failure in the middle leaves everything as it was; the retry completes (498.2783ms)
+GOALS_EVIDENCE|gw-legacy|removed list=gw-legacy-other-goal,gw-legacy-solo-partner|owner list=gw-legacy-casa-a,gw-legacy-casa-b,gw-legacy-solo-owner
+✔ a member removed before this change is detached on the next removal call (434.7103ms)
+✔ callers without rights change nothing in goals (2041.8006ms)
+✔ the goal the removed member created now has the owner as responsible (144.3823ms)
+✔ voluntary exit removes only the authenticated non-owner and revokes card access (10781.9012ms)
+✔ owner may remove a persisted partner but cannot remove owner or third party (401.9227ms)
+✔ non-owner cannot remove a partner and repeated removal is idempotent (311.8615ms)
+✔ owner voluntary exit and reset/dissolution are not silently treated as removal (136.8487ms)
+✔ concurrent removals converge without restoring membership (2810.5785ms)
+✔ materialização remove dados financeiros e privados (3.4688ms)
+✔ identidade inválida é rejeitada (1.3399ms)
+ℹ tests 31
+ℹ suites 0
+ℹ pass 31
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 17190.2606
+
+=== npm run test:e2e (exit 0)
+
+> test:e2e
+> node --test test/invite-callable.e2e.test.js test/card-sharing-callable.e2e.test.js test/financial-reversal.e2e.test.js
+
+✔ titular ativa, repete e desativa compartilhamento preservando dados financeiros (33446.8618ms)
+✔ não titular, carteira inválida e carteira de terceiro são rejeitados sem mutação (360.2367ms)
+✔ carteira individual ou inexistente não ativa compartilhamento (306.2394ms)
+✔ reverses a settled expense, preserves the original and records one reversal (33173.7772ms)
+✔ reverses a settled income by debiting the original source (228.5918ms)
+✔ a repeated reversal is idempotent and never changes the balance twice (250.6018ms)
+✔ rejects a pending transaction without changing its wallet (202.548ms)
+✔ only the original payer can reverse the transaction (231.8468ms)
+✔ rejects generic reversal for credit-card purchases (112.0221ms)
+✔ reverses a transaction stored in a shared wallet while crediting its original individual source (187.4899ms)
+✔ real Auth token reaches callable and atomically accepts invite (33057.4478ms)
+✔ third party and divergent email are rejected by the real callable (403.823ms)
+✔ unverified email, cancelled and declined invites are rejected (324.5137ms)
+✔ repeat, existing member, missing wallet and owner mismatch are handled (555.4483ms)
+✔ two simultaneous calls produce one membership and one accepted state (5256.5631ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 40892.0332

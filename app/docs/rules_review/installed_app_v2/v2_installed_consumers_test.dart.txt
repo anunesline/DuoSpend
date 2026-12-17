@@ -1,0 +1,140 @@
+// Scratch harness (outside the repository): runs the INSTALLED app code
+// (006f8aa0, unmodified lib/) on Android against the demo emulators loaded
+// with firestore.rules.interim-v2. Never touches saturnduospend.
+import 'package:app/core/di/app_dependency_container.dart';
+import 'package:app/features/home/data/repositories/wallet_repository.dart';
+import 'package:app/features/transactions/presentation/pages/new_transaction_page.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+
+const host = '10.0.2.2';
+const projectId = 'demo-orbit-security';
+
+List<String> visibleTexts() => find.byType(Text).evaluate()
+    .map((element) => (element.widget as Text).data)
+    .whereType<String>()
+    .where((text) => text.trim().isNotEmpty)
+    .toList();
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('V2 installed app: Solo transaction without legacy consumer profile', (tester) async {
+    expect(const bool.fromEnvironment('ORBIT_EMULATOR_ONLY'), isTrue);
+    final app = await Firebase.initializeApp(
+      options: const FirebaseOptions(
+        apiKey: 'demo-orbit-security-key',
+        appId: '1:000000000000:android:0000000000000a02',
+        messagingSenderId: '000000000000',
+        projectId: projectId,
+      ),
+    );
+    expect(app.options.projectId, projectId);
+    expect(Firebase.apps.length, 1);
+    await FirebaseAuth.instance.useAuthEmulator(host, 9099);
+    FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
+    FirebaseFunctions.instanceFor(region: 'us-central1').useFunctionsEmulator(host, 5001);
+    await initializeDateFormatting('pt_BR');
+    final db = FirebaseFirestore.instance;
+
+    // Direct rule checks with the installed app's own query shapes.
+    await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: 'owner@v2.example.test', password: 'OrbitV2Local!');
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+    Future<String> outcome(Future<void> Function() run) async {
+      try { await run(); return 'ALLOWED'; } on FirebaseException catch (e) { return e.code; }
+    }
+    debugPrint('V2_RULE list principal consumers: ${await outcome(() =>
+        db.collection('consumers').where('walletId', isEqualTo: 'principal').get(const GetOptions(source: Source.server)))}');
+    debugPrint('V2_RULE get principal_owner: ${await outcome(() =>
+        db.collection('consumers').doc('principal_owner').get(const GetOptions(source: Source.server)))}');
+
+    try {
+      final shared = await db.collection('wallets').where('type', isEqualTo: 'shared')
+          .where('memberIds', arrayContains: uid).get();
+      debugPrint('V2_RULE list shared wallets: ALLOWED count=${shared.docs.length}');
+    } on FirebaseException catch (e) {
+      debugPrint('V2_RULE list shared wallets: ${e.code}');
+    }
+    debugPrint('V2_RULE get wallets/v2-shared: ${await outcome(() => db.doc('wallets/v2-shared').get())}');
+    final deps = AppDependencyContainer();
+    final wallets = WalletRepository();
+    final all = await wallets.getUserWallets();
+    final home = await wallets.getHomeWallet();
+    debugPrint('V2_WALLETS ${all.map((w) => '${w.id}:${w.type.value}').join(',')} home=${home?.id}');
+    deps.walletContext.initialize(
+      wallets: all,
+      selectedWallet: home,
+      sharedWalletIds: all.where((w) => w.isShared).map((w) => w.id).toSet(),
+    );
+
+    bool? popped;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
+      body: Center(child: ElevatedButton(
+        onPressed: () async {
+          popped = await Navigator.of(context).push<bool>(MaterialPageRoute(
+            builder: (_) => NewTransactionPage(
+              walletContext: deps.walletContext,
+              walletId: 'principal',
+              consumerController: deps.consumerController,
+              purchaseController: deps.purchaseController,
+              productRepository: deps.productRepository,
+            ),
+          ));
+        },
+        child: const Text('abrir'),
+      )),
+    ))));
+    await tester.tap(find.text('abrir'));
+    for (var i = 0; i < 30; i++) { await tester.pump(const Duration(milliseconds: 200)); }
+    await tester.enterText(find.widgetWithText(TextField, 'Nome da transação'), 'Mercado V2');
+    await tester.enterText(find.byWidgetPredicate((w) =>
+        w is TextField && w.decoration?.hintText == '0,00'), '12,50');
+    await tester.pump();
+    final save = find.text('Salvar');
+    await tester.ensureVisible(save.first);
+    await tester.tap(save.first);
+    final seen = <String>{};
+    final watch = Stopwatch()..start();
+    while (popped == null && watch.elapsed < const Duration(seconds: 120)) {
+      await tester.pump(const Duration(milliseconds: 250));
+      for (final bar in find.byType(SnackBar).evaluate()) {
+        final texts = find.descendant(of: find.byWidget(bar.widget), matching: find.byType(Text))
+            .evaluate().map((e) => (e.widget as Text).data).whereType<String>();
+        seen.addAll(texts);
+      }
+    }
+    debugPrint('V2_SCREEN popped=$popped snackbars=${seen.isEmpty ? 'none' : seen.join(' | ')}');
+    if (popped != true) debugPrint('V2_SCREEN visible=${visibleTexts().take(60).join(' | ')}');
+    debugPrint('V2_CONSUMER_CONTROLLER selected=${deps.consumerController.selectedConsumer?.id} '
+        'error=${deps.consumerController.errorMessage}');
+
+    final saved = await db.collection('users').doc(uid).collection('transactions')
+        .where('description', isEqualTo: 'Mercado V2').get();
+    final rows = saved.docs.map((d) => '${d.id}:consumerId=${d.data()['consumerId']}:value=${d.data()['value']}');
+    debugPrint('V2_TRANSACTION count=${saved.docs.length} ${rows.join(',')}');
+    expect(popped, isTrue);
+    expect(seen, isEmpty);
+    expect(saved.docs.length, 1);
+    expect(saved.docs.single.data()['consumerId'], isNull);
+
+    // Nós: consumers of the shared wallet keep working for members.
+    deps.walletContext.selectWallet('v2-shared');
+    await deps.consumerController.initializeWallet(walletId: 'v2-shared');
+    // The controller may already be initializing after the wallet switch.
+    final sharedWatch = Stopwatch()..start();
+    while (deps.consumerController.consumers.isEmpty && deps.consumerController.errorMessage == null &&
+        sharedWatch.elapsed < const Duration(seconds: 90)) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    debugPrint('V2_SHARED consumers=${deps.consumerController.consumers.map((c) => c.id).join(',')} '
+        'error=${deps.consumerController.errorMessage}');
+    expect(deps.consumerController.consumers, isNotEmpty);
+    debugPrint('V2_INSTALLED_VALIDATED solo_saved_without_consumer=true no_screen_error=true shared_consumers=true');
+  });
+}

@@ -403,7 +403,7 @@ class HouseholdListItemTile extends StatelessWidget {
   }
 
   String _day(DateTime value) =>
-      '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}';
+      '${value.toLocal().day.toString().padLeft(2, '0')}/${value.toLocal().month.toString().padLeft(2, '0')}';
 }
 
 class _ItemsEmpty extends StatelessWidget {

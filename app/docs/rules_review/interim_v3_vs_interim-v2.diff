@@ -1,0 +1,102 @@
+--- firestore.rules.interim-v2	2026-12-15 22:20:24.565642200 -0300
++++ firestore.rules.interim-v3	2026-12-16 19:38:18.784356900 -0300
+@@ -8,6 +8,13 @@
+ // events and user profile documents are readable by any signed-in user.
+ // v2 (2026-12-16): legacy consumers with walletId 'principal' have no owner
+ // and are CLOSED to clients (production had 0 such documents on 2026-12-16).
++// v3 (2026-12-16, NOT published): a member removed from a household loses
++// access to that household's data once the backend has recorded the removal
++// in households/{scopeId} (status 'closed'); remaining wallet members keep it.
++// v3 also lets a list item be read by members of its list's scope, because
++// the installed app loads the items of a list by listId only.
++// v3 also ties a savings goal of a shared wallet to the wallet's current
++// members: a removed member can no longer get, change or delete it.
+ service cloud.firestore {
+   match /databases/{database}/documents {
+     function signedIn() { return request.auth != null; }
+@@ -21,13 +28,27 @@
+         && exists(/databases/$(database)/documents/wallets/$(walletId))
+         && memberOfData(get(/databases/$(database)/documents/wallets/$(walletId)).data);
+     }
++    // v3: households/{scopeId}, written only by the backend (invite accepted,
++    // member removed), has the final say when it exists: 'active' -> listed
++    // members; 'closed' -> members still in its wallet. Without that document
++    // (the installed app never writes it) the id itself decides, as in v2.
++    function householdStillMember(scopeId) {
++      let path = /databases/$(database)/documents/households/$(scopeId);
++      return !exists(path)
++        || (get(path).data.get('status', '') == 'active'
++          && request.auth.uid in get(path).data.get('memberIds', []))
++        || (get(path).data.get('status', '') == 'closed'
++          && walletMember(get(path).data.get('walletId', '')));
++    }
+     // Household data: 'user:<uid>' (Solo), 'household:<a>|<b>' (members are
+-    // in the id itself), or legacy scopes (bare uid or a wallet id).
++    // in the id itself, see householdStillMember), or legacy scopes (bare uid
++    // or a wallet id).
+     function scopeMember(scopeId) {
+       return signedIn() && scopeId is string && (
+         scopeId == 'user:' + request.auth.uid
+         || scopeId == request.auth.uid
+-        || (scopeId.matches('^household:.+') && request.auth.uid in scopeId.split(':')[1].split('[|]'))
++        || (scopeId.matches('^household:.+') && request.auth.uid in scopeId.split(':')[1].split('[|]')
++          && householdStillMember(scopeId))
+         || (!scopeId.matches('^(user|household):.*') && walletMember(scopeId)));
+     }
+     // Direct field access so that scope-filtered queries can be proven.
+@@ -89,14 +110,22 @@
+       return signedIn() && (data.get('createdByUserId', '') == request.auth.uid
+         || (data.get('memberIds', null) is list && request.auth.uid in data.get('memberIds', [])));
+     }
++    // v3: a goal whose walletId is a top-level (shared) wallet also requires
++    // current membership of that wallet; Solo goals ('principal') unchanged.
++    function goalAccess(data) {
++      let walletId = data.get('walletId', '');
++      return goalMember(data) && (!(walletId is string && walletId.size() > 0
++          && exists(/databases/$(database)/documents/wallets/$(walletId)))
++        || walletMember(walletId));
++    }
+     match /savingsGoals/{goalId} {
+-      allow get, update, delete: if goalMember(resource.data);
++      allow get, update, delete: if goalAccess(resource.data);
+       allow list: if signedIn() && (request.auth.uid in resource.data.memberIds
+         || resource.data.createdByUserId == request.auth.uid);
+-      allow create: if goalMember(request.resource.data);
++      allow create: if goalAccess(request.resource.data);
+       match /{document=**} {
+         allow read, write: if exists(/databases/$(database)/documents/savingsGoals/$(goalId))
+-          && goalMember(get(/databases/$(database)/documents/savingsGoals/$(goalId)).data);
++          && goalAccess(get(/databases/$(database)/documents/savingsGoals/$(goalId)).data);
+       }
+     }
+ 
+@@ -164,8 +193,16 @@
+       allow create: if scopedCreate();
+       allow update: if scopedUpdate();
+     }
++    // v3: the installed app queries items by listId only; such a read is
++    // allowed when the caller belongs to the scope of that list.
++    function listScopeRead() {
++      let listPath = /databases/$(database)/documents/household_lists/$(resource.data.listId);
++      return resource.data.listId is string && exists(listPath)
++        && scopeMember(get(listPath).data.get('scopeId', null));
++    }
+     match /household_list_items/{docId} {
+-      allow read, delete: if scopedRead();
++      allow read: if scopedRead() || listScopeRead();
++      allow delete: if scopedRead();
+       allow create: if scopedCreate();
+       allow update: if scopedUpdate();
+     }
+@@ -180,7 +217,10 @@
+       allow update, delete: if false;
+     }
+     match /households/{householdId} {
+-      allow read: if memberOfData(resource.data);
++      // v3: a closed household is readable only by members still in its wallet.
++      allow read: if memberOfData(resource.data)
++        && (resource.data.get('status', '') != 'closed'
++          || walletMember(resource.data.get('walletId', '')));
+       allow write: if false;
+     }
+ 

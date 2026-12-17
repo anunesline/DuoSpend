@@ -78,6 +78,14 @@ test('reverses a settled expense, preserves the original and records one reversa
   const user = await createUser();
   const transactionId = `expense-${user.uid}`;
   const refs = await seedSettled({uid: user.uid, transactionId, type: 'expense', value: 125.5});
+  const marker = db.doc(`personalFinancialResets/${user.uid}`);
+  await marker.set({status: 'running'});
+  const blocked = await call(transactionId, 'principal', user.idToken);
+  assert.equal(blocked.body.error?.message, 'personal_financial_reset_in_progress');
+  assert.equal((await refs.sourceRef.get()).data().balance, 1000);
+  assert.equal((await refs.transactionRef.get()).data().financialStatus, 'settled');
+  assert.equal((await db.doc(`financialOperations/${transactionId}:wallet-reversal:v1`).get()).exists, false);
+  await marker.update({status: 'completed'});
   const result = await call(transactionId, 'principal', user.idToken);
   assert.equal(result.http, 200, JSON.stringify(result.body));
   assert.equal(result.body.result.idempotent, false);
@@ -90,6 +98,25 @@ test('reverses a settled expense, preserves the original and records one reversa
   assert.equal(reversal.operationType, 'transactionReversal');
   assert.equal(reversal.direction, 'credit');
   assert.equal(reversal.reversesOperationId, `${transactionId}:wallet-impact:v1`);
+});
+
+test('reset ordering with reversal preserves original history and exact balance', async () => {
+  const {exerciseFinancialResetOrder} = require('./reset-race-fixture');
+  for (const order of ['finance-first', 'reset-first', 'simultaneous']) {
+    const user = await createUser();
+    const id = `reset-reverse-${user.uid}`;
+    const {sourceRef, transactionRef} = await seedSettled({uid: user.uid, transactionId: id});
+    const original = db.doc(`financialOperations/${id}:wallet-impact:v1`);
+    const history = (await original.get()).data();
+    await exerciseFinancialResetOrder({db, user, order, operation: 'reverse',
+      perform: () => call(id, 'principal', user.idToken),
+      verify: async applied => {
+        assert.equal((await sourceRef.get()).data().balance, applied ? 1100 : 1000);
+        assert.equal((await transactionRef.get()).data().financialStatus, applied ? 'reversed' : 'settled');
+        assert.equal((await db.doc(`financialOperations/${id}:wallet-reversal:v1`).get()).exists, applied);
+        assert.deepEqual((await original.get()).data(), history);
+      }});
+  }
 });
 
 test('reverses a settled income by debiting the original source', async () => {
@@ -165,4 +192,39 @@ test('reverses a transaction stored in a shared wallet while crediting its origi
   assert.equal(result.http, 200, JSON.stringify(result.body));
   assert.equal((await refs.sourceRef.get()).data().balance, 1030);
   assert.equal((await refs.transactionRef.get()).data().financialStatus, 'reversed');
+});
+
+test('reverses the current net effect after a financial amendment without mutating its history', async () => {
+  const user = await createUser('amended-reversal');
+  const transactionId = `amended-${user.uid}`;
+  const refs = await seedSettled({uid: user.uid, transactionId, type: 'expense', value: 100});
+  const alternativeId = `alternative-${user.uid}`;
+  const alternativeRef = db.doc(`wallets/${alternativeId}`);
+  await alternativeRef.set({ownerId: user.uid, type: 'individual', balance: 875});
+  await refs.transactionRef.update({
+    value: 125.5,
+    paymentSourceId: alternativeId,
+    financialRevision: 1,
+  });
+  await db.doc(`financialOperations/${transactionId}:financial-amendment:1`).set({
+    operationId: `${transactionId}:financial-amendment:1`,
+    transactionId,
+    operationType: 'financialAmendment',
+    state: 'applied',
+    nextFinancialState: {
+      amountCents: 12550,
+      paymentSourceId: alternativeId,
+    },
+  });
+
+  const result = await call(transactionId, 'principal', user.idToken);
+  assert.equal(result.http, 200, JSON.stringify(result.body));
+  assert.equal((await refs.sourceRef.get()).data().balance, 1000);
+  assert.equal((await alternativeRef.get()).data().balance, 1000.5);
+  assert.equal((await refs.transactionRef.get()).data().financialRevision, 1);
+  const amendment = await db.doc(`financialOperations/${transactionId}:financial-amendment:1`).get();
+  assert.equal(amendment.data().nextFinancialState.amountCents, 12550);
+  const reversal = (await db.doc(`financialOperations/${transactionId}:wallet-reversal:v1`).get()).data();
+  assert.equal(reversal.reversesOperationId, `${transactionId}:financial-amendment:1`);
+  assert.equal(reversal.amountCents, 12550);
 });

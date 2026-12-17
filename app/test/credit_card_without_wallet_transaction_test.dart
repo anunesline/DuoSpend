@@ -14,6 +14,7 @@ import 'package:app/features/transactions/domain/models/payment_method.dart';
 import 'package:app/features/transactions/domain/purchase/services/balance_settlement_synchronizer.dart';
 import 'package:app/features/transactions/domain/services/transaction_maintenance_service.dart';
 import 'package:app/features/transactions/transaction/usecases/create_transaction_usecase.dart';
+import 'support/fake_credit_card_callable.dart';
 
 void main() {
   const userId = 'owner';
@@ -44,6 +45,7 @@ void main() {
     final cardRepository = CreditCardRepository(
       firestore: firestore,
       auth: auth,
+      callable: fakeCreditCardCallable(firestore, ownerId: userId),
     );
     final create = CreateTransactionUseCase(
       transactionRepository: transactionRepository,
@@ -128,18 +130,18 @@ void main() {
           .get();
       expect(persistedTransaction.data()?['createdByUserId'], userId);
 
-      await _maintenance(value).deleteTransaction(result.transaction);
-
-      final restoredCard = await value.cardRepository.getCardById(card.id);
-      final restoredInvoices = await value.cardRepository.getInvoices(
-        cardId: card.id,
+      await expectLater(
+        _maintenance(value).deleteTransaction(result.transaction),
+        throwsStateError,
       );
+      final restoredCard = await value.cardRepository.getCardById(card.id);
+      final restoredInvoices = await value.cardRepository.getInvoices(cardId: card.id);
       final walletAfterDeletion = await value.firestore
           .collection('wallets')
           .doc(value.wallet.id)
           .get();
-      expect(restoredCard?.usedLimit, 0);
-      expect(restoredInvoices, isEmpty);
+      expect(restoredCard?.usedLimit, 25);
+      expect(restoredInvoices.single.total, 25);
       expect(walletAfterDeletion.data()?['balance'], 500);
     },
   );
@@ -172,14 +174,17 @@ void main() {
       expect(invoices, isEmpty);
       expect(walletAfterPurchase.data()?['balance'], 500);
 
-      await _maintenance(value).deleteTransaction(result.transaction);
+      await expectLater(
+        _maintenance(value).deleteTransaction(result.transaction),
+        throwsStateError,
+      );
 
       final restoredCard = await value.cardRepository.getCardById(card.id);
       final walletAfterDeletion = await value.firestore
           .collection('wallets')
           .doc(value.wallet.id)
           .get();
-      expect(restoredCard?.availableBalance, 100);
+      expect(restoredCard?.availableBalance, 75);
       expect(walletAfterDeletion.data()?['balance'], 500);
     },
   );

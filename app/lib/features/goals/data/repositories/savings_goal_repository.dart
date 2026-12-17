@@ -20,10 +20,11 @@ class SavingsGoalRepository {
   SavingsGoalRepository({
     FirebaseFirestore? firestore,
     FirebaseAuth? auth,
-    Future<Map<String, dynamic>> Function(String, Map<String, dynamic>)? callable,
+    this._callable,
   }) : _firestore = firestore ?? FirebaseFirestore.instance,
-       _auth = auth ?? FirebaseAuth.instance,
-       _callable = callable;
+       _auth = auth ?? FirebaseAuth.instance;
+
+  String? get authenticatedUid => _auth.currentUser?.uid.trim();
 
   Future<Map<String, dynamic>> _callFunction(
     String name,
@@ -52,7 +53,7 @@ class SavingsGoalRepository {
         .id;
   }
 
-  Future<void> createGoal({
+  Future<SavingsGoal> createGoal({
     required SavingsGoal goal,
     required WalletModel contextWallet,
   }) async {
@@ -85,8 +86,16 @@ class SavingsGoalRepository {
       updatedAt: DateTime.now(),
     );
 
-    await _goalReference(normalizedGoal.id)
-        .set(SavingsGoalModel.toMap(normalizedGoal));
+    final response = await _callFunction('createSavingsGoal', {
+      'goalId': normalizedGoal.id,
+      'walletId': normalizedGoal.walletId,
+      'name': normalizedGoal.name,
+      'targetAmount': normalizedGoal.targetAmount,
+      'category': normalizedGoal.category.name,
+      'deadline': normalizedGoal.deadline?.toIso8601String(),
+    });
+    if (_requireUserId() != userId) throw StateError('A sessão foi alterada.');
+    return SavingsGoalModel.fromMap(Map<String, dynamic>.from(response['goal'] as Map));
   }
 
   Future<List<SavingsGoal>> getGoalsByWallet(String walletId) async {
@@ -106,30 +115,46 @@ class SavingsGoalRepository {
       return const [];
     }
 
-    final snapshot = await _firestore
-        .collection(_goalsCollection)
-        .where('memberIds', arrayContains: userId)
-        .get();
-
-    final goals =
-        snapshot.docs
-            .map(
-              (document) => SavingsGoalModel.fromMap(
-                document.data(),
-                documentId: document.id,
-              ),
-            )
-            .where((goal) => normalizedWalletIds.contains(goal.walletId))
-            .toList()
-          ..sort((first, second) {
-            if (first.isArchived != second.isArchived) {
-              return first.isArchived ? 1 : -1;
-            }
-
-            return second.updatedAt.compareTo(first.updatedAt);
-          });
+    final pages = await Future.wait(
+      normalizedWalletIds.map((id) => _listWalletGoals(id, userId)),
+    );
+    final goals = pages.expand((page) => page).toList()
+      ..sort((first, second) {
+        if (first.isArchived != second.isArchived) {
+          return first.isArchived ? 1 : -1;
+        }
+        return second.updatedAt.compareTo(first.updatedAt);
+      });
 
     return List.unmodifiable(goals);
+  }
+
+  Future<List<SavingsGoal>> _listWalletGoals(String walletId, String uid) async {
+    final goals = <SavingsGoal>[];
+    final seenCursors = <String>{};
+    String? cursor;
+    do {
+      if (_requireUserId() != uid) throw StateError('A sessão foi alterada.');
+      final response = await _callFunction('listV1SavingsGoals', {
+        'walletId': walletId,
+        'after': ?cursor,
+      });
+      if (_requireUserId() != uid) throw StateError('A sessão foi alterada.');
+      for (final row in response['goals'] as List) {
+        final goal = SavingsGoalModel.fromMap(
+          Map<String, dynamic>.from(row as Map),
+        );
+        if (goal.walletId != walletId || goal.id.isEmpty) {
+          throw StateError('Resposta de metas incompatível com a carteira.');
+        }
+        goals.add(goal);
+      }
+      cursor = response['nextCursor'] as String?;
+      if (cursor != null && (cursor.isEmpty || !seenCursors.add(cursor))) {
+        throw StateError('Cursor inválido na leitura de metas.');
+      }
+    } while (cursor != null);
+    return goals;
   }
 
   Future<SavingsGoal> shareWithWallet({
@@ -140,27 +165,10 @@ class SavingsGoalRepository {
     if (!sharedWallet.isShared || !sharedWallet.hasMember(userId)) {
       throw StateError('Usuário sem acesso à carteira compartilhada.');
     }
-    final reference = _goalReference(goalId.trim());
-    return _firestore.runTransaction((transaction) async {
-      final document = await transaction.get(reference);
-      if (!document.exists || document.data() == null) {
-        throw StateError('Meta não encontrada.');
-      }
-      final goal = SavingsGoalModel.fromMap(
-        document.data()!,
-        documentId: document.id,
-      );
-      if (goal.createdByUserId != userId) {
-        throw StateError('Somente o responsável pela meta pode compartilhá-la.');
-      }
-      final shared = goal.copyWith(
-        walletId: sharedWallet.id,
-        memberIds: sharedWallet.memberIds,
-        updatedAt: DateTime.now(),
-      );
-      transaction.set(reference, SavingsGoalModel.toMap(shared));
-      return shared;
+    final response = await _callFunction('shareSavingsGoal', {
+      'goalId': goalId.trim(), 'walletId': sharedWallet.id,
     });
+    return SavingsGoalModel.fromMap(Map<String, dynamic>.from(response['goal'] as Map));
   }
 
   Future<SavingsGoal?> getGoalById(String goalId) async {
@@ -171,22 +179,9 @@ class SavingsGoalRepository {
       return null;
     }
 
-    final document = await _goalReference(normalizedGoalId).get();
-
-    if (!document.exists || document.data() == null) {
-      return null;
-    }
-
-    final goal = SavingsGoalModel.fromMap(
-      document.data()!,
-      documentId: document.id,
-    );
-
-    if (!goal.hasMember(userId)) {
-      throw StateError('Usuário sem acesso à meta.');
-    }
-
-    return goal;
+    final response = await _callFunction('getSavingsGoal', {'goalId': normalizedGoalId});
+    if (_requireUserId() != userId) throw StateError('A sessão foi alterada.');
+    return SavingsGoalModel.fromMap(Map<String, dynamic>.from(response['goal'] as Map));
   }
 
   Future<List<SavingsGoalMovement>> getMovements({
@@ -199,32 +194,11 @@ class SavingsGoalRepository {
       return const [];
     }
 
-    final goalReference = _goalReference(normalizedGoalId);
-    final goalDocument = await goalReference.get();
-
-    if (!goalDocument.exists || goalDocument.data() == null) {
-      throw StateError('Meta não encontrada.');
-    }
-
-    final goal = SavingsGoalModel.fromMap(
-      goalDocument.data()!,
-      documentId: goalDocument.id,
-    );
-
-    if (!goal.hasMember(userId)) {
-      throw StateError('Usuário sem acesso à meta.');
-    }
-
-    final snapshot = await goalReference.collection(_movementsCollection).get();
-    final movements =
-        snapshot.docs
-            .map(
-              (document) => SavingsGoalMovementModel.fromMap(
-                document.data(),
-                documentId: document.id,
-              ),
-            )
-            .toList()
+    final response = await _callFunction('getSavingsGoalMovements', {'goalId': normalizedGoalId});
+    if (_requireUserId() != userId) throw StateError('A sessão foi alterada.');
+    final movements = (response['movements'] as List)
+        .map((row) => SavingsGoalMovementModel.fromMap(Map<String, dynamic>.from(row as Map)))
+        .toList()
           ..sort(
             (first, second) => second.occurredAt.compareTo(first.occurredAt),
           );
@@ -327,80 +301,13 @@ class SavingsGoalRepository {
       );
     }
 
-    final goalReference = _goalReference(normalizedGoalId);
-    final updateDate = updatedAt ?? DateTime.now();
-    final normalizedDeadline = deadline == null
-        ? null
-        : DateTime(deadline.year, deadline.month, deadline.day);
-
-    return _firestore.runTransaction((transaction) async {
-      final goalDocument = await transaction.get(goalReference);
-
-      if (!goalDocument.exists || goalDocument.data() == null) {
-        throw StateError('Meta não encontrada.');
-      }
-
-      final persistedGoal = SavingsGoalModel.fromMap(
-        goalDocument.data()!,
-        documentId: goalDocument.id,
-      );
-
-      if (!persistedGoal.hasMember(userId)) {
-        throw StateError('Usuário sem acesso à meta.');
-      }
-
-      if (persistedGoal.createdByUserId != userId) {
-        throw StateError('Somente o responsável pela meta pode editá-la.');
-      }
-
-      if (persistedGoal.isArchived) {
-        throw StateError('Metas arquivadas não podem ser editadas.');
-      }
-
-      if (targetAmount < persistedGoal.savedAmount) {
-        throw StateError(
-          'O valor-alvo não pode ser menor que o valor reservado.',
-        );
-      }
-
-      final today = DateTime(updateDate.year, updateDate.month, updateDate.day);
-      final keepsLegacyDeadline =
-          normalizedDeadline != null &&
-          persistedGoal.deadline != null &&
-          normalizedDeadline.year == persistedGoal.deadline!.year &&
-          normalizedDeadline.month == persistedGoal.deadline!.month &&
-          normalizedDeadline.day == persistedGoal.deadline!.day;
-
-      if (normalizedDeadline != null &&
-          normalizedDeadline.isBefore(today) &&
-          !keepsLegacyDeadline) {
-        throw ArgumentError.value(
-          deadline,
-          'deadline',
-          'O prazo da meta não pode estar no passado.',
-        );
-      }
-
-      final updatedGoal = persistedGoal.copyWith(
-        name: normalizedName,
-        targetAmount: targetAmount,
-        category: category,
-        deadline: normalizedDeadline,
-        clearDeadline: normalizedDeadline == null,
-        status: persistedGoal.savedAmount >= targetAmount
-            ? SavingsGoalStatus.completed
-            : SavingsGoalStatus.active,
-        updatedAt: updateDate,
-      );
-
-      transaction.set(
-        goalReference,
-        SavingsGoalModel.toMap(updatedGoal),
-        SetOptions(merge: true),
-      );
-
-      return updatedGoal;
+    final response = await _callFunction('updateSavingsGoalMetadata', {
+      'goalId': normalizedGoalId, 'name': normalizedName,
+      'targetAmount': targetAmount, 'category': category?.name,
+      'deadline': deadline?.toIso8601String(),
     });
+    if (_requireUserId() != userId) throw StateError('A sessão foi alterada.');
+    return SavingsGoalModel.fromMap(Map<String, dynamic>.from(response['goal'] as Map));
   }
 
   Future<SavingsGoal> archive({
@@ -414,50 +321,9 @@ class SavingsGoalRepository {
       throw ArgumentError.value(goalId, 'goalId', 'Informe a meta.');
     }
 
-    final goalReference = _goalReference(normalizedGoalId);
-    final archiveDate = archivedAt ?? DateTime.now();
-
-    return _firestore.runTransaction((transaction) async {
-      final goalDocument = await transaction.get(goalReference);
-
-      if (!goalDocument.exists || goalDocument.data() == null) {
-        throw StateError('Meta não encontrada.');
-      }
-
-      final goal = SavingsGoalModel.fromMap(
-        goalDocument.data()!,
-        documentId: goalDocument.id,
-      );
-
-      if (!goal.hasMember(userId)) {
-        throw StateError('Usuário sem acesso à meta.');
-      }
-
-      if (goal.createdByUserId != userId) {
-        throw StateError('Somente o responsável pela meta pode arquivá-la.');
-      }
-
-      if (goal.isArchived) {
-        return goal;
-      }
-
-      if (goal.savedAmount > 0) {
-        throw StateError('Retire o valor reservado antes de arquivar a meta.');
-      }
-
-      final archivedGoal = goal.copyWith(
-        status: SavingsGoalStatus.archived,
-        updatedAt: archiveDate,
-      );
-
-      transaction.set(
-        goalReference,
-        SavingsGoalModel.toMap(archivedGoal),
-        SetOptions(merge: true),
-      );
-
-      return archivedGoal;
-    });
+    final response = await _callFunction('archiveSavingsGoal', {'goalId': normalizedGoalId});
+    if (_requireUserId() != userId) throw StateError('A sessão foi alterada.');
+    return SavingsGoalModel.fromMap(Map<String, dynamic>.from(response['goal'] as Map));
   }
 
   Future<SavingsGoal> _moveMoney({
@@ -558,11 +424,4 @@ class SavingsGoalRepository {
     return userId;
   }
 
-  double _parseDouble(dynamic value) {
-    if (value is num) {
-      return value.toDouble();
-    }
-
-    return double.tryParse(value?.toString() ?? '') ?? 0;
-  }
 }

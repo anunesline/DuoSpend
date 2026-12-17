@@ -46,8 +46,14 @@ void main() {
     subcategory: 'Outros',
   );
 
-  Future<({FakeFirebaseFirestore firestore, BalanceSettlementSynchronizer synchronizer})>
-      fixture(List<TransactionModel> transactions) async {
+  Future<
+    ({
+      FakeFirebaseFirestore firestore,
+      BalanceSettlementSynchronizer synchronizer,
+      List<String> reconciliationRequests,
+    })
+  >
+  fixture(List<TransactionModel> transactions) async {
     final firestore = FakeFirebaseFirestore();
     final auth = MockFirebaseAuth(
       mockUser: MockUser(uid: aline),
@@ -62,9 +68,15 @@ void main() {
           .doc(transaction.id)
           .set(transaction.toMap());
     }
+    final reconciliationRequests = <String>[];
     return (
       firestore: firestore,
+      reconciliationRequests: reconciliationRequests,
       synchronizer: BalanceSettlementSynchronizer(
+        reconcile: (walletId, sourceKind, sourceKey) async {
+          reconciliationRequests.add('$walletId:$sourceKind:$sourceKey');
+          return {'status': 'applied'};
+        },
         transactionRepository: TransactionRepository(
           firestore: firestore,
           auth: auth,
@@ -105,60 +117,106 @@ void main() {
     expect(result.transfers, isEmpty);
     await data.synchronizer.synchronize(walletId: wallet.id, wallet: wallet);
     expect(
-      (await data.firestore.collection('wallets').doc(wallet.id).collection('settlements').get()).docs,
+      (await data.firestore
+              .collection('wallets')
+              .doc(wallet.id)
+              .collection('settlements')
+              .get())
+          .docs,
       isEmpty,
     );
   });
 
-  test(r'pagamento pelo Matheus gera acerto de R$ 126,63 e é idempotente', () async {
-    final data = await fixture([expense(id: 'paid-by-matheus', payer: matheus)]);
-    final engine = const BalanceEngine().calculate(
-      transactions: [expense(id: 'paid-by-matheus', payer: matheus)],
-      walletId: wallet.id,
-    );
-    expect(engine.transfers.single.fromMemberId, aline);
-    expect(engine.transfers.single.toMemberId, matheus);
-    expect(engine.transfers.single.amount, 126.63);
-    await data.synchronizer.synchronize(walletId: wallet.id, wallet: wallet);
-    await data.synchronizer.synchronize(walletId: wallet.id, wallet: wallet);
-    final settlements = await data.firestore
-        .collection('wallets')
-        .doc(wallet.id)
-        .collection('settlements')
-        .get();
-    expect(settlements.docs, hasLength(1));
-    expect(settlements.docs.single.data()['amount'], 126.63);
-  });
+  test(
+    r'pagamento pelo Matheus envia identidade estável sem projetar no cliente',
+    () async {
+      final data = await fixture([
+        expense(id: 'paid-by-matheus', payer: matheus),
+      ]);
+      final engine = const BalanceEngine().calculate(
+        transactions: [expense(id: 'paid-by-matheus', payer: matheus)],
+        walletId: wallet.id,
+      );
+      expect(engine.transfers.single.fromMemberId, aline);
+      expect(engine.transfers.single.toMemberId, matheus);
+      expect(engine.transfers.single.amount, 126.63);
+      await data.synchronizer.synchronize(walletId: wallet.id, wallet: wallet,
+        sourceKind: 'financial-creation', sourceKey: 'paid-by-matheus');
+      await data.synchronizer.synchronize(walletId: wallet.id, wallet: wallet,
+        sourceKind: 'financial-creation', sourceKey: 'paid-by-matheus');
+      expect(data.reconciliationRequests, [
+        'shared:financial-creation:paid-by-matheus',
+        'shared:financial-creation:paid-by-matheus',
+      ]);
+      final settlements = await data.firestore
+          .collection('wallets')
+          .doc(wallet.id)
+          .collection('settlements')
+          .get();
+      expect(settlements.docs, isEmpty,
+        reason: 'Flutter não pode projetar acertos por escrita direta.');
+    },
+  );
 
-  test('pagamento pela Aline prevalece sobre responsável previsto', () async {
+  test('pagador efetivo prevalece sobre previsto sem escrita cliente', () async {
     final data = await fixture([
       expense(id: 'paid-by-aline', payer: aline, plannedPayer: matheus),
     ]);
-    await data.synchronizer.synchronize(walletId: wallet.id, wallet: wallet);
-    final settlement = (await data.firestore
-            .collection('wallets')
-            .doc(wallet.id)
-            .collection('settlements')
-            .get())
-        .docs
-        .single
-        .data();
-    expect(settlement['fromMemberId'], matheus);
-    expect(settlement['toMemberId'], aline);
-    expect(settlement['amount'], 126.63);
+    await data.synchronizer.synchronize(walletId: wallet.id, wallet: wallet,
+      sourceKind: 'financial-creation', sourceKey: 'paid-by-aline');
+    expect(data.reconciliationRequests, ['shared:financial-creation:paid-by-aline']);
+    final settlements =
+        (await data.firestore
+                .collection('wallets')
+                .doc(wallet.id)
+                .collection('settlements')
+                .get())
+            .docs;
+    expect(settlements, isEmpty);
   });
 
-  test('origem VR não cria segundo débito; acerto usa somente divisão', () async {
-    final data = await fixture([
-      expense(id: 'vr-paid', payer: matheus),
-    ]);
-    await data.synchronizer.synchronize(walletId: wallet.id, wallet: wallet);
-    final settlements = await data.firestore
-        .collection('wallets')
-        .doc(wallet.id)
-        .collection('settlements')
-        .get();
-    expect(settlements.docs, hasLength(1));
-    expect(settlements.docs.single.data()['amount'], 126.63);
-  });
+  test(
+    'origem VR não cria segundo débito pelo cliente',
+    () async {
+      final data = await fixture([expense(id: 'vr-paid', payer: matheus)]);
+      await data.synchronizer.synchronize(walletId: wallet.id, wallet: wallet,
+        sourceKind: 'financial-creation', sourceKey: 'vr-paid');
+      final settlements = await data.firestore
+          .collection('wallets')
+          .doc(wallet.id)
+          .collection('settlements')
+          .get();
+      expect(settlements.docs, isEmpty,
+        reason: 'A origem VR não deve criar um segundo débito no cliente.');
+    },
+  );
+
+  test(
+    'sincronizador legado não altera nem apaga pendência projetada',
+    () async {
+      final data = await fixture([
+        expense(id: 'paid-by-matheus', payer: matheus),
+      ]);
+      final settlements = data.firestore
+          .collection('wallets')
+          .doc(wallet.id)
+          .collection('settlements');
+      await settlements.doc('versioned').set({
+        'id': 'versioned',
+        'walletId': wallet.id,
+        'fromMemberId': aline,
+        'toMemberId': matheus,
+        'amount': 1,
+        'status': 'pending',
+        'createdAt': DateTime.utc(2026, 11, 19).toIso8601String(),
+        'reconciliationId': 'shared:transaction:1',
+      });
+
+      await data.synchronizer.synchronize(walletId: wallet.id, wallet: wallet);
+
+      final versioned = (await settlements.doc('versioned').get()).data()!;
+      expect(versioned['amount'], 1);
+      expect(versioned['status'], 'pending');
+    },
+  );
 }

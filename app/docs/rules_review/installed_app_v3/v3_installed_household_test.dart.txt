@@ -1,0 +1,389 @@
+// Scratch harness (outside the repository): the INSTALLED app (006f8aa0,
+// unmodified lib/) on Android against the demo emulators with
+// firestore.rules.interim-v3. Household data of the couple, then the owner
+// removes the partner through the app's own WalletRepository.removeMember
+// (callable removeSharedMember on the Functions emulator), then the removed
+// account tries every access. Never touches saturnduospend.
+import 'package:app/core/di/app_dependency_container.dart';
+import 'package:app/features/goals/data/repositories/savings_goal_repository.dart';
+import 'package:app/features/goals/domain/models/savings_goal.dart';
+import 'package:app/features/home/data/repositories/wallet_repository.dart';
+import 'package:app/features/home/presentation/pages/home_page.dart';
+import 'package:app/features/household_routines/data/repositories/firestore_household_list_repository.dart';
+import 'package:app/features/household_routines/data/repositories/firestore_household_routine_repository.dart';
+import 'package:app/features/household_routines/data/repositories/firestore_household_task_repository.dart';
+import 'package:app/features/household_routines/domain/models/household_list_item.dart';
+import 'package:app/features/household_routines/domain/models/household_routine.dart';
+import 'package:app/features/household_routines/domain/models/household_task.dart';
+import 'package:app/features/household_routines/domain/services/household_scope_id.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+
+const host = '10.0.2.2';
+const owner = 'v3-owner';
+const member = 'v3-member';
+
+List<String> visibleTexts() => find.byType(Text).evaluate()
+    .map((element) => (element.widget as Text).data)
+    .whereType<String>()
+    .where((text) => text.trim().isNotEmpty)
+    .toList();
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('Installed app: household access before and after removal (v3)', (tester) async {
+    expect(const bool.fromEnvironment('ORBIT_EMULATOR_ONLY'), isTrue);
+    final app = await Firebase.initializeApp(
+      options: const FirebaseOptions(
+        apiKey: 'AIzaSyD-demo-orbit-security-00000000000', // fake key, demo emulators only (native Functions checks the format)
+        appId: '1:000000000000:android:0000000000000a02',
+        messagingSenderId: '000000000000',
+        projectId: 'demo-orbit-security',
+      ),
+    );
+    expect(app.options.projectId, 'demo-orbit-security');
+    final auth = FirebaseAuth.instance;
+    final db = FirebaseFirestore.instance;
+    await auth.useAuthEmulator(host, 9099);
+    db.useFirestoreEmulator(host, 8080);
+    FirebaseFunctions.instanceFor(region: 'us-central1').useFunctionsEmulator(host, 5001);
+    await initializeDateFormatting('pt_BR');
+    // Harness only: unmounting HomePage while the installed app's
+    // OrbitIntelligenceController is still loading triggers a debug-only
+    // 'used after being disposed' assertion. Log it, fail on anything else.
+    final originalOnError = FlutterError.onError;
+    var disposedNoise = 0;
+    FlutterError.onError = (details) {
+      if (details.exceptionAsString().contains('was used after being disposed')) {
+        disposedNoise++;
+        debugPrint('V3_HARNESS_DISPOSED_NOISE ${details.exceptionAsString().split('\n').first}');
+        return;
+      }
+      originalOnError?.call(details);
+    };
+
+    final routines = FirestoreHouseholdRoutineRepository(firestore: db);
+    final lists = FirestoreHouseholdListRepository(firestore: db);
+    final tasks = FirestoreHouseholdTaskRepository(firestore: db);
+    final scope = HouseholdScopeId.shared([owner, member]);
+    final results = <String>[];
+    final failures = <String>[];
+
+    Future<void> signIn(String label) async {
+      await auth.signOut();
+      await auth.signInWithEmailAndPassword(email: '$label@v3.example.test', password: 'OrbitV3Local!');
+    }
+
+    Future<void> allow(String label, Future<Object?> Function() run) async {
+      try {
+        await run();
+        results.add('$label=ALLOWED');
+        debugPrint('V3_CASE $label expected=ALLOW result=ALLOWED');
+      } catch (error) {
+        failures.add('$label expected ALLOW got $error');
+        debugPrint('V3_CASE $label expected=ALLOW result=ERROR $error');
+      }
+    }
+
+    Future<void> deny(String label, Future<Object?> Function() run) async {
+      try {
+        final value = await run();
+        failures.add('$label expected DENY got $value');
+        debugPrint('V3_CASE $label expected=DENY result=ALLOWED');
+      } on FirebaseException catch (error) {
+        if (error.code == 'permission-denied') {
+          results.add('$label=DENIED');
+          debugPrint('V3_CASE $label expected=DENY result=DENIED');
+        } else {
+          failures.add('$label expected DENY got ${error.code}');
+          debugPrint('V3_CASE $label expected=DENY result=${error.code}');
+        }
+      }
+    }
+
+    HouseholdRoutine routine(String id, String scopeId, String name) => HouseholdRoutine.fromMap({
+      'id': id, 'scopeId': scopeId, 'name': name,
+      'steps': [{'title': 'Passo', 'delayMinutes': 0}],
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
+      'updatedAt': DateTime.now().toUtc().toIso8601String(),
+    });
+    HouseholdListItem item(String id, String name) => HouseholdListItem.fromMap({
+      'id': id, 'listId': 'v3-list', 'scopeId': scope, 'displayName': name, 'status': 'pending',
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
+      'updatedAt': DateTime.now().toUtc().toIso8601String(),
+    });
+    HouseholdTask task(String id, String title) => HouseholdTask.fromMap({
+      'id': id, 'scopeId': scope, 'scope': 'shared', 'title': title, 'status': 'pending',
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
+      'updatedAt': DateTime.now().toUtc().toIso8601String(),
+    });
+
+    Future<void> householdFlows(String who, Future<void> Function(String, Future<Object?> Function()) expect, String tag) async {
+      await expect('$who read routines', () async => (await routines.getRoutinesByScope(scope)).length);
+      await expect('$who read lists', () async => (await lists.getListsByScope(scope)).length);
+      await expect('$who read list items', () async => (await lists.getItemsByList('v3-list')).length);
+      await expect('$who read tasks', () async => (await tasks.getTasksByScope(scope)).length);
+      await expect('$who create routine', () => routines.saveRoutine(routine('r-$tag', scope, 'Nova $tag')));
+      await expect('$who update routine', () => routines.saveRoutine(routine('v3-routine', scope, 'Cozinha $tag')));
+      await expect('$who create list item', () => lists.saveItem(item('i-$tag', 'Feijão $tag')));
+      await expect('$who update list item', () => lists.saveItem(item('v3-item', 'Arroz $tag')));
+      await expect('$who create task', () => tasks.saveTask(task('t-$tag', 'Varrer $tag')));
+      await expect('$who update task', () => tasks.saveTask(task('v3-task', 'Lixo $tag')));
+    }
+
+    Future<bool> homeLoads(String label) async {
+      final deps = AppDependencyContainer();
+      await tester.pumpWidget(MaterialApp(home: HomePage(
+        walletContext: deps.walletContext,
+        shoppingController: deps.shoppingController,
+        consumerController: deps.consumerController,
+        purchaseController: deps.purchaseController,
+        productRepository: deps.productRepository,
+        householdRoutinesController: deps.householdRoutinesController,
+      )));
+      final watch = Stopwatch()..start();
+      final finder = find.text('Saldo disponível');
+      while (finder.evaluate().isEmpty && watch.elapsed < const Duration(seconds: 150)) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+      for (var i = 0; i < 20; i++) { await tester.pump(const Duration(milliseconds: 250)); }
+      final found = finder.evaluate().isNotEmpty;
+      final exception = tester.takeException();
+      final errors = visibleTexts().where((t) => t.contains('Não foi possível')).toList();
+      debugPrint('V3_HOME $label solo_balance=$found after=${watch.elapsed.inSeconds}s '
+          'exception=${exception ?? 'none'} errors=${errors.isEmpty ? 'none' : errors.join(' | ')}');
+      // Let background loads finish before unmounting (avoids disposed-controller noise).
+      for (var i = 0; i < 80; i++) { await tester.pump(const Duration(milliseconds: 250)); }
+      await tester.pumpWidget(const SizedBox.shrink());
+      for (var i = 0; i < 20; i++) { await tester.pump(const Duration(milliseconds: 250)); }
+      return found && exception == null;
+    }
+
+    Future<bool> nosLoads(String label) async {
+      final deps = AppDependencyContainer();
+      await tester.pumpWidget(MaterialApp(home: HomePage(
+        walletContext: deps.walletContext,
+        shoppingController: deps.shoppingController,
+        consumerController: deps.consumerController,
+        purchaseController: deps.purchaseController,
+        productRepository: deps.productRepository,
+        householdRoutinesController: deps.householdRoutinesController,
+      )));
+      final watch = Stopwatch()..start();
+      while (find.text('Saldo disponível').evaluate().isEmpty && watch.elapsed < const Duration(seconds: 150)) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+      await tester.tap(find.text('Nós').first);
+      final finder = find.text('Total disponível');
+      while (finder.evaluate().isEmpty && watch.elapsed < const Duration(seconds: 240)) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+      for (var i = 0; i < 20; i++) { await tester.pump(const Duration(milliseconds: 250)); }
+      final found = finder.evaluate().isNotEmpty;
+      final exception = tester.takeException();
+      debugPrint('V3_NOS $label shared_balance=$found after=${watch.elapsed.inSeconds}s exception=${exception ?? 'none'}');
+      // Let background loads finish before unmounting (avoids disposed-controller noise).
+      for (var i = 0; i < 80; i++) { await tester.pump(const Duration(milliseconds: 250)); }
+      await tester.pumpWidget(const SizedBox.shrink());
+      for (var i = 0; i < 20; i++) { await tester.pump(const Duration(milliseconds: 250)); }
+      return found && exception == null;
+    }
+
+    Future<void> itemCount(String label, String listId, int expected) => allow(label, () async {
+      final count = (await lists.getItemsByList(listId)).length;
+      debugPrint('V3_ITEMS $label list=$listId count=$count');
+      if (count != expected) throw StateError('expected $expected items, got $count');
+      return count;
+    });
+    HouseholdListItem soloItem(String id, String name) => HouseholdListItem.fromMap({
+      'id': id, 'listId': 'v3-solo-list', 'scopeId': HouseholdScopeId.personal(owner), 'displayName': name,
+      'status': 'pending', 'createdAt': DateTime.now().toUtc().toIso8601String(),
+      'updatedAt': DateTime.now().toUtc().toIso8601String(),
+    });
+
+    // 0) Lists with 4 items load (the query the installed app uses: by listId).
+    await signIn('owner');
+    await itemCount('owner Solo list items', 'v3-solo-list', 4);
+    await itemCount('owner Nós list items', 'v3-list', 4);
+    await allow('owner create Solo item', () => lists.saveItem(soloItem('v3-solo-new', 'Novo Solo')));
+    await itemCount('owner Solo list items after create', 'v3-solo-list', 5);
+    await allow('owner edit Solo item', () => lists.saveItem(soloItem('v3-solo-item-1', 'Item Solo 1 editado')));
+    await allow('owner delete Solo item', () => lists.deleteItem('v3-solo-new'));
+    await itemCount('owner Solo list items after delete', 'v3-solo-list', 4);
+    await signIn('member');
+    await itemCount('member Nós list items', 'v3-list', 4);
+    await allow('member create Nós item', () => lists.saveItem(item('v3-nos-new', 'Novo Nós')));
+    await itemCount('member Nós list items after create', 'v3-list', 5);
+    await allow('member edit Nós item', () => lists.saveItem(item('v3-item-2', 'Item Nós 2 editado')));
+    await allow('member delete Nós item', () => lists.deleteItem('v3-nos-new'));
+    await itemCount('member Nós list items after delete', 'v3-list', 4);
+    await deny('member read owner Solo list items', () => lists.getItemsByList('v3-solo-list'));
+
+    // Goals (installed app code: direct reads/writes, contribution by callable).
+    final goals = SavingsGoalRepository(firestore: db, auth: auth);
+    final wallets = WalletRepository(firestore: db, auth: auth);
+    Future<void> deniedAny(String label, Future<Object?> Function() run) async {
+      try {
+        final value = await run();
+        failures.add('$label expected DENY got $value');
+        debugPrint('V3_CASE $label expected=DENY result=ALLOWED');
+      } catch (error) {
+        final code = error is FirebaseException ? error.code : error.toString().split('\n').first;
+        results.add('$label=DENIED');
+        debugPrint('V3_CASE $label expected=DENY result=DENIED ($code)');
+      }
+    }
+    SavingsGoal newGoal(String id, String walletId, String createdBy) => SavingsGoal(
+      id: id, name: 'Meta $id', targetAmount: 1000, walletId: walletId, createdByUserId: createdBy,
+      createdAt: DateTime.now(), updatedAt: DateTime.now());
+    await signIn('owner');
+    final ownerPrincipal = (await wallets.getWalletById('principal'))!;
+    final shared = (await wallets.getWalletById('v3-shared'))!;
+    await allow('owner create Solo goal', () => goals.createGoal(goal: newGoal('g-solo', 'principal', owner), contextWallet: ownerPrincipal));
+    await allow('owner create Nós goal', () => goals.createGoal(goal: newGoal('g-nos', 'v3-shared', owner), contextWallet: shared));
+    await allow('owner list goals (Solo+Nós)', () async {
+      final n = (await goals.getGoalsForWallets(['principal', 'v3-shared'])).length;
+      debugPrint('V3_GOALS owner list count=$n');
+      if (n != 2) throw StateError('expected 2 goals, got $n');
+      return n;
+    });
+    await allow('owner contribute Solo goal', () => goals.contribute(goalId: 'g-solo', sourceWallet: ownerPrincipal, amount: 10, operationId: 'op-solo-1'));
+    await allow('owner contribute Nós goal', () => goals.contribute(goalId: 'g-nos', sourceWallet: ownerPrincipal, amount: 20, operationId: 'op-nos-1'));
+    await allow('owner view Nós goal', () async => (await goals.getGoalById('g-nos'))?.savedAmount);
+    await allow('owner Nós goal movements', () async => (await goals.getMovements(goalId: 'g-nos')).length);
+    await allow('owner edit Solo goal', () => goals.update(goalId: 'g-solo', name: 'Reserva', targetAmount: 500));
+    await signIn('member');
+    final memberPrincipal = (await wallets.getWalletById('principal'))!;
+    await allow('member (antes) view Nós goal', () async => (await goals.getGoalById('g-nos'))?.savedAmount);
+    await allow('member (antes) Nós goal movements', () async => (await goals.getMovements(goalId: 'g-nos')).length);
+    await deniedAny('member (antes) edit owner Nós goal (o próprio app só deixa o responsável editar)', () => goals.update(goalId: 'g-nos', name: 'Viagem', targetAmount: 1200));
+    await allow('member (antes) contribute Nós goal', () => goals.contribute(goalId: 'g-nos', sourceWallet: memberPrincipal, amount: 5, operationId: 'op-nos-m1'));
+    await deny('member (antes) view owner Solo goal', () => goals.getGoalById('g-solo'));
+    final memberShared = (await wallets.getWalletById('v3-shared'))!;
+    await allow('member (antes) create Nós goal', () => goals.createGoal(goal: newGoal('g-nos-m', 'v3-shared', member), contextWallet: memberShared));
+    await allow('member (antes) contribute own Nós goal', () => goals.contribute(goalId: 'g-nos-m', sourceWallet: memberPrincipal, amount: 15, operationId: 'op-nos-m-own'));
+    await allow('member (antes) create Solo goal', () => goals.createGoal(goal: newGoal('g-solo-m', 'principal', member), contextWallet: memberPrincipal));
+    await allow('member (antes) list goals (Solo+Nós)', () async {
+      final n = (await goals.getGoalsForWallets(['principal', 'v3-shared'])).length;
+      debugPrint('V3_GOALS member antes list count=$n');
+      if (n != 3) throw StateError('expected 3 goals, got $n');
+      return n;
+    });
+
+    // 1) Before removal: both members use the household; Home Solo and Nós.
+    await signIn('member');
+    await householdFlows('member (antes)', allow, 'm1');
+    await signIn('owner');
+    await householdFlows('owner (antes)', allow, 'o1');
+    await allow('owner read own Solo routines', () async => (await routines.getRoutinesByScope(HouseholdScopeId.personal(owner))).length);
+    expect(await homeLoads('owner antes'), isTrue);
+    expect(await nosLoads('owner antes'), isTrue);
+
+    // 2) The owner removes the partner with the installed app's own code.
+    await WalletRepository(firestore: db, auth: auth).removeMember(walletId: 'v3-shared', memberId: member);
+    final household = await db.doc('households/$scope').get();
+    debugPrint('V3_REMOVED household_status=${household.data()?['status']} '
+        'wallet_members=${(await db.doc('wallets/v3-shared').get()).data()?['memberIds']}');
+    for (final id in ['g-nos', 'g-nos-m', 'g-solo']) {
+      final g = await db.doc('savingsGoals/$id').get(const GetOptions(source: Source.server));
+      debugPrint('V3_DETACH $id walletId=${g.data()?['walletId']} memberIds=${g.data()?['memberIds']} saved=${g.data()?['savedAmount']} createdBy=${g.data()?['createdByUserId']} original=${g.data()?['originalCreatedByUserId']} transfer=${g.data()?['responsibilityTransferReason']}');
+    }
+
+    // 3) Remaining member keeps the household data and Solo.
+    await householdFlows('owner (continua)', allow, 'o2');
+    await allow('owner (continua) delete routine', () => routines.deleteRoutine('r-o1'));
+    await allow('owner (continua) delete list item', () => lists.deleteItem('i-o1'));
+    await allow('owner (continua) delete task', () => tasks.deleteTask('t-o1'));
+    await allow('owner (continua) view Nós goal', () async => (await goals.getGoalById('g-nos'))?.savedAmount);
+    await allow('owner (continua) Nós goal movements', () async => (await goals.getMovements(goalId: 'g-nos')).length);
+    await allow('owner (continua) edit Nós goal', () => goals.update(goalId: 'g-nos', name: 'Viagem 2', targetAmount: 1300));
+    await allow('owner (continua) contribute Nós goal', () => goals.contribute(goalId: 'g-nos', sourceWallet: ownerPrincipal, amount: 7, operationId: 'op-nos-2'));
+    await allow('owner (continua) view Solo goal', () async => (await goals.getGoalById('g-solo'))?.savedAmount);
+    await allow('owner (continua) list goals (Solo+Nós)', () async {
+      final list = await goals.getGoalsForWallets(['principal', 'v3-shared']);
+      debugPrint('V3_GOALS owner depois list=${list.map((g) => '${g.id}:${g.savedAmount}:${g.memberIds.join('+')}').join(',')}');
+      if (list.length != 3) throw StateError('expected 3 goals, got ${list.length}');
+      return list.length;
+    });
+    await allow('owner (continua) view goal created by removed member', () async {
+      final g = await goals.getGoalById('g-nos-m');
+      if (g == null || g.savedAmount != 15 || g.createdByUserId != owner) throw StateError('progress/responsible wrong: ${g?.savedAmount} ${g?.createdByUserId}');
+      return g.savedAmount;
+    });
+    await allow('owner (continua) movements of goal created by removed member', () async {
+      final n = (await goals.getMovements(goalId: 'g-nos-m')).length;
+      if (n != 1) throw StateError('expected 1 movement, got $n');
+      return n;
+    });
+    await allow('owner (continua) contribute goal created by removed member', () => goals.contribute(goalId: 'g-nos-m', sourceWallet: ownerPrincipal, amount: 4, operationId: 'op-nos-m-owner'));
+    await allow('owner (continua) edit goal created by removed member (now responsible)', () => goals.update(goalId: 'g-nos-m', name: 'Meta herdada', targetAmount: 800));
+    await allow('owner (continua) withdraw all from goal created by removed member', () async {
+      final g = await goals.withdraw(goalId: 'g-nos-m', destinationWallet: ownerPrincipal, amount: 19, operationId: 'op-nos-m-wd');
+      if (g.savedAmount != 0) throw StateError('saved after withdraw ${g.savedAmount}');
+      return g.savedAmount;
+    });
+    await allow('owner (continua) history keeps original author', () async {
+      final moves = await goals.getMovements(goalId: 'g-nos-m');
+      final authors = moves.map((m) => '${m.type.name}:${m.amount}:${m.createdByUserId}').join(',');
+      debugPrint('V3_TRANSFER g-nos-m movements=$authors');
+      if (!moves.any((m) => m.createdByUserId == member && m.amount == 15)) throw StateError('original contribution lost: $authors');
+      if (moves.length != 3) throw StateError('expected 3 movements, got ${moves.length}');
+      return moves.length;
+    });
+    await allow('owner (continua) archive goal created by removed member', () async => (await goals.archive(goalId: 'g-nos-m')).status.name);
+    final after = (await db.doc('savingsGoals/g-nos-m').get(const GetOptions(source: Source.server))).data();
+    debugPrint('V3_TRANSFER g-nos-m createdBy=${after?['createdByUserId']} original=${after?['originalCreatedByUserId']} from=${after?['responsibilityTransferredFrom']} status=${after?['status']} name=${after?['name']}');
+    if (after?['originalCreatedByUserId'] != member || after?['createdByUserId'] != owner) failures.add('transfer audit lost: $after');
+    await allow('owner (continua) read own Solo routines', () async => (await routines.getRoutinesByScope(HouseholdScopeId.personal(owner))).length);
+    expect(await homeLoads('owner depois'), isTrue);
+
+    // 4) Removed account: every household access denied; own Solo works; Home opens.
+    await signIn('member');
+    await householdFlows('member (removido)', deny, 'm2');
+    await deny('member (removido) delete routine', () => routines.deleteRoutine('v3-routine'));
+    await deny('member (removido) delete list item', () => lists.deleteItem('v3-item'));
+    await deny('member (removido) delete task', () => tasks.deleteTask('v3-task'));
+    await deny('member (removido) view Nós goal', () => goals.getGoalById('g-nos'));
+    await deny('member (removido) Nós goal movements', () => goals.getMovements(goalId: 'g-nos'));
+    await deniedAny('member (removido) edit Nós goal', () => goals.update(goalId: 'g-nos', name: 'X', targetAmount: 1));
+    await deny('member (removido) direct update Nós goal', () => db.doc('savingsGoals/g-nos').update({'name': 'X'}));
+    await deny('member (removido) delete Nós goal', () => db.doc('savingsGoals/g-nos').delete());
+    await deny('member (removido) add movement', () => db.collection('savingsGoals/g-nos/movements').doc('x').set({'id': 'x', 'amount': 1}));
+    await deniedAny('member (removido) contribute Nós goal (backend)', () => goals.contribute(goalId: 'g-nos', sourceWallet: memberPrincipal, amount: 1, operationId: 'op-nos-m2'));
+    await allow('member (removido) goal list has no household goals', () async {
+      final listed = await goals.getGoalsForWallets(['v3-shared']);
+      debugPrint('V3_GOALS member removido household list count=${listed.length}');
+      if (listed.isNotEmpty) throw StateError('removed member still lists ${listed.length}');
+      return listed.length;
+    });
+    await deny('member (removido) view own-created Nós goal', () => goals.getGoalById('g-nos-m'));
+    await allow('member (removido) Solo goal intact', () async {
+      final list = await goals.getGoalsForWallets(['principal']);
+      debugPrint('V3_GOALS member removido Solo list=${list.map((g) => g.id).join(',')}');
+      if (list.length != 1 || list.single.id != 'g-solo-m') throw StateError('Solo goals changed: $list');
+      return list.length;
+    });
+    await deny('member (removido) read households doc', () => db.doc('households/$scope').get());
+    await allow('member (removido) own Solo routine create', () =>
+        routines.saveRoutine(routine('r-solo-member', HouseholdScopeId.personal(member), 'Solo membro')));
+    await allow('member (removido) own Solo routines read', () async =>
+        (await routines.getRoutinesByScope(HouseholdScopeId.personal(member))).length);
+    expect(await homeLoads('member removido'), isTrue);
+
+    debugPrint('V3_SUMMARY cases=${results.length + failures.length} ok=${results.length} failures=${failures.length}');
+    for (final failure in failures) { debugPrint('V3_FAILURE $failure'); }
+    // Let late background loads of the unmounted pages settle before restoring.
+    await auth.signOut();
+    for (var i = 0; i < 120; i++) { await tester.pump(const Duration(milliseconds: 250)); }
+    FlutterError.onError = originalOnError;
+    debugPrint('V3_HARNESS disposed_noise=$disposedNoise');
+    expect(failures, isEmpty);
+    debugPrint('V2_INSTALLED_VALIDATED v3_household=true');
+  });
+}

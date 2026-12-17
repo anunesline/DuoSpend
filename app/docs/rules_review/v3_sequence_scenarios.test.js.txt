@@ -1,0 +1,44 @@
+// TEMPORARY scratch evidence (copied to docs and deleted after the run).
+// Publication-order scenarios for interim-v2 vs interim-v3 after a removal.
+import test, { after } from 'node:test';
+import fs from 'node:fs';
+import { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
+import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
+const envs = [];
+after(async () => { for (const e of envs) await e.cleanup(); });
+const scope = 'household:alice|bob';
+async function scenario(rulesFile, {household, walletMembers}) {
+  const env = await initializeTestEnvironment({projectId: `demo-seq-${envs.length}`,
+    firestore: {host: '127.0.0.1', port: 8088, rules: fs.readFileSync(`../${rulesFile}`, 'utf8')}});
+  envs.push(env);
+  await env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore();
+    await setDoc(doc(db, 'wallets/w'), {id: 'w', type: 'shared', ownerId: 'alice', memberIds: walletMembers});
+    if (household) await setDoc(doc(db, `households/${scope}`), {id: scope, walletId: 'w', ownerId: 'alice', memberIds: ['alice', 'bob'], status: household});
+    await setDoc(doc(db, 'household_routines/r'), {id: 'r', scopeId: scope, name: 'Casa'});
+    await setDoc(doc(db, 'savingsGoals/g'), {id: 'g', walletId: 'w', memberIds: ['alice', 'bob'], createdByUserId: 'alice', name: 'Viagem'});
+    await setDoc(doc(db, 'wallets/w/transactions/t'), {id: 't', value: 1});
+  });
+  const bob = env.authenticatedContext('bob').firestore();
+  const probe = async (run) => { try { await run(); return 'ALLOWED'; } catch { return 'DENIED'; } };
+  return {
+    routinesList: await probe(() => getDocs(query(collection(bob, 'household_routines'), where('scopeId', '==', scope)))),
+    routineUpdate: await probe(() => updateDoc(doc(bob, 'household_routines/r'), {name: 'X'})),
+    goalGet: await probe(() => getDoc(doc(bob, 'savingsGoals/g'))),
+    goalUpdate: await probe(() => updateDoc(doc(bob, 'savingsGoals/g'), {name: 'Y'})),
+    walletTx: await probe(() => getDocs(collection(bob, 'wallets/w/transactions'))),
+  };
+}
+const cases = [
+  ['S1 hoje: v2, sem função (remoção impossível, bob ainda membro)', 'firestore.rules.interim-v2', {walletMembers: ['alice', 'bob']}],
+  ['S2 função antes das regras: v2 + remoção pela função (casa fechada)', 'firestore.rules.interim-v2', {household: 'closed', walletMembers: ['alice']}],
+  ['S3 v3 antes da função: v3, sem documento da casa (bob ainda membro)', 'firestore.rules.interim-v3', {walletMembers: ['alice', 'bob']}],
+  ['S4 v3 + remoção pela função (casa fechada)', 'firestore.rules.interim-v3', {household: 'closed', walletMembers: ['alice']}],
+  ['S5 v3 + remoção direta na carteira, sem função (casa não fechada)', 'firestore.rules.interim-v3', {walletMembers: ['alice']}],
+];
+for (const [name, rules, setup] of cases) {
+  test(name, async () => {
+    const r = await scenario(rules, setup);
+    console.log(`SEQ|${name}|${Object.entries(r).map(([k, v]) => `${k}=${v}`).join('|')}`);
+  });
+}

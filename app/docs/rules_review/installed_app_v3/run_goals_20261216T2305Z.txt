@@ -1,0 +1,334 @@
+i  emulators: Starting emulators: auth, functions, firestore
+i  emulators: Detected demo project ID "demo-orbit-security", emulated services will use a demo configuration and attempts to access non-emulated services for this project will fail.
+i  firestore: Firestore Emulator logging to firestore-debug.log
++  firestore: Firestore Emulator was started in standard edition.
++  firestore: Firestore Emulator UI websocket is running on 9150.
+i  functions: Watching "D:\2026\Saturn\APP\DuoSpend\app\functions" for Cloud Functions...
+!  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory.
+!  functions: Please note that there will be breaking changes when you upgrade.
+!  functions: Your requested "node" version "20" doesn't match your global version "24". Using node@24 from host.
+Serving at port 8568
+
++  functions: Loaded functions definitions from source: listV1Cards, getV1Card, listV1CardInvoices, listV1SharedCardInvoiceSummaries, getV1SharedProfiles, listV1SavingsGoals, getSavingsGoal, getSavingsGoalMovements, createSavingsGoal, updateSavingsGoalMetadata, archiveSavingsGoal, shareSavingsGoal, listMySettlements, declareSettlementPayment, cancelSettlementPaymentDeclaration, reconcileSharedSettlementSource, recoverSharedSettlementSource, bootstrapUserAccount, stepPersonalResetPilot, acceptPartnerInvite, ensureHouseholdDocument, leaveSharedWallet, removeSharedMember, recoverHouseholdCardAccess, createCreditCard, setCreditCardActive, updateCreditCardDetails, setHouseholdSharing, settleFinancialObligation, savePurchaseReceipt, requestPurchaseDeletion, mutatePurchaseItems, createUnpostedTransactions, updateTransactionDetails, editRecurringOccurrence, migratePendingTransaction, assignPendingTransaction, deletePendingTransactions, createFinancialTransactions, settleRecurringOccurrence, transferBetweenWallets, getSettlementReceiptStatus, confirmSettlementReceipt, payCreditCardInvoice, reopenCreditCardInvoice, getInvoicePurchaseCorrectionContext, amendReopenedCreditCardPurchase, closeCreditCardInvoice, getCreditCardInvoiceHistory, getCardPurchaseHistory, getCreditCardCreditHistory, payCardCreditRecovery, reverseCardCreditApplication, initializeCreditCardInvoice, amendSettledTransaction, reconcileSettlementAmendment, correctSettledTransaction, reverseSettledTransaction, registerCreditCardPurchase, registerBalanceCardPurchase, defineCardPurchaseResponsibilities, depositIntoWallet, moveSavingsGoalMoney.
++  functions[us-central1-listV1Cards]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/listV1Cards).
++  functions[us-central1-getV1Card]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/getV1Card).
++  functions[us-central1-listV1CardInvoices]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/listV1CardInvoices).
++  functions[us-central1-listV1SharedCardInvoiceSummaries]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/listV1SharedCardInvoiceSummaries).
++  functions[us-central1-getV1SharedProfiles]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/getV1SharedProfiles).
++  functions[us-central1-listV1SavingsGoals]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/listV1SavingsGoals).
++  functions[us-central1-getSavingsGoal]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/getSavingsGoal).
++  functions[us-central1-getSavingsGoalMovements]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/getSavingsGoalMovements).
++  functions[us-central1-createSavingsGoal]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/createSavingsGoal).
++  functions[us-central1-updateSavingsGoalMetadata]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/updateSavingsGoalMetadata).
++  functions[us-central1-archiveSavingsGoal]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/archiveSavingsGoal).
++  functions[us-central1-shareSavingsGoal]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/shareSavingsGoal).
++  functions[us-central1-listMySettlements]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/listMySettlements).
++  functions[us-central1-declareSettlementPayment]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/declareSettlementPayment).
++  functions[us-central1-cancelSettlementPaymentDeclaration]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/cancelSettlementPaymentDeclaration).
++  functions[us-central1-reconcileSharedSettlementSource]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/reconcileSharedSettlementSource).
++  functions[us-central1-recoverSharedSettlementSource]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/recoverSharedSettlementSource).
++  functions[us-central1-bootstrapUserAccount]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/bootstrapUserAccount).
++  functions[us-central1-stepPersonalResetPilot]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/stepPersonalResetPilot).
++  functions[us-central1-acceptPartnerInvite]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/acceptPartnerInvite).
++  functions[us-central1-ensureHouseholdDocument]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/ensureHouseholdDocument).
++  functions[us-central1-leaveSharedWallet]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/leaveSharedWallet).
++  functions[us-central1-removeSharedMember]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/removeSharedMember).
++  functions[us-central1-recoverHouseholdCardAccess]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/recoverHouseholdCardAccess).
++  functions[us-central1-createCreditCard]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/createCreditCard).
++  functions[us-central1-setCreditCardActive]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/setCreditCardActive).
++  functions[us-central1-updateCreditCardDetails]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/updateCreditCardDetails).
++  functions[us-central1-setHouseholdSharing]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/setHouseholdSharing).
++  functions[us-central1-settleFinancialObligation]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/settleFinancialObligation).
++  functions[us-central1-savePurchaseReceipt]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/savePurchaseReceipt).
++  functions[us-central1-requestPurchaseDeletion]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/requestPurchaseDeletion).
++  functions[us-central1-mutatePurchaseItems]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/mutatePurchaseItems).
++  functions[us-central1-createUnpostedTransactions]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/createUnpostedTransactions).
++  functions[us-central1-updateTransactionDetails]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/updateTransactionDetails).
++  functions[us-central1-editRecurringOccurrence]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/editRecurringOccurrence).
++  functions[us-central1-migratePendingTransaction]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/migratePendingTransaction).
++  functions[us-central1-assignPendingTransaction]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/assignPendingTransaction).
++  functions[us-central1-deletePendingTransactions]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/deletePendingTransactions).
++  functions[us-central1-createFinancialTransactions]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/createFinancialTransactions).
++  functions[us-central1-settleRecurringOccurrence]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/settleRecurringOccurrence).
++  functions[us-central1-transferBetweenWallets]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/transferBetweenWallets).
++  functions[us-central1-getSettlementReceiptStatus]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/getSettlementReceiptStatus).
++  functions[us-central1-confirmSettlementReceipt]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/confirmSettlementReceipt).
++  functions[us-central1-payCreditCardInvoice]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/payCreditCardInvoice).
++  functions[us-central1-reopenCreditCardInvoice]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/reopenCreditCardInvoice).
++  functions[us-central1-getInvoicePurchaseCorrectionContext]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/getInvoicePurchaseCorrectionContext).
++  functions[us-central1-amendReopenedCreditCardPurchase]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/amendReopenedCreditCardPurchase).
++  functions[us-central1-closeCreditCardInvoice]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/closeCreditCardInvoice).
++  functions[us-central1-getCreditCardInvoiceHistory]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/getCreditCardInvoiceHistory).
++  functions[us-central1-getCardPurchaseHistory]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/getCardPurchaseHistory).
++  functions[us-central1-getCreditCardCreditHistory]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/getCreditCardCreditHistory).
++  functions[us-central1-payCardCreditRecovery]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/payCardCreditRecovery).
++  functions[us-central1-reverseCardCreditApplication]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/reverseCardCreditApplication).
++  functions[us-central1-initializeCreditCardInvoice]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/initializeCreditCardInvoice).
++  functions[us-central1-amendSettledTransaction]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/amendSettledTransaction).
++  functions[us-central1-reconcileSettlementAmendment]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/reconcileSettlementAmendment).
++  functions[us-central1-correctSettledTransaction]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/correctSettledTransaction).
++  functions[us-central1-reverseSettledTransaction]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/reverseSettledTransaction).
++  functions[us-central1-registerCreditCardPurchase]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/registerCreditCardPurchase).
++  functions[us-central1-registerBalanceCardPurchase]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/registerBalanceCardPurchase).
++  functions[us-central1-defineCardPurchaseResponsibilities]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/defineCardPurchaseResponsibilities).
++  functions[us-central1-depositIntoWallet]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/depositIntoWallet).
++  functions[us-central1-moveSavingsGoalMoney]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/moveSavingsGoalMoney).
+i  Running script: node C:/Users/anune/AppData/Local/Temp/claude/5c297074a4180148/68acd20c-1445-4cd6-ad1b-d06d3c0d7f80/scratchpad/v3run/fixture.js && node C:/Users/anune/AppData/Local/Temp/claude/5c297074a4180148/68acd20c-1445-4cd6-ad1b-d06d3c0d7f80/scratchpad/v3run/runner.js
+V3 rules loaded D:/2026/Saturn/APP/DuoSpend/app/firestore.rules.interim-v3 35b01e946d5d12d8dd46c8a8835353a596d7b4d587c498cab45f61727fb3c218
+V3 fixture seeded household:v3-member|v3-owner
+A02 device emulator-5554 VIRTUAL (AVD) model=sdk_gphone16k_x86_64
+A02 APK manifest verified before installation: no FirebaseInitProvider
+Performing Streamed Install
+Success
+i  functions: Beginning execution of "us-central1-moveSavingsGoalMoney"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-moveSavingsGoalMoney" in 1127.0097ms
+i  functions: Beginning execution of "us-central1-moveSavingsGoalMoney"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-moveSavingsGoalMoney" in 104.1525ms
+i  functions: Beginning execution of "us-central1-moveSavingsGoalMoney"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-moveSavingsGoalMoney" in 101.6271ms
+Starting: Intent { cmp=com.example.app.debug/com.example.app.MainActivity }
+Status: timeout
+LaunchState: UNKNOWN (-1)
+Activity: com.example.app.debug/com.example.app.MainActivity
+WaitTime: 32577
+Complete
+A02 Android pid 30741
+i  functions: Beginning execution of "us-central1-removeSharedMember"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-removeSharedMember" in 1136.7586000000001ms
+i  functions: Beginning execution of "us-central1-moveSavingsGoalMoney"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-moveSavingsGoalMoney" in 102.1604ms
+i  functions: Beginning execution of "us-central1-moveSavingsGoalMoney"
+>  {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+i  functions: Finished "us-central1-moveSavingsGoalMoney" in 90.3453ms
+Error: 12-16 22:59:38.237 30741 30741 I flutter : V3_ITEMS owner Solo list items list=v3-solo-list count=4
+12-16 22:59:38.239 30741 30741 I flutter : V3_CASE owner Solo list items expected=ALLOW result=ALLOWED
+12-16 22:59:38.879 30741 30741 I flutter : V3_ITEMS owner Nós list items list=v3-list count=4
+12-16 22:59:38.879 30741 30741 I flutter : V3_CASE owner Nós list items expected=ALLOW result=ALLOWED
+12-16 22:59:39.147 30741 30741 I flutter : V3_CASE owner create Solo item expected=ALLOW result=ALLOWED
+12-16 22:59:39.393 30741 30741 I flutter : V3_ITEMS owner Solo list items after create list=v3-solo-list count=5
+12-16 22:59:39.396 30741 30741 I flutter : V3_CASE owner Solo list items after create expected=ALLOW result=ALLOWED
+12-16 22:59:39.494 30741 30741 I flutter : V3_CASE owner edit Solo item expected=ALLOW result=ALLOWED
+12-16 22:59:39.618 30741 30741 I flutter : V3_CASE owner delete Solo item expected=ALLOW result=ALLOWED
+12-16 22:59:39.857 30741 30741 I flutter : V3_ITEMS owner Solo list items after delete list=v3-solo-list count=4
+12-16 22:59:39.857 30741 30741 I flutter : V3_CASE owner Solo list items after delete expected=ALLOW result=ALLOWED
+12-16 22:59:40.205 30741 30741 I flutter : V3_ITEMS member Nós list items list=v3-list count=4
+12-16 22:59:40.207 30741 30741 I flutter : V3_CASE member Nós list items expected=ALLOW result=ALLOWED
+12-16 22:59:40.415 30741 30741 I flutter : V3_CASE member create Nós item expected=ALLOW result=ALLOWED
+12-16 22:59:40.642 30741 30741 I flutter : V3_ITEMS member Nós list items after create list=v3-list count=5
+12-16 22:59:40.642 30741 30741 I flutter : V3_CASE member Nós list items after create expected=ALLOW result=ALLOWED
+12-16 22:59:40.765 30741 30741 I flutter : V3_CASE member edit Nós item expected=ALLOW result=ALLOWED
+12-16 22:59:40.892 30741 30741 I flutter : V3_CASE member delete Nós item expected=ALLOW result=ALLOWED
+12-16 22:59:41.127 30741 30741 I flutter : V3_ITEMS member Nós list items after delete list=v3-list count=4
+12-16 22:59:41.127 30741 30741 I flutter : V3_CASE member Nós list items after delete expected=ALLOW result=ALLOWED
+12-16 22:59:41.288 30741 30741 I flutter : V3_CASE member read owner Solo list items expected=DENY result=DENIED
+12-16 22:59:41.916 30741 30741 I flutter : V3_CASE owner create Solo goal expected=ALLOW result=ALLOWED
+12-16 22:59:42.043 30741 30741 I flutter : V3_CASE owner create Nós goal expected=ALLOW result=ALLOWED
+12-16 22:59:42.254 30741 30741 I flutter : V3_GOALS owner list count=2
+12-16 22:59:42.256 30741 30741 I flutter : V3_CASE owner list goals (Solo+Nós) expected=ALLOW result=ALLOWED
+12-16 22:59:49.867 30741 30741 I flutter : V3_CASE owner contribute Solo goal expected=ALLOW result=ALLOWED
+12-16 22:59:50.010 30741 30741 I flutter : V3_CASE owner contribute Nós goal expected=ALLOW result=ALLOWED
+12-16 22:59:50.125 30741 30741 I flutter : V3_CASE owner view Nós goal expected=ALLOW result=ALLOWED
+12-16 22:59:50.638 30741 30741 I flutter : V3_CASE owner Nós goal movements expected=ALLOW result=ALLOWED
+12-16 22:59:50.985 30741 30741 I flutter : V3_CASE owner edit Solo goal expected=ALLOW result=ALLOWED
+12-16 22:59:51.816 30741 30741 I flutter : V3_CASE member (antes) view Nós goal expected=ALLOW result=ALLOWED
+12-16 22:59:52.032 30741 30741 I flutter : V3_CASE member (antes) Nós goal movements expected=ALLOW result=ALLOWED
+12-16 22:59:52.135 30741 30741 I flutter : V3_CASE member (antes) edit owner Nós goal (o próprio app só deixa o responsável editar) expected=DENY result=DENIED (Bad state: Somente o responsável pela meta pode editá-la.)
+12-16 22:59:52.299 30741 30741 I flutter : V3_CASE member (antes) contribute Nós goal expected=ALLOW result=ALLOWED
+12-16 22:59:52.384 30741 30741 I flutter : V3_CASE member (antes) view owner Solo goal expected=DENY result=DENIED
+12-16 22:59:52.995 30741 30741 I flutter : V3_CASE member (antes) read routines expected=ALLOW result=ALLOWED
+12-16 22:59:53.254 30741 30741 I flutter : V3_CASE member (antes) read lists expected=ALLOW result=ALLOWED
+12-16 22:59:53.482 30741 30741 I flutter : V3_CASE member (antes) read list items expected=ALLOW result=ALLOWED
+12-16 22:59:53.794 30741 30741 I flutter : V3_CASE member (antes) read tasks expected=ALLOW result=ALLOWED
+12-16 22:59:54.092 30741 30741 I flutter : V3_CASE member (antes) create routine expected=ALLOW result=ALLOWED
+12-16 22:59:54.225 30741 30741 I flutter : V3_CASE member (antes) update routine expected=ALLOW result=ALLOWED
+12-16 22:59:54.352 30741 30741 I flutter : V3_CASE member (antes) create list item expected=ALLOW result=ALLOWED
+12-16 22:59:54.479 30741 30741 I flutter : V3_CASE member (antes) update list item expected=ALLOW result=ALLOWED
+12-16 22:59:54.620 30741 30741 I flutter : V3_CASE member (antes) create task expected=ALLOW result=ALLOWED
+12-16 22:59:54.762 30741 30741 I flutter : V3_CASE member (antes) update task expected=ALLOW result=ALLOWED
+12-16 22:59:55.011 30741 30741 I flutter : V3_CASE owner (antes) read routines expected=ALLOW result=ALLOWED
+12-16 22:59:55.143 30741 30741 I flutter : V3_CASE owner (antes) read lists expected=ALLOW result=ALLOWED
+12-16 22:59:55.332 30741 30741 I flutter : V3_CASE owner (antes) read list items expected=ALLOW result=ALLOWED
+12-16 22:59:55.465 30741 30741 I flutter : V3_CASE owner (antes) read tasks expected=ALLOW result=ALLOWED
+12-16 22:59:55.618 30741 30741 I flutter : V3_CASE owner (antes) create routine expected=ALLOW result=ALLOWED
+12-16 22:59:55.747 30741 30741 I flutter : V3_CASE owner (antes) update routine expected=ALLOW result=ALLOWED
+12-16 22:59:55.886 30741 30741 I flutter : V3_CASE owner (antes) create list item expected=ALLOW result=ALLOWED
+12-16 22:59:56.012 30741 30741 I flutter : V3_CASE owner (antes) update list item expected=ALLOW result=ALLOWED
+12-16 22:59:56.134 30741 30741 I flutter : V3_CASE owner (antes) create task expected=ALLOW result=ALLOWED
+12-16 22:59:56.261 30741 30741 I flutter : V3_CASE owner (antes) update task expected=ALLOW result=ALLOWED
+12-16 22:59:56.402 30741 30741 I flutter : V3_CASE owner read own Solo routines expected=ALLOW result=ALLOWED
+12-16 23:00:11.013 30741 30741 I flutter : V3_HOME owner antes solo_balance=true after=11s exception=none errors=none
+12-16 23:00:49.192 30741 30741 I flutter : V3_HARNESS_DISPOSED_NOISE A OrbitIntelligenceController was used after being disposed.
+12-16 23:00:54.525 30741 30741 I flutter : V3_NOS owner antes shared_balance=true after=14s exception=none
+12-16 23:01:28.711 30741 30741 I flutter : V3_REMOVED household_status=closed wallet_members=[v3-owner]
+12-16 23:01:28.834 30741 30741 I flutter : V3_CASE owner (continua) read routines expected=ALLOW result=ALLOWED
+12-16 23:01:28.927 30741 30741 I flutter : V3_CASE owner (continua) read lists expected=ALLOW result=ALLOWED
+12-16 23:01:29.072 30741 30741 I flutter : V3_CASE owner (continua) read list items expected=ALLOW result=ALLOWED
+12-16 23:01:29.196 30741 30741 I flutter : V3_CASE owner (continua) read tasks expected=ALLOW result=ALLOWED
+12-16 23:01:29.278 30741 30741 I flutter : V3_CASE owner (continua) create routine expected=ALLOW result=ALLOWED
+12-16 23:01:29.385 30741 30741 I flutter : V3_CASE owner (continua) update routine expected=ALLOW result=ALLOWED
+12-16 23:01:29.475 30741 30741 I flutter : V3_CASE owner (continua) create list item expected=ALLOW result=ALLOWED
+12-16 23:01:29.595 30741 30741 I flutter : V3_CASE owner (continua) update list item expected=ALLOW result=ALLOWED
+12-16 23:01:29.703 30741 30741 I flutter : V3_CASE owner (continua) create task expected=ALLOW result=ALLOWED
+12-16 23:01:29.804 30741 30741 I flutter : V3_CASE owner (continua) update task expected=ALLOW result=ALLOWED
+12-16 23:01:29.899 30741 30741 I flutter : V3_CASE owner (continua) delete routine expected=ALLOW result=ALLOWED
+12-16 23:01:29.987 30741 30741 I flutter : V3_CASE owner (continua) delete list item expected=ALLOW result=ALLOWED
+12-16 23:01:30.073 30741 30741 I flutter : V3_CASE owner (continua) delete task expected=ALLOW result=ALLOWED
+12-16 23:01:30.166 30741 30741 I flutter : V3_CASE owner (continua) view Nós goal expected=ALLOW result=ALLOWED
+12-16 23:01:30.368 30741 30741 I flutter : V3_CASE owner (continua) Nós goal movements expected=ALLOW result=ALLOWED
+12-16 23:01:30.478 30741 30741 I flutter : V3_CASE owner (continua) edit Nós goal expected=ALLOW result=ALLOWED
+12-16 23:01:30.612 30741 30741 I flutter : V3_CASE owner (continua) contribute Nós goal expected=ALLOW result=ALLOWED
+12-16 23:01:30.683 30741 30741 I flutter : V3_CASE owner (continua) view Solo goal expected=ALLOW result=ALLOWED
+12-16 23:01:30.801 30741 30741 I flutter : V3_CASE owner (continua) read own Solo routines expected=ALLOW result=ALLOWED
+12-16 23:01:38.493 30741 30741 I flutter : V3_HOME owner depois solo_balance=true after=7s exception=none errors=none
+12-16 23:02:08.005 30741 30741 I flutter : V3_CASE member (removido) read routines expected=DENY result=DENIED
+12-16 23:02:08.071 30741 30741 I flutter : V3_CASE member (removido) read lists expected=DENY result=DENIED
+12-16 23:02:08.164 30741 30741 I flutter : V3_CASE member (removido) read list items expected=DENY result=DENIED
+12-16 23:02:08.242 30741 30741 I flutter : V3_CASE member (removido) read tasks expected=DENY result=DENIED
+12-16 23:02:08.416 30741 30741 I flutter : V3_CASE member (removido) create routine expected=DENY result=DENIED
+12-16 23:02:08.586 30741 30741 I flutter : V3_CASE member (removido) update routine expected=DENY result=DENIED
+12-16 23:02:08.748 30741 30741 I flutter : V3_CASE member (removido) create list item expected=DENY result=DENIED
+12-16 23:02:08.913 30741 30741 I flutter : V3_CASE member (removido) update list item expected=DENY result=DENIED
+12-16 23:02:09.062 30741 30741 I flutter : V3_CASE member (removido) create task expected=DENY result=DENIED
+12-16 23:02:09.218 30741 30741 I flutter : V3_CASE member (removido) update task expected=DENY result=DENIED
+12-16 23:02:09.359 30741 30741 I flutter : V3_CASE member (removido) delete routine expected=DENY result=DENIED
+12-16 23:02:09.510 30741 30741 I flutter : V3_CASE member (removido) delete list item expected=DENY result=DENIED
+12-16 23:02:09.659 30741 30741 I flutter : V3_CASE member (removido) delete task expected=DENY result=DENIED
+12-16 23:02:09.722 30741 30741 I flutter : V3_CASE member (removido) view Nós goal expected=DENY result=DENIED
+12-16 23:02:09.773 30741 30741 I flutter : V3_CASE member (removido) Nós goal movements expected=DENY result=DENIED
+12-16 23:02:09.842 30741 30741 I flutter : V3_CASE member (removido) edit Nós goal expected=DENY result=DENIED (permission-denied)
+12-16 23:02:09.985 30741 30741 I flutter : V3_CASE member (removido) direct update Nós goal expected=DENY result=DENIED
+12-16 23:02:10.121 30741 30741 I flutter : V3_CASE member (removido) delete Nós goal expected=DENY result=DENIED
+12-16 23:02:10.276 30741 30741 I flutter : V3_CASE member (removido) add movement expected=DENY result=DENIED
+12-16 23:02:10.852 30741 30741 I flutter : V3_CASE member (removido) contribute Nós goal (backend) expected=DENY result=DENIED (permission-denied)
+12-16 23:02:10.957 30741 30741 I flutter : V3_KNOWN_LIMIT member (removido) goal list by memberIds still returns 1 goal(s) (expected 1, documented)
+12-16 23:02:11.089 30741 30741 I flutter : V3_CASE member (removido) read households doc expected=DENY result=DENIED
+12-16 23:02:11.214 30741 30741 I flutter : V3_CASE member (removido) own Solo routine create expected=ALLOW result=ALLOWED
+12-16 23:02:11.337 30741 30741 I flutter : V3_CASE member (removido) own Solo routines read expected=ALLOW result=ALLOWED
+12-16 23:02:19.313 30741 30741 I flutter : V3_HOME member removido solo_balance=true after=7s exception=none errors=none
+12-16 23:02:47.679 30741 30741 I flutter : V3_SUMMARY cases=90 ok=90 failures=0
+12-16 23:03:21.578 30741 30741 I flutter : V3_HARNESS disposed_noise=1
+12-16 23:03:21.579 30741 30741 I flutter : V2_INSTALLED_VALIDATED v3_household=true
+rue after=14s exception=none
+12-16 23:01:28.711 30741 30741 I flutter : V3_REMOVED household_status=closed wallet_members=[v3-owner]
+12-16 23:01:28.834 30741 30741 I flutter : V3_CASE owner (continua) read routines expected=ALLOW result=ALLOWED
+12-16 23:01:28.927 30741 30741 I flutter : V3_CASE owner (continua) read lists expected=ALLOW result=ALLOWED
+12-16 23:01:29.072 30741 30741 I flutter : V3_CASE owner (continua) read list items expected=ALLOW result=ALLOWED
+12-16 23:01:29.196 30741 30741 I flutter : V3_CASE owner (continua) read tasks expected=ALLOW result=ALLOWED
+12-16 23:01:29.278 30741 30741 I flutter : V3_CASE owner (continua) create routine expected=ALLOW result=ALLOWED
+12-16 23:01:29.385 30741 30741 I flutter : V3_CASE owner (continua) update routine expected=ALLOW result=ALLOWED
+12-16 23:01:29.475 30741 30741 I flutter : V3_CASE owner (continua) create list item expected=ALLOW result=ALLOWED
+12-16 23:01:29.595 30741 30741 I flutter : V3_CASE owner (continua) update list item expected=ALLOW result=ALLOWED
+12-16 23:01:29.703 30741 30741 I flutter : V3_CASE owner (continua) create task expected=ALLOW result=ALLOWED
+12-16 23:01:29.804 30741 30741 I flutter : V3_CASE owner (continua) update task expected=ALLOW result=ALLOWED
+12-16 23:01:29.899 30741 30741 I flutter : V3_CASE owner (continua) delete routine expected=ALLOW result=ALLOWED
+12-16 23:01:29.987 30741 30741 I flutter : V3_CASE owner (continua) delete list item expected=ALLOW result=ALLOWED
+12-16 23:01:30.073 30741 30741 I flutter : V3_CASE owner (continua) delete task expected=ALLOW result=ALLOWED
+12-16 23:01:30.166 30741 30741 I flutter : V3_CASE owner (continua) view Nós goal expected=ALLOW result=ALLOWED
+12-16 23:01:30.368 30741 30741 I flutter : V3_CASE owner (continua) Nós goal movements expected=ALLOW result=ALLOWED
+12-16 23:01:30.478 30741 30741 I flutter : V3_CASE owner (continua) edit Nós goal expected=ALLOW result=ALLOWED
+12-16 23:01:30.612 30741 30741 I flutter : V3_CASE owner (continua) contribute Nós goal expected=ALLOW result=ALLOWED
+12-16 23:01:30.683 30741 30741 I flutter : V3_CASE owner (continua) view Solo goal expected=ALLOW result=ALLOWED
+12-16 23:01:30.801 30741 30741 I flutter : V3_CASE owner (continua) read own Solo routines expected=ALLOW result=ALLOWED
+12-16 23:01:32.001 30741 30741 I flutter : Erro ao inicializar consumidores da carteira principal: [cloud_firestore/permission-denied] The caller does not have permission to execute the specified operation.
+12-16 23:01:32.003 30741 30741 I flutter : #0      FirebaseFirestoreHostApi.queryGet (package:cloud_firestore_platform_interface/src/pigeon/messages.pigeon.dart:1153:7)
+12-16 23:01:32.004 30741 30741 I flutter : <asynchronous suspension>
+12-16 23:01:32.004 30741 30741 I flutter : #1      MethodChannelQuery.get (package:cloud_firestore_platform_interface/src/method_channel/method_channel_query.dart:118:11)
+12-16 23:01:32.004 30741 30741 I flutter : <asynchronous suspension>
+12-16 23:01:32.004 30741 30741 I flutter : #2      _JsonQuery.get (package:cloud_firestore/src/query.dart:426:9)
+12-16 23:01:32.004 30741 30741 I flutter : <asynchronous suspension>
+12-16 23:01:32.004 30741 30741 I flutter : #3      FirestoreConsumerProfileRepository.getByWalletId (package:app/features/consumers/data/repositories/firestore_consumer_profile_repository.dart:36:22)
+12-16 23:01:32.005 30741 30741 I flutter : <asynchronous suspension>
+12-16 23:01:32.005 30741 30741 I flutter : #4      ConsumerBootstrap.initialize (package:app/features/consumers/domain/services/consumer_bootstrap.dart:13:22)
+12-16 23:01:32.005 30741 30741 I flutter : <asynchronous suspension>
+12-16 23:01:32.005 30741 30741 I flutter : #5      ConsumerController.initializeWallet (package:app/features/consumers/presentation/controllers/consumer_controller.dart:70:7)
+12-16 23:01:32.005 30741 30741 I flutter : <asynchronous suspension>
+12-16 23:01:38.493 30741 30741 I flutter : V3_HOME owner depois solo_balance=true after=7s exception=none errors=none
+12-16 23:02:08.005 30741 30741 I flutter : V3_CASE member (removido) read routines expected=DENY result=DENIED
+12-16 23:02:08.071 30741 30741 I flutter : V3_CASE member (removido) read lists expected=DENY result=DENIED
+12-16 23:02:08.164 30741 30741 I flutter : V3_CASE member (removido) read list items expected=DENY result=DENIED
+12-16 23:02:08.242 30741 30741 I flutter : V3_CASE member (removido) read tasks expected=DENY result=DENIED
+12-16 23:02:08.416 30741 30741 I flutter : V3_CASE member (removido) create routine expected=DENY result=DENIED
+12-16 23:02:08.586 30741 30741 I flutter : V3_CASE member (removido) update routine expected=DENY result=DENIED
+12-16 23:02:08.748 30741 30741 I flutter : V3_CASE member (removido) create list item expected=DENY result=DENIED
+12-16 23:02:08.913 30741 30741 I flutter : V3_CASE member (removido) update list item expected=DENY result=DENIED
+12-16 23:02:09.062 30741 30741 I flutter : V3_CASE member (removido) create task expected=DENY result=DENIED
+12-16 23:02:09.218 30741 30741 I flutter : V3_CASE member (removido) update task expected=DENY result=DENIED
+12-16 23:02:09.359 30741 30741 I flutter : V3_CASE member (removido) delete routine expected=DENY result=DENIED
+12-16 23:02:09.510 30741 30741 I flutter : V3_CASE member (removido) delete list item expected=DENY result=DENIED
+12-16 23:02:09.659 30741 30741 I flutter : V3_CASE member (removido) delete task expected=DENY result=DENIED
+12-16 23:02:09.722 30741 30741 I flutter : V3_CASE member (removido) view Nós goal expected=DENY result=DENIED
+12-16 23:02:09.773 30741 30741 I flutter : V3_CASE member (removido) Nós goal movements expected=DENY result=DENIED
+12-16 23:02:09.842 30741 30741 I flutter : V3_CASE member (removido) edit Nós goal expected=DENY result=DENIED (permission-denied)
+12-16 23:02:09.985 30741 30741 I flutter : V3_CASE member (removido) direct update Nós goal expected=DENY result=DENIED
+12-16 23:02:10.121 30741 30741 I flutter : V3_CASE member (removido) delete Nós goal expected=DENY result=DENIED
+12-16 23:02:10.276 30741 30741 I flutter : V3_CASE member (removido) add movement expected=DENY result=DENIED
+12-16 23:02:10.852 30741 30741 I flutter : V3_CASE member (removido) contribute Nós goal (backend) expected=DENY result=DENIED (permission-denied)
+12-16 23:02:10.957 30741 30741 I flutter : V3_KNOWN_LIMIT member (removido) goal list by memberIds still returns 1 goal(s) (expected 1, documented)
+12-16 23:02:11.089 30741 30741 I flutter : V3_CASE member (removido) read households doc expected=DENY result=DENIED
+12-16 23:02:11.214 30741 30741 I flutter : V3_CASE member (removido) own Solo routine create expected=ALLOW result=ALLOWED
+12-16 23:02:11.337 30741 30741 I flutter : V3_CASE member (removido) own Solo routines read expected=ALLOW result=ALLOWED
+12-16 23:02:12.401 30741 30741 I flutter : Erro ao inicializar consumidores da carteira principal: [cloud_firestore/permission-denied] The caller does not have permission to execute the specified operation.
+12-16 23:02:12.403 30741 30741 I flutter : #0      FirebaseFirestoreHostApi.queryGet (package:cloud_firestore_platform_interface/src/pigeon/messages.pigeon.dart:1153:7)
+12-16 23:02:12.403 30741 30741 I flutter : <asynchronous suspension>
+12-16 23:02:12.403 30741 30741 I flutter : #1      MethodChannelQuery.get (package:cloud_firestore_platform_interface/src/method_channel/method_channel_query.dart:118:11)
+12-16 23:02:12.404 30741 30741 I flutter : <asynchronous suspension>
+12-16 23:02:12.404 30741 30741 I flutter : #2      _JsonQuery.get (package:cloud_firestore/src/query.dart:426:9)
+12-16 23:02:12.404 30741 30741 I flutter : <asynchronous suspension>
+12-16 23:02:12.404 30741 30741 I flutter : #3      FirestoreConsumerProfileRepository.getByWalletId (package:app/features/consumers/data/repositories/firestore_consumer_profile_repository.dart:36:22)
+12-16 23:02:12.404 30741 30741 I flutter : <asynchronous suspension>
+12-16 23:02:12.404 30741 30741 I flutter : #4      ConsumerBootstrap.initialize (package:app/features/consumers/domain/services/consumer_bootstrap.dart:13:22)
+12-16 23:02:12.404 30741 30741 I flutter : <asynchronous suspension>
+12-16 23:02:12.404 30741 30741 I flutter : #5      ConsumerController.initializeWallet (package:app/features/consumers/presentation/controllers/consumer_controller.dart:70:7)
+12-16 23:02:12.404 30741 30741 I flutter : <asynchronous suspension>
+12-16 23:02:19.313 30741 30741 I flutter : V3_HOME member removido solo_balance=true after=7s exception=none errors=none
+12-16 23:02:47.679 30741 30741 I flutter : V3_SUMMARY cases=90 ok=90 failures=0
+12-16 23:03:21.578 30741 30741 I flutter : V3_HARNESS disposed_noise=1
+12-16 23:03:21.579 30741 30741 I flutter : V2_INSTALLED_VALIDATED v3_household=true
+12-16 23:03:21.663 30741 30741 I flutter : 03:53 +0 -1: (tearDownAll)
+12-16 23:03:21.687 30741 30741 I flutter : 03:53 +1 -1: Some tests failed.
+
+2:09.503 30741 30939 W Firestore: evaluation error at L205:24 for 'delete' @ L205, false for 'delete' @ L244, false for 'delete' @ L205, false for 'delete' @ L244, cause=null}
+12-16 23:02:09.620 30741 30939 W Firestore: (25.1.4) [WriteStream]: (a0ae300) Stream closed with status: Status{code=PERMISSION_DENIED, description=
+12-16 23:02:09.620 30741 30939 W Firestore: evaluation error at L182:30 for 'delete' @ L182, false for 'delete' @ L244, false for 'delete' @ L182, false for 'delete' @ L244, cause=null}.
+12-16 23:02:09.653 30741 30939 W Firestore: (25.1.4) [Firestore]: Write failed at household_tasks/v3-task: Status{code=PERMISSION_DENIED, description=
+12-16 23:02:09.653 30741 30939 W Firestore: evaluation error at L182:30 for 'delete' @ L182, false for 'delete' @ L244, false for 'delete' @ L182, false for 'delete' @ L244, cause=null}
+12-16 23:02:09.717 30741 30939 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(savingsGoals/g-nos order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-16 23:02:09.717 30741 30939 W Firestore: evaluation error at L122:37 for 'get' @ L122, evaluation error at L127:31 for 'get' @ L127, false for 'get' @ L244, false for 'get' @ L122, false for 'get' @ L127, false for 'get' @ L244, cause=null}
+12-16 23:02:09.771 30741 30939 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(savingsGoals/g-nos order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-16 23:02:09.771 30741 30939 W Firestore: evaluation error at L122:37 for 'get' @ L122, evaluation error at L127:31 for 'get' @ L127, false for 'get' @ L244, false for 'get' @ L122, false for 'get' @ L127, false for 'get' @ L244, cause=null}
+12-16 23:02:09.946 30741 30939 W Firestore: (25.1.4) [WriteStream]: (a0ae300) Stream closed with status: Status{code=PERMISSION_DENIED, description=
+12-16 23:02:09.946 30741 30939 W Firestore: evaluation error at L122:37 for 'update' @ L122, evaluation error at L127:31 for 'update' @ L127, false for 'update' @ L244, false for 'update' @ L122, false for 'update' @ L127, false for 'update' @ L244, cause=null}.
+12-16 23:02:09.980 30741 30939 W Firestore: (25.1.4) [Firestore]: Write failed at savingsGoals/g-nos: Status{code=PERMISSION_DENIED, description=
+12-16 23:02:09.980 30741 30939 W Firestore: evaluation error at L122:37 for 'update' @ L122, evaluation error at L127:31 for 'update' @ L127, false for 'update' @ L244, false for 'update' @ L122, false for 'update' @ L127, false for 'update' @ L244, cause=null}
+12-16 23:02:10.074 30741 30939 W Firestore: (25.1.4) [WriteStream]: (a0ae300) Stream closed with status: Status{code=PERMISSION_DENIED, description=
+12-16 23:02:10.074 30741 30939 W Firestore: evaluation error at L122:37 for 'delete' @ L122, evaluation error at L127:31 for 'delete' @ L127, false for 'delete' @ L244, false for 'delete' @ L122, false for 'delete' @ L127, false for 'delete' @ L244, cause=null}.
+12-16 23:02:10.116 30741 30939 W Firestore: (25.1.4) [Firestore]: Write failed at savingsGoals/g-nos: Status{code=PERMISSION_DENIED, description=
+12-16 23:02:10.116 30741 30939 W Firestore: evaluation error at L122:37 for 'delete' @ L122, evaluation error at L127:31 for 'delete' @ L127, false for 'delete' @ L244, false for 'delete' @ L122, false for 'delete' @ L127, false for 'delete' @ L244, cause=null}
+12-16 23:02:10.237 30741 30939 W Firestore: (25.1.4) [WriteStream]: (a0ae300) Stream closed with status: Status{code=PERMISSION_DENIED, description=
+12-16 23:02:10.237 30741 30939 W Firestore: evaluation error at L127:31 for 'create' @ L127, false for 'create' @ L244, evaluation error at L127:31 for 'update' @ L127, false for 'update' @ L244, false for 'create' @ L127, false for 'create' @ L244, cause=null}.
+12-16 23:02:10.270 30741 30939 W Firestore: (25.1.4) [Firestore]: Write failed at savingsGoals/g-nos/movements/x: Status{code=PERMISSION_DENIED, description=
+12-16 23:02:10.270 30741 30939 W Firestore: evaluation error at L127:31 for 'create' @ L127, false for 'create' @ L244, evaluation error at L127:31 for 'update' @ L127, false for 'update' @ L244, false for 'create' @ L127, false for 'create' @ L244, cause=null}
+12-16 23:02:11.083 30741 30939 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(households/household:v3-member|v3-owner order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-16 23:02:11.083 30741 30939 W Firestore: evaluation error at L221:22 for 'get' @ L221, false for 'get' @ L244, false for 'get' @ L221, false for 'get' @ L244, cause=null}
+12-16 23:02:12.379 30741 30939 W Firestore: (25.1.4) [Firestore]: Listen for Query(target=Query(consumers where walletId==principal order by __name__);limitType=LIMIT_TO_FIRST) failed: Status{code=PERMISSION_DENIED, description=
+12-16 23:02:12.379 30741 30939 W Firestore: false for 'list' @ L165, false for 'list' @ L244, cause=null}
+
+    at main (C:\Users\anune\AppData\Local\Temp\claude\5c297074a4180148\68acd20c-1445-4cd6-ad1b-d06d3c0d7f80\scratchpad\v3run\runner.js:66:15)
+!  Script exited unsuccessfully (code 1)
+i  emulators: Shutting down emulators.
+i  functions: Stopping Functions Emulator
+i  firestore: Stopping Firestore Emulator
+!  Firestore Emulator has exited upon receiving signal: SIGINT
+i  auth: Stopping Authentication Emulator
+i  eventarc: Stopping Eventarc Emulator
+i  tasks: Stopping Cloud Tasks Emulator
+i  hub: Stopping emulator hub
+i  logging: Stopping Logging Emulator
+
+Error: Script "node C:/Users/anune/AppData/Local/Temp/claude/5c297074a4180148/68acd20c-1445-4cd6-ad1b-d06d3c0d7f80/scratchpad/v3run/fixture.js && node C:/Users/anune/AppData/Local/Temp/claude/5c297074a4180148/68acd20c-1445-4cd6-ad1b-d06d3c0d7f80/scratchpad/v3run/runner.js" exited with code 1
+exit 1

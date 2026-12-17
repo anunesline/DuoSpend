@@ -297,7 +297,17 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
                               const SizedBox(height: 16),
                               _EditorSettingsGroup(
                                 children: [
-                                  if (widget.sharedScopeId != null)
+                                  // The Firestore rules keep scopeId immutable:
+                                  // a saved task cannot move between Pessoal
+                                  // and Compartilhada.
+                                  if (widget.sharedScopeId != null && isEditing)
+                                    _EditorSettingRow(
+                                      icon: Icons.group_outlined,
+                                      label: 'Contexto',
+                                      value:
+                                          '${selectedScope == HouseholdTaskScope.shared ? 'Compartilhada' : 'Pessoal'} · definido na criação',
+                                    ),
+                                  if (widget.sharedScopeId != null && !isEditing)
                                     _EditorSettingRow(
                                       icon: Icons.group_outlined,
                                       label: 'Contexto',
@@ -917,6 +927,18 @@ class HouseholdRoutinesPageState extends State<HouseholdRoutinesPage> {
                       ? () => widget.controller.cancelTask(task.id)
                       : null,
                   onRemind: isPartnerTask ? () => _remindTask(task) : null,
+                  onReopen:
+                      widget.controller.canReopenTask(
+                        task: task,
+                        currentUserId: widget.currentUserId,
+                      )
+                      ? () async {
+                          await widget.controller.reopenTask(
+                            task: task,
+                            currentUserId: widget.currentUserId,
+                          );
+                        }
+                      : null,
                 ),
               ),
             ),

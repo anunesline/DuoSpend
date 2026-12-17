@@ -519,11 +519,13 @@ class _BudgetsPageState extends State<BudgetsPage> {
       );
 
   Future<void> _showEditor([Budget? budget]) async {
-    if (!controller.canManage) {
+    if (!(budget == null
+        ? controller.canManage
+        : controller.canManageBudget(budget))) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Membros autorizados da carteira compartilhada podem administrar seus orçamentos.',
+            'Somente o autor pode editar um orçamento existente.',
           ),
         ),
       );
@@ -764,7 +766,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
             ? 'Pausado · as despesas da categoria continuam visíveis no acompanhamento.'
             : 'O consumo considera despesas desta categoria, carteira e mês, exceto acertos e transações sem efeito no saldo compartilhado.',
       ),
-      if (controller.canManage) ...[
+      if (controller.canManageBudget(budget)) ...[
         const SizedBox(height: 16),
         ListTile(
           leading: const Icon(Icons.edit_outlined),
@@ -1211,7 +1213,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
                 subtitle: Text(
                   '${money.format(budget.limitAmount)} · Arquivado',
                 ),
-                trailing: controller.canManage
+                trailing: controller.canManageBudget(budget)
                     ? IconButton(
                         tooltip: 'Restaurar orçamento',
                         icon: const Icon(
@@ -1394,7 +1396,7 @@ class _BudgetsPageState extends State<BudgetsPage> {
                               const Padding(
                                 padding: EdgeInsets.only(bottom: 12),
                                 child: Text(
-                                  'Membros autorizados da carteira compartilhada podem administrar seus orçamentos.',
+                                  'A carteira só pode ser consultada neste contexto.',
                                   style: TextStyle(
                                     color: DuoColors.orbitTextSecondary,
                                     fontSize: 12,

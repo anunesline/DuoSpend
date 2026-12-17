@@ -1,0 +1,207 @@
+rules_version = '2';
+// INTERIM ownership rules for saturnduospend (prepared 2026-12-15, NOT
+// published). Goal: keep every direct read/write of the app installed on the
+// phones (code at 006f8aa0) working, but only for the owner or the members of
+// the wallet, household or goal involved. Shapes are not validated here; the
+// strict policy lives in firestore.rules.transitional / .proposed.
+// Approved read exceptions (2026-12-15): creditCards documents, consumption
+// events and user profile documents are readable by any signed-in user.
+// v2 (2026-12-16): legacy consumers with walletId 'principal' have no owner
+// and are CLOSED to clients (production had 0 such documents on 2026-12-16).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isUser(uid) { return signedIn() && request.auth.uid == uid; }
+    function memberOfData(data) {
+      return signedIn() && (data.get('ownerId', '') == request.auth.uid
+        || (data.get('memberIds', null) is list && request.auth.uid in data.get('memberIds', [])));
+    }
+    function walletMember(walletId) {
+      return signedIn() && walletId is string && walletId.size() > 0
+        && exists(/databases/$(database)/documents/wallets/$(walletId))
+        && memberOfData(get(/databases/$(database)/documents/wallets/$(walletId)).data);
+    }
+    // Household data: 'user:<uid>' (Solo), 'household:<a>|<b>' (members are
+    // in the id itself), or legacy scopes (bare uid or a wallet id).
+    function scopeMember(scopeId) {
+      return signedIn() && scopeId is string && (
+        scopeId == 'user:' + request.auth.uid
+        || scopeId == request.auth.uid
+        || (scopeId.matches('^household:.+') && request.auth.uid in scopeId.split(':')[1].split('[|]'))
+        || (!scopeId.matches('^(user|household):.*') && walletMember(scopeId)));
+    }
+    // Direct field access so that scope-filtered queries can be proven.
+    function scopedRead() { return scopeMember(resource.data.scopeId); }
+    function scopedCreate() { return scopeMember(request.resource.data.get('scopeId', null)); }
+    function scopedUpdate() {
+      return scopeMember(resource.data.get('scopeId', null))
+        && scopeMember(request.resource.data.get('scopeId', null));
+    }
+
+    // Profiles: any signed-in user may read a profile document (exception C,
+    // used to show the partner's name); never the subcollections.
+    match /users/{uid} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create, update, delete: if isUser(uid);
+      match /{document=**} {
+        allow read, write: if isUser(uid);
+      }
+    }
+
+    // Wallets: owner or member. Only an existing member can change the
+    // member list, so nobody can add themselves to someone else's wallet.
+    match /wallets/{walletId} {
+      allow get: if memberOfData(resource.data);
+      // Queries filter by ownerId or memberIds (array-contains).
+      allow list: if signedIn() && (resource.data.ownerId == request.auth.uid
+        || request.auth.uid in resource.data.memberIds);
+      allow create: if signedIn() && request.resource.data.get('ownerId', '') == request.auth.uid;
+      allow update: if memberOfData(resource.data)
+        && request.resource.data.get('ownerId', '') == resource.data.get('ownerId', '');
+      allow delete: if signedIn() && resource.data.get('ownerId', '') == request.auth.uid;
+      match /{document=**} {
+        allow read, write: if walletMember(walletId);
+      }
+    }
+
+    // Cards: documents readable by any signed-in user (exception A, the
+    // installed app lists the whole collection). Writes: the owner, or a
+    // member of the household wallet of a card shared with the household.
+    function cardWriter(card) {
+      return signedIn() && (card.get('ownerMemberId', '') == request.auth.uid
+        || (card.get('sharedWithHousehold', false) == true && walletMember(card.get('walletId', ''))));
+    }
+    match /creditCards/{cardId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.get('ownerMemberId', '') == request.auth.uid;
+      allow update: if cardWriter(resource.data)
+        && request.resource.data.get('ownerMemberId', '') == resource.data.get('ownerMemberId', '');
+      allow delete: if signedIn() && resource.data.get('ownerMemberId', '') == request.auth.uid;
+      match /{document=**} {
+        allow read, write: if exists(/databases/$(database)/documents/creditCards/$(cardId))
+          && cardWriter(get(/databases/$(database)/documents/creditCards/$(cardId)).data);
+      }
+    }
+
+    // Goals: members (or the author).
+    function goalMember(data) {
+      return signedIn() && (data.get('createdByUserId', '') == request.auth.uid
+        || (data.get('memberIds', null) is list && request.auth.uid in data.get('memberIds', [])));
+    }
+    match /savingsGoals/{goalId} {
+      allow get, update, delete: if goalMember(resource.data);
+      allow list: if signedIn() && (request.auth.uid in resource.data.memberIds
+        || resource.data.createdByUserId == request.auth.uid);
+      allow create: if goalMember(request.resource.data);
+      match /{document=**} {
+        allow read, write: if exists(/databases/$(database)/documents/savingsGoals/$(goalId))
+          && goalMember(get(/databases/$(database)/documents/savingsGoals/$(goalId)).data);
+      }
+    }
+
+    // Financial journals written by the installed app: only by their actor.
+    match /financialOperations/{operationId} {
+      allow read: if resource == null || resource.data.get('actorUserId', '') == request.auth.uid;
+      allow create, update: if signedIn()
+        && request.resource.data.get('actorUserId', '') == request.auth.uid
+        && (resource == null || resource.data.get('actorUserId', '') == request.auth.uid);
+      allow delete: if false;
+    }
+
+    // Partner invites: the inviter, or the invited e-mail.
+    function inviteParty(data) {
+      return signedIn() && (data.get('inviterUserId', '') == request.auth.uid
+        || (request.auth.token.email is string
+          && data.get('invitedEmail', '') == request.auth.token.email.lower()));
+    }
+    match /partnerInvites/{inviteId} {
+      allow get: if resource == null || inviteParty(resource.data);
+      allow list: if signedIn() && (resource.data.inviterUserId == request.auth.uid
+        || resource.data.invitedEmail == request.auth.token.email.lower());
+      allow create: if signedIn() && request.resource.data.get('inviterUserId', '') == request.auth.uid;
+      allow update: if inviteParty(resource.data)
+        && request.resource.data.get('inviterUserId', '') == resource.data.get('inviterUserId', '')
+        && request.resource.data.get('invitedEmail', '') == resource.data.get('invitedEmail', '');
+      allow delete: if signedIn() && resource.data.get('inviterUserId', '') == request.auth.uid;
+    }
+
+    // Consumer profiles by wallet. Legacy 'principal' documents have no owner
+    // are closed in v2: the walletId 'principal' is the same for every user.
+    function consumerAccess(walletId) {
+      return signedIn() && walletId is string && walletId != 'principal' && walletMember(walletId);
+    }
+    match /consumers/{consumerId} {
+      allow get, delete: if consumerAccess(resource.data.get('walletId', null));
+      allow list: if signedIn() && resource.data.walletId != 'principal' && walletMember(resource.data.walletId);
+      allow create: if consumerAccess(request.resource.data.get('walletId', null));
+      allow update: if consumerAccess(resource.data.get('walletId', null))
+        && consumerAccess(request.resource.data.get('walletId', null));
+    }
+
+    // Consumption events: readable by any signed-in user (exception B, the
+    // installed app queries by product only); writes in the caller's scope.
+    match /consumption_events/{eventId} {
+      allow read: if signedIn();
+      allow create: if scopedCreate();
+      allow update: if scopedUpdate();
+      allow delete: if scopeMember(resource.data.get('scopeId', null));
+    }
+
+    // Household tasks, routines, lists, items and histories: scope members.
+    match /household_tasks/{docId} {
+      allow read, delete: if scopedRead();
+      allow create: if scopedCreate();
+      allow update: if scopedUpdate();
+    }
+    match /household_routines/{docId} {
+      allow read, delete: if scopedRead();
+      allow create: if scopedCreate();
+      allow update: if scopedUpdate();
+    }
+    match /household_lists/{docId} {
+      allow read, delete: if scopedRead();
+      allow create: if scopedCreate();
+      allow update: if scopedUpdate();
+    }
+    match /household_list_items/{docId} {
+      allow read, delete: if scopedRead();
+      allow create: if scopedCreate();
+      allow update: if scopedUpdate();
+    }
+    match /household_list_purchase_events/{docId} {
+      allow read: if scopedRead();
+      allow create: if scopedCreate();
+      allow update, delete: if false;
+    }
+    match /household_task_events/{docId} {
+      allow read: if scopedRead();
+      allow create: if scopedCreate();
+      allow update, delete: if false;
+    }
+    match /households/{householdId} {
+      allow read: if memberOfData(resource.data);
+      allow write: if false;
+    }
+
+    // Shared catalog: read-only for clients.
+    match /catalogProducts/{productId} {
+      allow read: if signedIn();
+      allow write: if false;
+      match /variants/{variantId} {
+        allow read: if signedIn();
+        allow write: if false;
+      }
+    }
+
+    match /appConfig/minimumVersion {
+      allow get: if signedIn();
+      allow list, write: if false;
+    }
+
+    // Everything else (reset markers, backend journals, catalog moderation…).
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

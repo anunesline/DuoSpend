@@ -9,6 +9,7 @@ import '../../data/repositories/transaction_repository.dart';
 import '../../domain/financial_split/financial_split_service.dart';
 import '../../domain/models/payment_method.dart';
 import '../../domain/purchase/models/item_consumption.dart';
+import '../../domain/purchase/models/purchase_model.dart';
 import '../../domain/purchase/services/balance_settlement_synchronizer.dart';
 import '../../transaction/usecases/accept_shared_transaction_usecase.dart';
 import '../../transaction/usecases/create_transaction_usecase.dart';
@@ -71,6 +72,8 @@ class TransactionController extends ChangeNotifier {
   ShoppingListSyncReport? get lastShoppingListSyncReport =>
       _lastShoppingListSyncReport;
   String? get shoppingListSyncFailureType => _shoppingListSyncFailureType;
+  String get lastAcceptanceReconciliationStatus =>
+      _acceptSharedTransactionUseCase.lastSettlementReconciliationStatus;
 
   void addItem(TransactionItemModel item) {
     _items.add(item);
@@ -149,6 +152,7 @@ class TransactionController extends ChangeNotifier {
     String? createdByUserId,
     String? plannedPayerMemberId,
     bool paymentPending = false,
+    PurchaseModel? cardReceipt,
   }) async {
     if (_isSaving) {
       throw StateError('Uma transação já está sendo salva.');
@@ -193,6 +197,7 @@ class TransactionController extends ChangeNotifier {
         createdByUserId: createdByUserId,
         plannedPayerMemberId: plannedPayerMemberId,
         paymentPending: paymentPending,
+        cardReceipt: cardReceipt,
       );
 
       final persistedItems = result.transaction.items;
@@ -323,6 +328,8 @@ class TransactionController extends ChangeNotifier {
 
 class _UnavailableAcceptSharedTransactionUseCase
     implements AcceptSharedTransactionUseCase {
+  @override
+  String lastSettlementReconciliationStatus = 'notRequired';
   @override
   Future<TransactionModel> call({
     required TransactionModel transaction,
