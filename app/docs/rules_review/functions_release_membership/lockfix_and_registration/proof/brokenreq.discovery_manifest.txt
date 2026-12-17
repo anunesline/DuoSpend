@@ -1,0 +1,1 @@
+Failed to generate manifest from function source: Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath './v1/https-nao-existe' is not defined by "exports" in C:\Users\anune\AppData\Local\Temp\claude\5c297074a4180148\68acd20c-1445-4cd6-ad1b-d06d3c0d7f80\scratchpad\lockfix\proof\brokenreq\node_modules\firebase-functions\package.json

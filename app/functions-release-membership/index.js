@@ -239,6 +239,20 @@ try {
   });
   // Release package (membership): only the four membership callables are
   // exported here; the remaining callables of 006f8aa0 were left out.
-} catch (_) {
-  // Dependency-free domain tests can import this module without the Functions runtime.
+} catch (error) {
+  // Release package: a failure while loading or registering the callables must
+  // stop the module load (emulator, deploy analysis and runtime), never leave
+  // an empty package that looks like a successful deploy.
+  console.error('[functions-release-membership] failed to register the callables:', error);
+  throw error;
 }
+
+const EXPECTED_CALLABLES = ['acceptPartnerInvite', 'ensureHouseholdDocument', 'leaveSharedWallet', 'removeSharedMember'];
+function assertCallablesRegistered(exported, expected = EXPECTED_CALLABLES) {
+  const missing = expected.filter((name) => typeof exported?.[name] !== 'function');
+  if (missing.length > 0) throw new Error(`release_membership_callables_missing: ${missing.join(', ')}`);
+  return true;
+}
+module.exports.EXPECTED_CALLABLES = EXPECTED_CALLABLES;
+module.exports.assertCallablesRegistered = assertCallablesRegistered;
+assertCallablesRegistered(module.exports);

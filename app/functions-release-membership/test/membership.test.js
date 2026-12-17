@@ -63,3 +63,24 @@ test('concurrent removals converge without restoring membership', async () => {
   ]);
   assert.deepEqual((await db.doc('wallets/concurrent-wallet').get()).data().memberIds, ['member-owner']);
 });
+
+// Release package: the four callables must be registered, and a missing one
+// must stop the module load instead of producing an empty deploy.
+test('release package registers exactly the four membership callables', () => {
+  const released = require('../index');
+  assert.deepEqual(released.EXPECTED_CALLABLES,
+    ['acceptPartnerInvite', 'ensureHouseholdDocument', 'leaveSharedWallet', 'removeSharedMember']);
+  for (const name of released.EXPECTED_CALLABLES) {
+    assert.equal(typeof released[name], 'function', name);
+    assert.ok(released[name].__endpoint?.callableTrigger, `${name} is a callable`);
+  }
+  assert.equal(released.assertCallablesRegistered(released), true);
+});
+
+test('missing callable registration is reported as an error', () => {
+  const {assertCallablesRegistered} = require('../index');
+  assert.throws(() => assertCallablesRegistered({}),
+    /release_membership_callables_missing: acceptPartnerInvite, ensureHouseholdDocument, leaveSharedWallet, removeSharedMember/);
+  const partial = {acceptPartnerInvite() {}, ensureHouseholdDocument() {}, leaveSharedWallet() {}};
+  assert.throws(() => assertCallablesRegistered(partial), /release_membership_callables_missing: removeSharedMember$/);
+});
