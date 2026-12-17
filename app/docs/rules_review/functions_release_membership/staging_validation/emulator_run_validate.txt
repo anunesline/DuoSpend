@@ -1,0 +1,143 @@
+i  emulators: Starting emulators: auth, functions, firestore
+i  emulators: Detected demo project ID "demo-orbit-security", emulated services will use a demo configuration and attempts to access non-emulated services for this project will fail.
+i  firestore: Firestore Emulator logging to firestore-debug.log
++  firestore: Firestore Emulator was started in standard edition.
++  firestore: Firestore Emulator UI websocket is running on 9150.
+i  functions: Watching "C:\Users\anune\AppData\Local\Temp\claude\5c297074a4180148\68acd20c-1445-4cd6-ad1b-d06d3c0d7f80\scratchpad\release\n22\pkg" for Cloud Functions...
+!  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory.
+!  functions: Please note that there will be breaking changes when you upgrade.
++  functions: Using node@22 from host.
+Serving at port 8714
+
++  functions: Loaded functions definitions from source: acceptPartnerInvite, ensureHouseholdDocument, leaveSharedWallet, removeSharedMember.
++  functions[us-central1-acceptPartnerInvite]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/acceptPartnerInvite).
++  functions[us-central1-ensureHouseholdDocument]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/ensureHouseholdDocument).
++  functions[us-central1-leaveSharedWallet]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/leaveSharedWallet).
++  functions[us-central1-removeSharedMember]: http function initialized (http://127.0.0.1:5001/demo-orbit-security/us-central1/removeSharedMember).
+i  Running script: node D:/2026/Saturn/APP/DuoSpend/app/functions-release-membership/staging-validation/validate.cjs --project demo-orbit-security
+Projeto: demo-orbit-security (emulador local) — rodada d4056c3f
+i  functions: Beginning execution of "us-central1-acceptPartnerInvite"
+i  functions: Finished "us-central1-acceptPartnerInvite" in 877.9465ms
+i  functions: Beginning execution of "us-central1-acceptPartnerInvite"
+i  functions: Finished "us-central1-acceptPartnerInvite" in 52.5602ms
+i  functions: Beginning execution of "us-central1-acceptPartnerInvite"
+i  functions: Finished "us-central1-acceptPartnerInvite" in 11.2554ms
+i  functions: Beginning execution of "us-central1-acceptPartnerInvite"
+i  functions: Finished "us-central1-acceptPartnerInvite" in 5.7732ms
+APROVADO S01 convite inválido: destinatário errado, convite inexistente, e-mail não verificado
+   ok  terceiro não aceita convite de outro e-mail — HTTP 403 PERMISSION_DENIED/invite_recipient_mismatch
+   ok  convite inexistente é recusado — HTTP 403 PERMISSION_DENIED/invite_not_found
+   ok  e-mail não verificado é recusado — HTTP 403 PERMISSION_DENIED/verified_email_required
+   ok  chamada sem login é recusada — HTTP 403 PERMISSION_DENIED/Authentication is required.
+   ok  carteira continua só com a dona — ["<owner>"]
+i  functions: Beginning execution of "us-central1-acceptPartnerInvite"
+i  functions: Finished "us-central1-acceptPartnerInvite" in 41.5043ms
+APROVADO S02 convite expirado
+   ok  convite vencido é recusado — HTTP 403 PERMISSION_DENIED/invite_expired
+   ok  convite vencido continua pendente — pending
+i  functions: Beginning execution of "us-central1-acceptPartnerInvite"
+i  functions: Finished "us-central1-acceptPartnerInvite" in 241.3426ms
+APROVADO S03 convite válido aceito
+   ok  HTTP 200 e status accepted, não idempotente — HTTP 200 {"status":"accepted","idempotent":false,"walletId":"staging-a02-test-d4056c3f-wallet-1","cardAccess":{"walletId":"staging-a02-test-d4056c3f-wallet-1","cardsReconciled":0}}
+   ok  membro lê a carteira, com os 2 membros — ["<member>","<owner>"]
+   ok  casa ativa criada e legível pelo membro — HTTP 200 active
+   ok  convite marcado como aceito pelo membro — accepted
+i  functions: Beginning execution of "us-central1-acceptPartnerInvite"
+i  functions: Finished "us-central1-acceptPartnerInvite" in 70.4195ms
+i  functions: Beginning execution of "us-central1-acceptPartnerInvite"
+i  functions: Finished "us-central1-acceptPartnerInvite" in 43.0557ms
+APROVADO S04 convite reusado
+   ok  mesmo membro: idempotente, sem mudança — HTTP 200 {"status":"accepted","idempotent":true,"walletId":"staging-a02-test-d4056c3f-wallet-1","cardAccess":{"walletId":"staging-a02-test-d4056c3f-wallet-1","cardsReconciled":0}}
+   ok  outra pessoa: convite indisponível — HTTP 403 PERMISSION_DENIED/invite_unavailable
+   ok  carteira continua com 2 membros — ["<member>","<owner>"]
+i  functions: Beginning execution of "us-central1-ensureHouseholdDocument"
+i  functions: Finished "us-central1-ensureHouseholdDocument" in 872.0278ms
+i  functions: Beginning execution of "us-central1-ensureHouseholdDocument"
+i  functions: Finished "us-central1-ensureHouseholdDocument" in 75.2294ms
+i  functions: Beginning execution of "us-central1-ensureHouseholdDocument"
+i  functions: Finished "us-central1-ensureHouseholdDocument" in 39.6899ms
+i  functions: Beginning execution of "us-central1-ensureHouseholdDocument"
+i  functions: Finished "us-central1-ensureHouseholdDocument" in 67.5398ms
+i  functions: Beginning execution of "us-central1-ensureHouseholdDocument"
+i  functions: Finished "us-central1-ensureHouseholdDocument" in 11.1807ms
+APROVADO S05 ensureHouseholdDocument
+   ok  membro: retorna a casa, idempotente (já criada pelo convite) — HTTP 200 {"householdId":"household:<member>|<owner>","idempotent":true}
+   ok  dona: mesmo resultado — HTTP 200 {"householdId":"household:<member>|<owner>","idempotent":true}
+   ok  terceiro é recusado — HTTP 403 PERMISSION_DENIED/active_shared_wallet_required
+   ok  carteira só com a dona: aceita e cria casa de 1 membro (comportamento atual, registrado) — HTTP 200 {"householdId":"household:<owner>","idempotent":false}
+   ok  sem walletId é recusado — HTTP 403 PERMISSION_DENIED/household_wallet_required
+APROVADO S06 preparar dados da casa (metas, aportes, rotina, lista, item, meta Solo)
+   ok  membro lê savingsGoals antes da remoção — HTTP 200
+   ok  membro lê savingsGoals antes da remoção — HTTP 200
+   ok  membro lê household_routines antes da remoção — HTTP 200
+   ok  membro lê household_list_items antes da remoção — HTTP 200
+   ok  membro lista 3 metas (2 da casa e 1 Solo) — ["staging-a02-test-d4056c3f-goal-by-member","staging-a02-test-d4056c3f-goal-by-owner","staging-a02-test-d4056c3f-goal-solo-member"]
+i  functions: Beginning execution of "us-central1-removeSharedMember"
+i  functions: Finished "us-central1-removeSharedMember" in 850.8789ms
+i  functions: Beginning execution of "us-central1-removeSharedMember"
+i  functions: Finished "us-central1-removeSharedMember" in 51.7515ms
+APROVADO S07 remoção por quem não é dono é recusada
+   ok  membro não remove a dona — HTTP 403 PERMISSION_DENIED/owner_cannot_be_removed
+   ok  terceiro não remove o membro — HTTP 403 PERMISSION_DENIED/shared_membership_required
+   ok  carteira continua com 2 membros — ["<member>","<owner>"]
+i  functions: Beginning execution of "us-central1-removeSharedMember"
+i  functions: Finished "us-central1-removeSharedMember" in 112.5307ms
+APROVADO S08 remoção pela dona, com desvínculo e transferência das metas
+   ok  HTTP 200, não idempotente, 2 metas ajustadas — HTTP 200 {"walletId":"staging-a02-test-d4056c3f-wallet-1","idempotent":false,"removedMemberId":"<member>","goalsDetached":2,"cardAccess":{"walletId":"staging-a02-test-d4056c3f-wallet-1","cardsReconciled":0}}
+   ok  carteira só com a dona — ["<owner>"]
+   ok  meta criada pelo membro: responsável passa a ser a dona
+   ok  meta criada pelo membro: autor original registrado
+   ok  meta criada pelo membro: campos de auditoria — {"from":"<member>","to":"<owner>","reason":"member_removed"}
+   ok  meta criada pelo membro: membro fora de memberIds — ["<owner>"]
+   ok  meta criada pelo membro: valor e nome preservados
+   ok  aporte preservado, com o autor original — {"id":"m1","goalId":"staging-a02-test-d4056c3f-goal-by-member","type":"contribution","amount":70,"createdByUserId":"<member>","createdAt":"2026-12-17T03:56:39.349Z"}
+   ok  meta da dona: só tira o membro, sem transferência
+   ok  meta Solo do membro intacta
+   ok  casa antiga marcada como fechada — HTTP 200 closed
+i  functions: Beginning execution of "us-central1-removeSharedMember"
+i  functions: Finished "us-central1-removeSharedMember" in 74.3532ms
+APROVADO S09 idempotência da remoção
+   ok  repetir: idempotente, 0 metas ajustadas — HTTP 200 {"walletId":"staging-a02-test-d4056c3f-wallet-1","idempotent":true,"removedMemberId":"<member>","goalsDetached":0,"cardAccess":{"walletId":"staging-a02-test-d4056c3f-wallet-1","cardsReconciled":0}}
+   ok  meta não muda na repetição
+APROVADO S10 ex-membro perde o acesso (depende das regras v3 no projeto)
+   ok  ex-membro NÃO lê savingsGoals — HTTP 403
+   ok  ex-membro NÃO lê savingsGoals — HTTP 403
+   ok  ex-membro NÃO lê household_routines — HTTP 403
+   ok  ex-membro NÃO lê household_list_items — HTTP 403
+   ok  ex-membro NÃO lê wallets — HTTP 403
+   ok  ex-membro lista só a meta Solo — ["staging-a02-test-d4056c3f-goal-solo-member"]
+   ok  ex-membro continua lendo a meta Solo — HTTP 200
+   ok  dona continua lendo savingsGoals — HTTP 200
+   ok  dona continua lendo household_routines — HTTP 200
+   ok  dona continua lendo household_list_items — HTTP 200
+   ok  ex-membro NÃO altera meta da casa — HTTP 403
+   ok  ex-membro NÃO exclui meta da casa — HTTP 403
+i  functions: Beginning execution of "us-central1-acceptPartnerInvite"
+i  functions: Finished "us-central1-acceptPartnerInvite" in 94.7088ms
+i  functions: Beginning execution of "us-central1-leaveSharedWallet"
+i  functions: Finished "us-central1-leaveSharedWallet" in 843.8073ms
+i  functions: Beginning execution of "us-central1-leaveSharedWallet"
+i  functions: Finished "us-central1-leaveSharedWallet" in 145.722ms
+i  functions: Beginning execution of "us-central1-leaveSharedWallet"
+i  functions: Finished "us-central1-leaveSharedWallet" in 37.7848ms
+APROVADO S11 saída voluntária do membro (leaveSharedWallet)
+   ok  membro entra na carteira 2 — HTTP 200 {"status":"accepted","idempotent":false,"walletId":"staging-a02-test-d4056c3f-wallet-2","cardAccess":{"walletId":"staging-a02-test-d4056c3f-wallet-2","cardsReconciled":0}}
+   ok  a dona não pode "sair" da própria carteira — HTTP 403 PERMISSION_DENIED/owner_cannot_be_removed
+   ok  membro sai: HTTP 200, 1 meta ajustada — HTTP 200 {"walletId":"staging-a02-test-d4056c3f-wallet-2","idempotent":false,"removedMemberId":"<member>","goalsDetached":1,"cardAccess":{"walletId":"staging-a02-test-d4056c3f-wallet-2","cardsReconciled":0}}
+   ok  meta passa para a dona com motivo member_left
+   ok  repetir a saída é recusado sem mudar nada — HTTP 403 PERMISSION_DENIED/shared_membership_required
+   ok  carteira 2 só com a dona — ["<owner>"]
+APROVADO S12 limpeza (dados e usuários de teste)
+Relatório: D:\2026\Saturn\APP\DuoSpend\app\functions-release-membership\staging-validation\results\validation-demo-orbit-security-2026-12-17T035701491Z.json
+
+RESUMO cenários=12 aprovados=12 reprovados=0
++  Script exited successfully (code 0)
+i  emulators: Shutting down emulators.
+i  functions: Stopping Functions Emulator
+i  firestore: Stopping Firestore Emulator
+!  Firestore Emulator has exited upon receiving signal: SIGINT
+i  auth: Stopping Authentication Emulator
+i  eventarc: Stopping Eventarc Emulator
+i  tasks: Stopping Cloud Tasks Emulator
+i  hub: Stopping emulator hub
+i  logging: Stopping Logging Emulator
