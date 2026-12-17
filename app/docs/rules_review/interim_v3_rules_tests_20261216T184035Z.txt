@@ -1,0 +1,442 @@
+✔ V3-00 v3 differs from v2 only in household membership and list-item reads (8610.6764ms)
+EVIDENCE|V3-01|bob (removido)|household_tasks get|DENY|DENIED
+EVIDENCE|V3-01|bob (removido)|household_tasks list scopeId==casa|DENY|DENIED
+[2026-12-16T18:40:03.709Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817413 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L173:24 for 'create' @ L173, false for 'create' @ L234, evaluation error at L174:24 for 'update' @ L174, false for 'update' @ L234, false for 'create' @ L173, false for 'create' @ L234
+EVIDENCE|V3-01|bob (removido)|household_tasks create|DENY|DENIED
+[2026-12-16T18:40:03.823Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817414 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L174:24 for 'update' @ L174, false for 'update' @ L234, false for 'update' @ L174, false for 'update' @ L234
+EVIDENCE|V3-01|bob (removido)|household_tasks update|DENY|DENIED
+[2026-12-16T18:40:03.877Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817415 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L172:30 for 'delete' @ L172, false for 'delete' @ L234, false for 'delete' @ L172, false for 'delete' @ L234
+EVIDENCE|V3-01|bob (removido)|household_tasks delete|DENY|DENIED
+EVIDENCE|V3-01|bob (removido)|household_routines get|DENY|DENIED
+EVIDENCE|V3-01|bob (removido)|household_routines list scopeId==casa|DENY|DENIED
+[2026-12-16T18:40:04.056Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817416 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L178:24 for 'create' @ L178, false for 'create' @ L234, evaluation error at L179:24 for 'update' @ L179, false for 'update' @ L234, false for 'create' @ L178, false for 'create' @ L234
+EVIDENCE|V3-01|bob (removido)|household_routines create|DENY|DENIED
+[2026-12-16T18:40:04.113Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817417 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L179:24 for 'update' @ L179, false for 'update' @ L234, false for 'update' @ L179, false for 'update' @ L234
+EVIDENCE|V3-01|bob (removido)|household_routines update|DENY|DENIED
+[2026-12-16T18:40:04.166Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817418 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L177:30 for 'delete' @ L177, false for 'delete' @ L234, false for 'delete' @ L177, false for 'delete' @ L234
+EVIDENCE|V3-01|bob (removido)|household_routines delete|DENY|DENIED
+EVIDENCE|V3-01|bob (removido)|household_lists get|DENY|DENIED
+EVIDENCE|V3-01|bob (removido)|household_lists list scopeId==casa|DENY|DENIED
+[2026-12-16T18:40:04.349Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817419 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L183:24 for 'create' @ L183, false for 'create' @ L234, evaluation error at L184:24 for 'update' @ L184, false for 'update' @ L234, false for 'create' @ L183, false for 'create' @ L234
+EVIDENCE|V3-01|bob (removido)|household_lists create|DENY|DENIED
+[2026-12-16T18:40:04.411Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81741a error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L184:24 for 'update' @ L184, false for 'update' @ L234, false for 'update' @ L184, false for 'update' @ L234
+EVIDENCE|V3-01|bob (removido)|household_lists update|DENY|DENIED
+[2026-12-16T18:40:04.456Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81741b error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L182:30 for 'delete' @ L182, false for 'delete' @ L234, false for 'delete' @ L182, false for 'delete' @ L234
+EVIDENCE|V3-01|bob (removido)|household_lists delete|DENY|DENIED
+EVIDENCE|V3-01|bob (removido)|household_list_items get|DENY|DENIED
+EVIDENCE|V3-01|bob (removido)|household_list_items list scopeId==casa|DENY|DENIED
+[2026-12-16T18:40:04.643Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81741c error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L196:24 for 'create' @ L196, false for 'create' @ L234, evaluation error at L197:24 for 'update' @ L197, false for 'update' @ L234, false for 'create' @ L196, false for 'create' @ L234
+EVIDENCE|V3-01|bob (removido)|household_list_items create|DENY|DENIED
+[2026-12-16T18:40:04.691Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81741d error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L197:24 for 'update' @ L197, false for 'update' @ L234, false for 'update' @ L197, false for 'update' @ L234
+EVIDENCE|V3-01|bob (removido)|household_list_items update|DENY|DENIED
+[2026-12-16T18:40:04.737Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81741e error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L195:24 for 'delete' @ L195, false for 'delete' @ L234, false for 'delete' @ L195, false for 'delete' @ L234
+EVIDENCE|V3-01|bob (removido)|household_list_items delete|DENY|DENIED
+EVIDENCE|V3-01|bob (removido)|household_list_purchase_events get|DENY|DENIED
+EVIDENCE|V3-01|bob (removido)|household_list_purchase_events list scopeId==casa|DENY|DENIED
+[2026-12-16T18:40:04.896Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81741f error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L201:24 for 'create' @ L201, false for 'create' @ L234, false for 'update' @ L202, false for 'update' @ L234, false for 'create' @ L201, false for 'create' @ L234
+EVIDENCE|V3-01|bob (removido)|household_list_purchase_events create|DENY|DENIED
+EVIDENCE|V3-01|bob (removido)|household_task_events get|DENY|DENIED
+EVIDENCE|V3-01|bob (removido)|household_task_events list scopeId==casa|DENY|DENIED
+[2026-12-16T18:40:05.041Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817420 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L206:24 for 'create' @ L206, false for 'create' @ L234, false for 'update' @ L207, false for 'update' @ L234, false for 'create' @ L206, false for 'create' @ L234
+EVIDENCE|V3-01|bob (removido)|household_task_events create|DENY|DENIED
+[2026-12-16T18:40:05.094Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817421 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L165:24 for 'create' @ L165, false for 'create' @ L234, evaluation error at L166:24 for 'update' @ L166, false for 'update' @ L234, false for 'create' @ L165, false for 'create' @ L234
+EVIDENCE|V3-01|bob (removido)|consumption_events create in casa|DENY|DENIED
+[2026-12-16T18:40:05.147Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817422 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L166:24 for 'update' @ L166, false for 'update' @ L234, false for 'update' @ L166, false for 'update' @ L234
+EVIDENCE|V3-01|bob (removido)|consumption_events update in casa|DENY|DENIED
+[2026-12-16T18:40:05.199Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817423 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L167:24 for 'delete' @ L167, false for 'delete' @ L234, false for 'delete' @ L167, false for 'delete' @ L234
+EVIDENCE|V3-01|bob (removido)|consumption_events delete in casa|DENY|DENIED
+EVIDENCE|V3-01|bob (removido)|households doc get|DENY|DENIED
+✔ V3-01 removed member loses every access to the household data (3501.0563ms)
+EVIDENCE|V3-02|alice (continua)|household_tasks get|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_tasks list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_tasks create|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_tasks update|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_tasks delete|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_routines get|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_routines list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_routines create|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_routines update|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_routines delete|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_lists get|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_lists list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_lists create|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_lists update|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_lists delete|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_list_items get|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_list_items list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_list_items create|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_list_items update|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_list_items delete|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_list_purchase_events get|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_list_purchase_events list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_list_purchase_events create|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_task_events get|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_task_events list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|household_task_events create|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|consumption_events create in casa|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|consumption_events update in casa|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|consumption_events delete in casa|ALLOW|ALLOWED
+EVIDENCE|V3-02|alice (continua)|households doc get|ALLOW|ALLOWED
+✔ V3-02 remaining member keeps full access after the removal (1382.5467ms)
+EVIDENCE|V3-03|alice|household_tasks get|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_tasks list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_tasks create|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_tasks update|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_tasks delete|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_routines get|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_routines list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_routines create|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_routines update|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_routines delete|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_lists get|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_lists list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_lists create|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_lists update|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_lists delete|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_list_items get|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_list_items list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_list_items create|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_list_items update|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_list_items delete|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_list_purchase_events get|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_list_purchase_events list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_list_purchase_events create|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_task_events get|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_task_events list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|household_task_events create|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|consumption_events create in casa|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|consumption_events update in casa|ALLOW|ALLOWED
+EVIDENCE|V3-03|alice|consumption_events delete in casa|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_tasks get|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_tasks list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_tasks create|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_tasks update|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_tasks delete|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_routines get|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_routines list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_routines create|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_routines update|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_routines delete|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_lists get|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_lists list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_lists create|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_lists update|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_lists delete|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_list_items get|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_list_items list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_list_items create|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_list_items update|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_list_items delete|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_list_purchase_events get|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_list_purchase_events list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_list_purchase_events create|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_task_events get|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_task_events list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|household_task_events create|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|consumption_events create in casa|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|consumption_events update in casa|ALLOW|ALLOWED
+EVIDENCE|V3-03|bob|consumption_events delete in casa|ALLOW|ALLOWED
+EVIDENCE|V3-03|mallory (terceiro)|household_tasks get|DENY|DENIED
+EVIDENCE|V3-03|mallory (terceiro)|household_tasks list scopeId==casa|DENY|DENIED
+[2026-12-16T18:40:08.955Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817433 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L173, false for 'create' @ L234, false for 'update' @ L174, false for 'update' @ L234
+EVIDENCE|V3-03|mallory (terceiro)|household_tasks create|DENY|DENIED
+[2026-12-16T18:40:08.977Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817434 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L174:24 for 'update' @ L174, false for 'update' @ L234, false for 'update' @ L174, false for 'update' @ L234
+EVIDENCE|V3-03|mallory (terceiro)|household_tasks update|DENY|DENIED
+[2026-12-16T18:40:08.994Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817435 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L172:30 for 'delete' @ L172, false for 'delete' @ L234, false for 'delete' @ L172, false for 'delete' @ L234
+EVIDENCE|V3-03|mallory (terceiro)|household_tasks delete|DENY|DENIED
+EVIDENCE|V3-03|mallory (terceiro)|household_routines get|DENY|DENIED
+EVIDENCE|V3-03|mallory (terceiro)|household_routines list scopeId==casa|DENY|DENIED
+[2026-12-16T18:40:09.039Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817436 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L178, false for 'create' @ L234, false for 'update' @ L179, false for 'update' @ L234
+EVIDENCE|V3-03|mallory (terceiro)|household_routines create|DENY|DENIED
+[2026-12-16T18:40:09.056Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817437 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L179:24 for 'update' @ L179, false for 'update' @ L234, false for 'update' @ L179, false for 'update' @ L234
+EVIDENCE|V3-03|mallory (terceiro)|household_routines update|DENY|DENIED
+[2026-12-16T18:40:09.072Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817438 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L177:30 for 'delete' @ L177, false for 'delete' @ L234, false for 'delete' @ L177, false for 'delete' @ L234
+EVIDENCE|V3-03|mallory (terceiro)|household_routines delete|DENY|DENIED
+EVIDENCE|V3-03|mallory (terceiro)|household_lists get|DENY|DENIED
+EVIDENCE|V3-03|mallory (terceiro)|household_lists list scopeId==casa|DENY|DENIED
+[2026-12-16T18:40:09.123Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817439 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L183, false for 'create' @ L234, false for 'update' @ L184, false for 'update' @ L234
+EVIDENCE|V3-03|mallory (terceiro)|household_lists create|DENY|DENIED
+[2026-12-16T18:40:09.148Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81743a error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L184:24 for 'update' @ L184, false for 'update' @ L234, false for 'update' @ L184, false for 'update' @ L234
+EVIDENCE|V3-03|mallory (terceiro)|household_lists update|DENY|DENIED
+[2026-12-16T18:40:09.164Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81743b error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L182:30 for 'delete' @ L182, false for 'delete' @ L234, false for 'delete' @ L182, false for 'delete' @ L234
+EVIDENCE|V3-03|mallory (terceiro)|household_lists delete|DENY|DENIED
+EVIDENCE|V3-03|mallory (terceiro)|household_list_items get|DENY|DENIED
+EVIDENCE|V3-03|mallory (terceiro)|household_list_items list scopeId==casa|DENY|DENIED
+[2026-12-16T18:40:09.223Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81743c error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L196, false for 'create' @ L234, false for 'update' @ L197, false for 'update' @ L234
+EVIDENCE|V3-03|mallory (terceiro)|household_list_items create|DENY|DENIED
+[2026-12-16T18:40:09.241Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81743d error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L197:24 for 'update' @ L197, false for 'update' @ L234, false for 'update' @ L197, false for 'update' @ L234
+EVIDENCE|V3-03|mallory (terceiro)|household_list_items update|DENY|DENIED
+[2026-12-16T18:40:09.259Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81743e error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L195:24 for 'delete' @ L195, false for 'delete' @ L234, false for 'delete' @ L195, false for 'delete' @ L234
+EVIDENCE|V3-03|mallory (terceiro)|household_list_items delete|DENY|DENIED
+EVIDENCE|V3-03|mallory (terceiro)|household_list_purchase_events get|DENY|DENIED
+EVIDENCE|V3-03|mallory (terceiro)|household_list_purchase_events list scopeId==casa|DENY|DENIED
+[2026-12-16T18:40:09.300Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81743f error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L201, false for 'create' @ L234, false for 'update' @ L202, false for 'update' @ L234
+EVIDENCE|V3-03|mallory (terceiro)|household_list_purchase_events create|DENY|DENIED
+EVIDENCE|V3-03|mallory (terceiro)|household_task_events get|DENY|DENIED
+EVIDENCE|V3-03|mallory (terceiro)|household_task_events list scopeId==casa|DENY|DENIED
+[2026-12-16T18:40:09.353Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817440 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L206, false for 'create' @ L234, false for 'update' @ L207, false for 'update' @ L234
+EVIDENCE|V3-03|mallory (terceiro)|household_task_events create|DENY|DENIED
+[2026-12-16T18:40:09.379Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817441 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L165, false for 'create' @ L234, false for 'update' @ L166, false for 'update' @ L234
+EVIDENCE|V3-03|mallory (terceiro)|consumption_events create in casa|DENY|DENIED
+[2026-12-16T18:40:09.403Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817442 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L166:24 for 'update' @ L166, false for 'update' @ L234, false for 'update' @ L166, false for 'update' @ L234
+EVIDENCE|V3-03|mallory (terceiro)|consumption_events update in casa|DENY|DENIED
+[2026-12-16T18:40:09.424Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817443 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L167:24 for 'delete' @ L167, false for 'delete' @ L234, false for 'delete' @ L167, false for 'delete' @ L234
+EVIDENCE|V3-03|mallory (terceiro)|consumption_events delete in casa|DENY|DENIED
+✔ V3-03 active household: both members work, a third account does not (2741.5603ms)
+EVIDENCE|V3-04|alice|household_tasks get|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_tasks list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_tasks create|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_tasks update|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_tasks delete|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_routines get|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_routines list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_routines create|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_routines update|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_routines delete|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_lists get|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_lists list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_lists create|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_lists update|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_lists delete|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_list_items get|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_list_items list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_list_items create|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_list_items update|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_list_items delete|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_list_purchase_events get|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_list_purchase_events list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_list_purchase_events create|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_task_events get|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_task_events list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|household_task_events create|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|consumption_events create in casa|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|consumption_events update in casa|ALLOW|ALLOWED
+EVIDENCE|V3-04|alice|consumption_events delete in casa|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_tasks get|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_tasks list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_tasks create|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_tasks update|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_tasks delete|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_routines get|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_routines list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_routines create|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_routines update|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_routines delete|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_lists get|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_lists list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_lists create|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_lists update|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_lists delete|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_list_items get|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_list_items list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_list_items create|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_list_items update|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_list_items delete|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_list_purchase_events get|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_list_purchase_events list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_list_purchase_events create|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_task_events get|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_task_events list scopeId==casa|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|household_task_events create|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|consumption_events create in casa|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|consumption_events update in casa|ALLOW|ALLOWED
+EVIDENCE|V3-04|bob|consumption_events delete in casa|ALLOW|ALLOWED
+EVIDENCE|V3-04|mallory (terceiro)|household_tasks get|DENY|DENIED
+EVIDENCE|V3-04|mallory (terceiro)|household_tasks list scopeId==casa|DENY|DENIED
+[2026-12-16T18:40:11.050Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81744c error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L173, false for 'create' @ L234, false for 'update' @ L174, false for 'update' @ L234
+EVIDENCE|V3-04|mallory (terceiro)|household_tasks create|DENY|DENIED
+[2026-12-16T18:40:11.082Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81744d error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L174:24 for 'update' @ L174, false for 'update' @ L234, false for 'update' @ L174, false for 'update' @ L234
+EVIDENCE|V3-04|mallory (terceiro)|household_tasks update|DENY|DENIED
+[2026-12-16T18:40:11.112Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81744e error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L172:30 for 'delete' @ L172, false for 'delete' @ L234, false for 'delete' @ L172, false for 'delete' @ L234
+EVIDENCE|V3-04|mallory (terceiro)|household_tasks delete|DENY|DENIED
+EVIDENCE|V3-04|mallory (terceiro)|household_routines get|DENY|DENIED
+EVIDENCE|V3-04|mallory (terceiro)|household_routines list scopeId==casa|DENY|DENIED
+[2026-12-16T18:40:11.172Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81744f error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L178, false for 'create' @ L234, false for 'update' @ L179, false for 'update' @ L234
+EVIDENCE|V3-04|mallory (terceiro)|household_routines create|DENY|DENIED
+[2026-12-16T18:40:11.191Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817450 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L179:24 for 'update' @ L179, false for 'update' @ L234, false for 'update' @ L179, false for 'update' @ L234
+EVIDENCE|V3-04|mallory (terceiro)|household_routines update|DENY|DENIED
+[2026-12-16T18:40:11.207Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817451 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L177:30 for 'delete' @ L177, false for 'delete' @ L234, false for 'delete' @ L177, false for 'delete' @ L234
+EVIDENCE|V3-04|mallory (terceiro)|household_routines delete|DENY|DENIED
+EVIDENCE|V3-04|mallory (terceiro)|household_lists get|DENY|DENIED
+EVIDENCE|V3-04|mallory (terceiro)|household_lists list scopeId==casa|DENY|DENIED
+[2026-12-16T18:40:11.256Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817452 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L183, false for 'create' @ L234, false for 'update' @ L184, false for 'update' @ L234
+EVIDENCE|V3-04|mallory (terceiro)|household_lists create|DENY|DENIED
+[2026-12-16T18:40:11.277Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817453 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L184:24 for 'update' @ L184, false for 'update' @ L234, false for 'update' @ L184, false for 'update' @ L234
+EVIDENCE|V3-04|mallory (terceiro)|household_lists update|DENY|DENIED
+[2026-12-16T18:40:11.294Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817454 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L182:30 for 'delete' @ L182, false for 'delete' @ L234, false for 'delete' @ L182, false for 'delete' @ L234
+EVIDENCE|V3-04|mallory (terceiro)|household_lists delete|DENY|DENIED
+EVIDENCE|V3-04|mallory (terceiro)|household_list_items get|DENY|DENIED
+EVIDENCE|V3-04|mallory (terceiro)|household_list_items list scopeId==casa|DENY|DENIED
+[2026-12-16T18:40:11.357Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817455 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L196, false for 'create' @ L234, false for 'update' @ L197, false for 'update' @ L234
+EVIDENCE|V3-04|mallory (terceiro)|household_list_items create|DENY|DENIED
+[2026-12-16T18:40:11.375Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817456 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L197:24 for 'update' @ L197, false for 'update' @ L234, false for 'update' @ L197, false for 'update' @ L234
+EVIDENCE|V3-04|mallory (terceiro)|household_list_items update|DENY|DENIED
+[2026-12-16T18:40:11.394Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817457 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L195:24 for 'delete' @ L195, false for 'delete' @ L234, false for 'delete' @ L195, false for 'delete' @ L234
+EVIDENCE|V3-04|mallory (terceiro)|household_list_items delete|DENY|DENIED
+EVIDENCE|V3-04|mallory (terceiro)|household_list_purchase_events get|DENY|DENIED
+EVIDENCE|V3-04|mallory (terceiro)|household_list_purchase_events list scopeId==casa|DENY|DENIED
+[2026-12-16T18:40:11.442Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817458 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L201, false for 'create' @ L234, false for 'update' @ L202, false for 'update' @ L234
+EVIDENCE|V3-04|mallory (terceiro)|household_list_purchase_events create|DENY|DENIED
+EVIDENCE|V3-04|mallory (terceiro)|household_task_events get|DENY|DENIED
+EVIDENCE|V3-04|mallory (terceiro)|household_task_events list scopeId==casa|DENY|DENIED
+[2026-12-16T18:40:11.501Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817459 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L206, false for 'create' @ L234, false for 'update' @ L207, false for 'update' @ L234
+EVIDENCE|V3-04|mallory (terceiro)|household_task_events create|DENY|DENIED
+[2026-12-16T18:40:11.521Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81745a error. Code: 7 Message: 7 PERMISSION_DENIED: 
+false for 'create' @ L165, false for 'create' @ L234, false for 'update' @ L166, false for 'update' @ L234
+EVIDENCE|V3-04|mallory (terceiro)|consumption_events create in casa|DENY|DENIED
+[2026-12-16T18:40:11.547Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81745b error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L166:24 for 'update' @ L166, false for 'update' @ L234, false for 'update' @ L166, false for 'update' @ L234
+EVIDENCE|V3-04|mallory (terceiro)|consumption_events update in casa|DENY|DENIED
+[2026-12-16T18:40:11.568Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81745c error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L167:24 for 'delete' @ L167, false for 'delete' @ L234, false for 'delete' @ L167, false for 'delete' @ L234
+EVIDENCE|V3-04|mallory (terceiro)|consumption_events delete in casa|DENY|DENIED
+✔ V3-04 no households document (installed app): unchanged from v2 (2144.0361ms)
+EVIDENCE|V3-05|bob (reconvidado)|household_routines list|ALLOW|ALLOWED
+✔ V3-05 member re-invited after removal regains access (383.5966ms)
+EVIDENCE|V3-06|alice (sem casa)|household_tasks Solo list|ALLOW|ALLOWED
+EVIDENCE|V3-06|alice (sem casa)|household_tasks Solo update|ALLOW|ALLOWED
+EVIDENCE|V3-06|bob (sem casa)|household_tasks Alice Solo list|DENY|DENIED
+EVIDENCE|V3-06|alice (sem casa)|household_routines Solo list|ALLOW|ALLOWED
+EVIDENCE|V3-06|alice (sem casa)|household_routines Solo update|ALLOW|ALLOWED
+EVIDENCE|V3-06|bob (sem casa)|household_routines Alice Solo list|DENY|DENIED
+EVIDENCE|V3-06|alice (sem casa)|household_lists Solo list|ALLOW|ALLOWED
+EVIDENCE|V3-06|alice (sem casa)|household_lists Solo update|ALLOW|ALLOWED
+EVIDENCE|V3-06|bob (sem casa)|household_lists Alice Solo list|DENY|DENIED
+EVIDENCE|V3-06|alice (sem casa)|household_list_items Solo list|ALLOW|ALLOWED
+EVIDENCE|V3-06|alice (sem casa)|household_list_items Solo update|ALLOW|ALLOWED
+EVIDENCE|V3-06|bob (sem casa)|household_list_items Alice Solo list|DENY|DENIED
+EVIDENCE|V3-06|bob (sem casa)|own Solo routine create|ALLOW|ALLOWED
+EVIDENCE|V3-06|alice (após remoção)|household_tasks Solo list|ALLOW|ALLOWED
+EVIDENCE|V3-06|alice (após remoção)|household_tasks Solo update|ALLOW|ALLOWED
+EVIDENCE|V3-06|bob (após remoção)|household_tasks Alice Solo list|DENY|DENIED
+EVIDENCE|V3-06|alice (após remoção)|household_routines Solo list|ALLOW|ALLOWED
+EVIDENCE|V3-06|alice (após remoção)|household_routines Solo update|ALLOW|ALLOWED
+EVIDENCE|V3-06|bob (após remoção)|household_routines Alice Solo list|DENY|DENIED
+EVIDENCE|V3-06|alice (após remoção)|household_lists Solo list|ALLOW|ALLOWED
+EVIDENCE|V3-06|alice (após remoção)|household_lists Solo update|ALLOW|ALLOWED
+EVIDENCE|V3-06|bob (após remoção)|household_lists Alice Solo list|DENY|DENIED
+EVIDENCE|V3-06|alice (após remoção)|household_list_items Solo list|ALLOW|ALLOWED
+EVIDENCE|V3-06|alice (após remoção)|household_list_items Solo update|ALLOW|ALLOWED
+EVIDENCE|V3-06|bob (após remoção)|household_list_items Alice Solo list|DENY|DENIED
+EVIDENCE|V3-06|bob (após remoção)|own Solo routine create|ALLOW|ALLOWED
+✔ V3-06 Solo is not affected, before or after a removal (1016.4327ms)
+EVIDENCE|V3-07|bob|wallet get|ALLOW|ALLOWED
+EVIDENCE|V3-07|bob|shared transaction create|ALLOW|ALLOWED
+EVIDENCE|V3-07|alice|shared transactions list|ALLOW|ALLOWED
+EVIDENCE|V3-07|bob (removido)|wallet get|DENY|DENIED
+EVIDENCE|V3-07|alice (continua)|wallet get|ALLOW|ALLOWED
+✔ V3-07 Nós (shared wallet) data is not affected by the household change (624.3661ms)
+EVIDENCE|V3-08|alice (sem casa)|Solo list items by listId|ALLOW|ALLOWED
+EVIDENCE|V3-08|alice (sem casa)|casa list items by listId|ALLOW|ALLOWED
+EVIDENCE|V3-08|alice (sem casa)|own item by listId of a missing list (scope query still works)|ALLOW|ALLOWED
+EVIDENCE|V3-08|bob (sem casa)|casa list items by listId|ALLOW|ALLOWED
+EVIDENCE|V3-08|bob (sem casa)|Alice Solo items by listId|DENY|DENIED
+EVIDENCE|V3-08|mallory (terceiro)|casa items by listId|DENY|DENIED
+EVIDENCE|V3-08|mallory (terceiro)|Alice Solo items by listId|DENY|DENIED
+EVIDENCE|V3-08|mallory (terceiro)|items of a missing list|DENY|DENIED
+EVIDENCE|V3-08|mallory (terceiro)|whole items collection|DENY|DENIED
+EVIDENCE|V3-08|mallory (terceiro)|casa item get|DENY|DENIED
+[2026-12-16T18:40:14.256Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817479 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L197:24 for 'update' @ L197, false for 'update' @ L234, false for 'update' @ L197, false for 'update' @ L234
+EVIDENCE|V3-08|mallory (terceiro)|update casa item|DENY|DENIED
+[2026-12-16T18:40:14.276Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81747a error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L195:24 for 'delete' @ L195, false for 'delete' @ L234, false for 'delete' @ L195, false for 'delete' @ L234
+EVIDENCE|V3-08|mallory (terceiro)|delete casa item|DENY|DENIED
+EVIDENCE|V3-08|alice (sem casa)|edit Solo item|ALLOW|ALLOWED
+EVIDENCE|V3-08|alice (sem casa)|delete Solo item|ALLOW|ALLOWED
+EVIDENCE|V3-08|alice (active)|Solo list items by listId|ALLOW|ALLOWED
+EVIDENCE|V3-08|alice (active)|casa list items by listId|ALLOW|ALLOWED
+EVIDENCE|V3-08|alice (active)|own item by listId of a missing list (scope query still works)|ALLOW|ALLOWED
+EVIDENCE|V3-08|bob (active)|casa list items by listId|ALLOW|ALLOWED
+EVIDENCE|V3-08|bob (active)|Alice Solo items by listId|DENY|DENIED
+EVIDENCE|V3-08|mallory (terceiro)|casa items by listId|DENY|DENIED
+EVIDENCE|V3-08|mallory (terceiro)|Alice Solo items by listId|DENY|DENIED
+EVIDENCE|V3-08|mallory (terceiro)|items of a missing list|DENY|DENIED
+EVIDENCE|V3-08|mallory (terceiro)|whole items collection|DENY|DENIED
+EVIDENCE|V3-08|mallory (terceiro)|casa item get|DENY|DENIED
+[2026-12-16T18:40:14.845Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817481 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L197:24 for 'update' @ L197, false for 'update' @ L234, false for 'update' @ L197, false for 'update' @ L234
+EVIDENCE|V3-08|mallory (terceiro)|update casa item|DENY|DENIED
+[2026-12-16T18:40:14.869Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817482 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L195:24 for 'delete' @ L195, false for 'delete' @ L234, false for 'delete' @ L195, false for 'delete' @ L234
+EVIDENCE|V3-08|mallory (terceiro)|delete casa item|DENY|DENIED
+EVIDENCE|V3-08|alice (active)|edit Solo item|ALLOW|ALLOWED
+EVIDENCE|V3-08|alice (active)|delete Solo item|ALLOW|ALLOWED
+EVIDENCE|V3-08|alice (closed)|Solo list items by listId|ALLOW|ALLOWED
+EVIDENCE|V3-08|alice (closed)|casa list items by listId|ALLOW|ALLOWED
+EVIDENCE|V3-08|alice (closed)|own item by listId of a missing list (scope query still works)|ALLOW|ALLOWED
+EVIDENCE|V3-08|bob (removido)|casa list items by listId|DENY|DENIED
+EVIDENCE|V3-08|bob (removido)|casa item get|DENY|DENIED
+EVIDENCE|V3-08|bob (closed)|Alice Solo items by listId|DENY|DENIED
+EVIDENCE|V3-08|mallory (terceiro)|casa items by listId|DENY|DENIED
+EVIDENCE|V3-08|mallory (terceiro)|Alice Solo items by listId|DENY|DENIED
+EVIDENCE|V3-08|mallory (terceiro)|items of a missing list|DENY|DENIED
+EVIDENCE|V3-08|mallory (terceiro)|whole items collection|DENY|DENIED
+EVIDENCE|V3-08|mallory (terceiro)|casa item get|DENY|DENIED
+[2026-12-16T18:40:15.446Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f817489 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L197:24 for 'update' @ L197, false for 'update' @ L234, false for 'update' @ L197, false for 'update' @ L234
+EVIDENCE|V3-08|mallory (terceiro)|update casa item|DENY|DENIED
+[2026-12-16T18:40:15.462Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2f81748a error. Code: 7 Message: 7 PERMISSION_DENIED: 
+evaluation error at L195:24 for 'delete' @ L195, false for 'delete' @ L234, false for 'delete' @ L195, false for 'delete' @ L234
+EVIDENCE|V3-08|mallory (terceiro)|delete casa item|DENY|DENIED
+EVIDENCE|V3-08|alice (closed)|edit Solo item|ALLOW|ALLOWED
+EVIDENCE|V3-08|alice (closed)|delete Solo item|ALLOW|ALLOWED
+✔ V3-08 list items load by listId for members of the list scope, nobody else (1916.7455ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 24257.7117
+
+exit=0

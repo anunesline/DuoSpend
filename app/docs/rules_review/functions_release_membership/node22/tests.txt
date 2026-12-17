@@ -1,0 +1,254 @@
+=== npm test (exit 0)
+
+> test
+> node --test test/moderation.test.js test/invite.test.js test/card-access.test.js test/membership.test.js test/membership-goals.test.js
+
+TAP version 13
+# Subtest: reconciles owner and household access idempotently
+ok 1 - reconciles owner and household access idempotently
+  ---
+  duration_ms: 9843.7033
+  type: 'test'
+  ...
+# Subtest: requires backend administrator and ignores arbitrary destination identity
+ok 2 - requires backend administrator and ignores arbitrary destination identity
+  ---
+  duration_ms: 59.667
+  type: 'test'
+  ...
+# Subtest: revokes household access when sharing or membership is removed
+ok 3 - revokes household access when sharing or membership is removed
+  ---
+  duration_ms: 311.97
+  type: 'test'
+  ...
+# Subtest: does not create household access for incomplete or inconsistent data
+ok 4 - does not create household access for incomplete or inconsistent data
+  ---
+  duration_ms: 2168.3409
+  type: 'test'
+  ...
+# Subtest: inactivated card retains projection for history without granting payment authority
+ok 5 - inactivated card retains projection for history without granting payment authority
+  ---
+  duration_ms: 121.8329
+  type: 'test'
+  ...
+# Subtest: concurrent reconciliation converges to one deterministic projection per identity
+ok 6 - concurrent reconciliation converges to one deterministic projection per identity
+  ---
+  duration_ms: 3541.7777
+  type: 'test'
+  ...
+# Subtest: titular links a legitimate shared wallet atomically and preserves financial fields
+ok 7 - titular links a legitimate shared wallet atomically and preserves financial fields
+  ---
+  duration_ms: 139.485
+  type: 'test'
+  ...
+# Subtest: non-owner, individual wallet, third-party wallet, and mismatched wallet are rejected
+ok 8 - non-owner, individual wallet, third-party wallet, and mismatched wallet are rejected
+  ---
+  duration_ms: 117.8656
+  type: 'test'
+  ...
+# Subtest: one household link is enforced and repeated activation is idempotent
+ok 9 - one household link is enforced and repeated activation is idempotent
+  ---
+  duration_ms: 231.7194
+  type: 'test'
+  ...
+# Subtest: disabling sharing revokes household access but preserves owner and financial fields
+ok 10 - disabling sharing revokes household access but preserves owner and financial fields
+  ---
+  duration_ms: 216.7057
+  type: 'test'
+  ...
+# Subtest: accepts a pending invite atomically for the verified recipient
+ok 11 - accepts a pending invite atomically for the verified recipient
+  ---
+  duration_ms: 7192.6456
+  type: 'test'
+  ...
+# Subtest: accepting an invite reconciles cards explicitly linked to that household wallet
+ok 12 - accepting an invite reconciles cards explicitly linked to that household wallet
+  ---
+  duration_ms: 2026.8025
+  type: 'test'
+  ...
+# Subtest: rejects a third party and leaves both documents unchanged
+ok 13 - rejects a third party and leaves both documents unchanged
+  ---
+  duration_ms: 92.4994
+  type: 'test'
+  ...
+# Subtest: rejects an unverified recipient
+ok 14 - rejects an unverified recipient
+  ---
+  duration_ms: 36.2064
+  type: 'test'
+  ...
+# Subtest: repeated acceptance is idempotent
+ok 15 - repeated acceptance is idempotent
+  ---
+  duration_ms: 162.2838
+  type: 'test'
+  ...
+# Subtest: already-member acceptance does not duplicate the member
+ok 16 - already-member acceptance does not duplicate the member
+  ---
+  duration_ms: 107.7149
+  type: 'test'
+  ...
+# GOALS_EVIDENCE|gw-remove|removed list=gw-remove-other-goal,gw-remove-solo-partner|owner list=gw-remove-casa-a,gw-remove-casa-b,gw-remove-solo-owner
+# Subtest: removal takes the member out of the shared goals only, keeping progress and history
+ok 17 - removal takes the member out of the shared goals only, keeping progress and history
+  ---
+  duration_ms: 7400.1721
+  type: 'test'
+  ...
+# GOALS_EVIDENCE|gw-leave|removed list=gw-leave-other-goal,gw-leave-solo-partner|owner list=gw-leave-casa-a,gw-leave-casa-b,gw-leave-solo-owner
+# Subtest: voluntary leave detaches the leaving member from the shared goals
+ok 18 - voluntary leave detaches the leaving member from the shared goals
+  ---
+  duration_ms: 489.0008
+  type: 'test'
+  ...
+# GOALS_EVIDENCE|gw-repeat|removed list=gw-repeat-other-goal,gw-repeat-solo-partner|owner list=gw-repeat-casa-a,gw-repeat-casa-b,gw-repeat-solo-owner
+# Subtest: repeating the removal is a no-op
+ok 19 - repeating the removal is a no-op
+  ---
+  duration_ms: 702.1076
+  type: 'test'
+  ...
+# GOALS_EVIDENCE|gw-concurrent|removed list=gw-concurrent-other-goal,gw-concurrent-solo-partner|owner list=gw-concurrent-casa-a,gw-concurrent-casa-b,gw-concurrent-solo-owner
+# Subtest: concurrent removals converge
+ok 20 - concurrent removals converge
+  ---
+  duration_ms: 3283.0311
+  type: 'test'
+  ...
+# GOALS_EVIDENCE|gw-fail|after crash: wallet, goals and household unchanged
+# GOALS_EVIDENCE|gw-fail|removed list=gw-fail-other-goal,gw-fail-solo-partner|owner list=gw-fail-casa-a,gw-fail-casa-b,gw-fail-solo-owner
+# Subtest: a failure in the middle leaves everything as it was; the retry completes
+ok 21 - a failure in the middle leaves everything as it was; the retry completes
+  ---
+  duration_ms: 556.2013
+  type: 'test'
+  ...
+# GOALS_EVIDENCE|gw-legacy|removed list=gw-legacy-other-goal,gw-legacy-solo-partner|owner list=gw-legacy-casa-a,gw-legacy-casa-b,gw-legacy-solo-owner
+# Subtest: a member removed before this change is detached on the next removal call
+ok 22 - a member removed before this change is detached on the next removal call
+  ---
+  duration_ms: 495.7066
+  type: 'test'
+  ...
+# Subtest: callers without rights change nothing in goals
+ok 23 - callers without rights change nothing in goals
+  ---
+  duration_ms: 151.6006
+  type: 'test'
+  ...
+# Subtest: the goal the removed member created now has the owner as responsible
+ok 24 - the goal the removed member created now has the owner as responsible
+  ---
+  duration_ms: 189.1139
+  type: 'test'
+  ...
+# Subtest: voluntary exit removes only the authenticated non-owner and revokes card access
+ok 25 - voluntary exit removes only the authenticated non-owner and revokes card access
+  ---
+  duration_ms: 10288.2668
+  type: 'test'
+  ...
+# Subtest: owner may remove a persisted partner but cannot remove owner or third party
+ok 26 - owner may remove a persisted partner but cannot remove owner or third party
+  ---
+  duration_ms: 4735.8784
+  type: 'test'
+  ...
+# Subtest: non-owner cannot remove a partner and repeated removal is idempotent
+ok 27 - non-owner cannot remove a partner and repeated removal is idempotent
+  ---
+  duration_ms: 400.3034
+  type: 'test'
+  ...
+# Subtest: owner voluntary exit and reset/dissolution are not silently treated as removal
+ok 28 - owner voluntary exit and reset/dissolution are not silently treated as removal
+  ---
+  duration_ms: 141.7464
+  type: 'test'
+  ...
+# Subtest: concurrent removals converge without restoring membership
+ok 29 - concurrent removals converge without restoring membership
+  ---
+  duration_ms: 2855.5887
+  type: 'test'
+  ...
+# Subtest: materialização remove dados financeiros e privados
+ok 30 - materialização remove dados financeiros e privados
+  ---
+  duration_ms: 4.3001
+  type: 'test'
+  ...
+# Subtest: identidade inválida é rejeitada
+ok 31 - identidade inválida é rejeitada
+  ---
+  duration_ms: 2.0672
+  type: 'test'
+  ...
+1..31
+# tests 31
+# suites 0
+# pass 31
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 20460.1313
+
+=== npm run test:e2e (exit 0)
+
+> test:e2e
+> node --test test/invite-callable.e2e.test.js
+
+TAP version 13
+# Subtest: real Auth token reaches callable and atomically accepts invite
+ok 1 - real Auth token reaches callable and atomically accepts invite
+  ---
+  duration_ms: 24407.6133
+  type: 'test'
+  ...
+# Subtest: third party and divergent email are rejected by the real callable
+ok 2 - third party and divergent email are rejected by the real callable
+  ---
+  duration_ms: 504.1928
+  type: 'test'
+  ...
+# Subtest: unverified email, cancelled and declined invites are rejected
+ok 3 - unverified email, cancelled and declined invites are rejected
+  ---
+  duration_ms: 399.5757
+  type: 'test'
+  ...
+# Subtest: repeat, existing member, missing wallet and owner mismatch are handled
+ok 4 - repeat, existing member, missing wallet and owner mismatch are handled
+  ---
+  duration_ms: 614.9257
+  type: 'test'
+  ...
+# Subtest: two simultaneous calls produce one membership and one accepted state
+ok 5 - two simultaneous calls produce one membership and one accepted state
+  ---
+  duration_ms: 7340.0047
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 40930.4821

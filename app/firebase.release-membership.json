@@ -1,0 +1,9 @@
+{
+  "functions": [
+    {
+      "source": "functions-release-membership",
+      "codebase": "membership",
+      "ignore": ["node_modules", ".git", "test", "*.log", "RELEASE_NOTES.md"]
+    }
+  ]
+}

@@ -1,0 +1,164 @@
+=== npm test (exit 0)
+
+> test
+> node --test test/moderation.test.js test/invite.test.js test/card-access.test.js test/membership.test.js test/membership-goals.test.js test/financial-ledger.test.js test/invoice-ledger.test.js
+
+✔ reconciles owner and household access idempotently (10880.1614ms)
+✔ requires backend administrator and ignores arbitrary destination identity (44.6123ms)
+✔ reset defers reconstruction grants but commits stale access revocations (447.8655ms)
+✔ revokes household access when sharing or membership is removed (287.9654ms)
+✔ does not create household access for incomplete or inconsistent data (3123.827ms)
+✔ inactivated card retains projection for history without granting payment authority (109.9132ms)
+✔ concurrent reconciliation converges to one deterministic projection per identity (3403.0381ms)
+✔ titular links a legitimate shared wallet atomically and preserves financial fields (97.6473ms)
+✔ non-owner, individual wallet, third-party wallet, and mismatched wallet are rejected (95.1193ms)
+✔ one household link is enforced and repeated activation is idempotent (191.9769ms)
+✔ disabling sharing revokes household access but preserves owner and financial fields (158.9721ms)
+✔ converte valores exatos para centavos sem aceitar frações de centavo (18.2852ms)
+✔ fingerprint de comando é determinístico e independe da ordem das chaves (3.1974ms)
+✔ repetição com o mesmo commandId e payload diferente é conflito (3.1548ms)
+✔ revisão avança uma vez e rejeita concorrência obsoleta (1.3352ms)
+✔ operação de ledger preserva centavos, revisão e identidade do comando (3.2621ms)
+✔ commands require valid revisions and integer cents (0.7266ms)
+✔ accepts a pending invite atomically for the verified recipient (5485.2022ms)
+✔ accepting an invite reconciles cards explicitly linked to that household wallet (2048.0461ms)
+✔ rejects a third party and leaves both documents unchanged (76.9792ms)
+✔ rejects an unverified recipient (14.9479ms)
+✔ repeated acceptance is idempotent (123.1756ms)
+✔ already-member acceptance does not duplicate the member (84.447ms)
+✔ invoice amount uses persisted integer cents before legacy total (17.282ms)
+✔ legacy invoice starts at revision zero and invalid revisions fail closed (1.4351ms)
+✔ credit projection reconciles entitlement, active applications, reversals, and recovery (1.1609ms)
+GOALS_EVIDENCE|gw-remove|removed list=gw-remove-other-goal,gw-remove-solo-partner|owner list=gw-remove-casa-a,gw-remove-casa-b,gw-remove-solo-owner
+✔ removal takes the member out of the shared goals only, keeping progress and history (5825.0178ms)
+GOALS_EVIDENCE|gw-leave|removed list=gw-leave-other-goal,gw-leave-solo-partner|owner list=gw-leave-casa-a,gw-leave-casa-b,gw-leave-solo-owner
+✔ voluntary leave detaches the leaving member from the shared goals (461.5529ms)
+GOALS_EVIDENCE|gw-repeat|removed list=gw-repeat-other-goal,gw-repeat-solo-partner|owner list=gw-repeat-casa-a,gw-repeat-casa-b,gw-repeat-solo-owner
+✔ repeating the removal is a no-op (596.1739ms)
+GOALS_EVIDENCE|gw-concurrent|removed list=gw-concurrent-other-goal,gw-concurrent-solo-partner|owner list=gw-concurrent-casa-a,gw-concurrent-casa-b,gw-concurrent-solo-owner
+✔ concurrent removals converge (3841.6901ms)
+GOALS_EVIDENCE|gw-fail|after crash: wallet, goals and household unchanged
+GOALS_EVIDENCE|gw-fail|removed list=gw-fail-other-goal,gw-fail-solo-partner|owner list=gw-fail-casa-a,gw-fail-casa-b,gw-fail-solo-owner
+✔ a failure in the middle leaves everything as it was; the retry completes (489.1357ms)
+GOALS_EVIDENCE|gw-legacy|removed list=gw-legacy-other-goal,gw-legacy-solo-partner|owner list=gw-legacy-casa-a,gw-legacy-casa-b,gw-legacy-solo-owner
+✔ a member removed before this change is detached on the next removal call (350.8659ms)
+✔ callers without rights change nothing in goals (98.5211ms)
+GOALS_EVIDENCE|gw-resp|owner edited (saved 70 kept) and archived the goals created by the removed member; history author g-partner
+✔ the owner can edit and archive a goal the removed member created; the removed member cannot (437.3696ms)
+✔ voluntary exit removes only the authenticated non-owner and revokes card access (16928.0005ms)
+✔ owner may remove a persisted partner but cannot remove owner or third party (338.6939ms)
+✔ non-owner cannot remove a partner and repeated removal is idempotent (294.8545ms)
+✔ owner voluntary exit and reset/dissolution are not silently treated as removal (127.9125ms)
+✔ concurrent removals converge without restoring membership (3290.2068ms)
+✔ materialização remove dados financeiros e privados (2.6101ms)
+✔ identidade inválida é rejeitada (1.1393ms)
+ℹ tests 41
+ℹ suites 0
+ℹ pass 41
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 22701.6933
+
+=== npm run test:e2e (exit 0)
+
+> test:e2e
+> node --test test/invite-callable.e2e.test.js test/card-sharing-callable.e2e.test.js test/financial-reversal.e2e.test.js test/financial-amendment.e2e.test.js test/settlement-reconciliation.e2e.test.js test/settlement-source.e2e.test.js test/shared-card-purchase.e2e.test.js test/invoice-reopening.e2e.test.js test/card-credit-ledger.e2e.test.js test/card-credit-recovery.e2e.test.js
+
+✔ creates normal and complementary immutable credits and preserves the original (29719.2872ms)
+✔ consumes distinct credits FIFO, partially, without charges, payments, shares, or settlements (1529.1506ms)
+✔ rejects divergent replay and never permits negative credit balance (722.0528ms)
+✔ serializes concurrent invoice closings without double-consuming credit (8268.04ms)
+✔ inactive and permanently closed cards preserve credit without automatic transfer (2982.461ms)
+✔ invalidates unused entitlement without creating recovery or financial side effects (25648.6232ms)
+✔ creates one recovery for active consumption and recalculates open beneficiary invoice (406.2689ms)
+✔ partial recovery payment, reversal, cancellation and restricted compensation stay append-only (20387.3926ms)
+✔ keeps multiple recovery causes isolated and rejects stale concurrent commands (8009.5029ms)
+✔ titular ativa, repete e desativa compartilhamento preservando dados financeiros (13618.1913ms)
+✔ não titular, carteira inválida e carteira de terceiro são rejeitados sem mutação (588.6867ms)
+✔ carteira individual ou inexistente não ativa compartilhamento (593.2688ms)
+✔ reset do titular impede novo vínculo sem impedir revogação (841.8432ms)
+✔ amends amount once, records an immutable revision, and retries idempotently (14584.8696ms)
+✔ reset ordering with amendment preserves exactly one effect (23556.8696ms)
+✔ rejects a financial amendment without a user-provided reason (124.7812ms)
+✔ moves a settled expense to another source atomically (176.7756ms)
+✔ rejects stale revisions and conflicting command replays without a second balance effect (314.3407ms)
+✔ allows a metadata-only amendment for a legacy settled record without ledger evidence (252.8622ms)
+✔ materializes shared-wallet reconciliation as pending instead of a completed operation (10117.1753ms)
+✔ reverses a settled expense, preserves the original and records one reversal (13675.232ms)
+✔ reset ordering with reversal preserves original history and exact balance (17608.3048ms)
+✔ reverses a settled income by debiting the original source (199.8404ms)
+✔ a repeated reversal is idempotent and never changes the balance twice (235.5364ms)
+✔ rejects a pending transaction without changing its wallet (151.4398ms)
+✔ only the original payer can reverse the transaction (271.9701ms)
+✔ rejects generic reversal for credit-card purchases (138.8086ms)
+✔ reverses a transaction stored in a shared wallet while crediting its original individual source (233.7756ms)
+✔ reverses the current net effect after a financial amendment without mutating its history (246.1873ms)
+✔ real Auth token reaches callable and atomically accepts invite (14059.4947ms)
+✔ third party and divergent email are rejected by the real callable (994.5333ms)
+✔ unverified email, cancelled and declined invites are rejected (562.1552ms)
+✔ repeat, existing member, missing wallet and owner mismatch are handled (421.2027ms)
+✔ two simultaneous calls produce one membership and one accepted state (10977.6425ms)
+✔ owner reopens with reason, preserves legacy payment, and retry is idempotent (26790.7976ms)
+✔ reopening rejects non-owner, missing reason, missing confirmation, and divergent replay (555.374ms)
+✔ correction requires explicit reopening and historical payment evidence (2289.1349ms)
+✔ smaller correction creates card credit and preserves payment and charge history (10829.9364ms)
+✔ larger correction supports partial and complementary payments without duplication (12073.5746ms)
+✔ unchanged invoice closes with zero residual and no new debit or credit (289.2869ms)
+✔ sequential corrections preserve revisions and stale or concurrent commands cannot both apply (3399.0373ms)
+✔ failed payment is atomic and can be safely retried without a partial debit (556.5708ms)
+✔ shared invoice correction reconciles only the latest revision and preserves paid history (8053.9044ms)
+✔ shared invoice correction rejects unauthenticated without financial effects (384.1486ms)
+✔ shared invoice correction rejects external user without financial effects (375.3424ms)
+✔ shared invoice correction rejects different actor replay without financial effects (425.9282ms)
+✔ shared invoice correction rejects different wallet without financial effects (437.2774ms)
+✔ shared invoice correction rejects divergent amount without financial effects (386.2007ms)
+✔ shared invoice correction rejects divergent revision without financial effects (386.3157ms)
+✔ shared invoice correction rejects invalid participant without financial effects (405.0608ms)
+✔ shared invoice correction rejects invalid purchase without financial effects (423.8588ms)
+✔ shared invoice correction rejects invalid invoice without financial effects (400.8898ms)
+✔ shared invoice correction rejects failure before commit without financial effects (334.1947ms)
+✔ removed shared member cannot replay or change a correction (410.5439ms)
+✔ lost correction response replays once without changing the committed graph (483.9097ms)
+✔ reconciliation failure after correction commit preserves pending graph and retries once (839.9984ms)
+✔ active reset leaves reconciliation pending and allows one replayable projection afterwards (13748.5977ms)
+✔ reset ordering with reconciliation preserves one projection and leaves pending on rejection (17222.9212ms)
+✔ supersedes pending and awaiting confirmations for greater, lower, and zero differences without deleting history (864.5274ms)
+✔ preserves settled agreements and creates only the remaining difference (including reverse) (654.0052ms)
+✔ is idempotent, rejects stale revisions, and recovers a failed partial attempt without duplicate effects (586.9642ms)
+✔ serializes concurrent revisions: only the current projection is applied once (9378.3978ms)
+✔ supersedes the prior projection across sequential financial revisions (355.8469ms)
+✔ shared financial source and pending reconciliation commit atomically and replay safely (37872.535ms)
+✔ new source preserves settled receipt and projects only the residual (569.0357ms)
+✔ unposted pending transaction does not create an obligation before settlement (20492.8184ms)
+✔ recurring occurrence stages its own revision and replays without another debit (7967.9452ms)
+✔ shared reversal supersedes only pending settlement and restores one net debit (880.0821ms)
+✔ shared amendment advances revision while preserving settled receipt and one net effect (947.9952ms)
+✔ shared acceptance projects only the persisted accepted revision (7834.2415ms)
+✔ concurrent shared amendments accept one revision and preserve a settled receipt (6039.5103ms)
+✔ Q-05 synthetic migration journals proven links and resumes after an aborted commit (5896.7109ms)
+✔ durable membership checkpoint survives process exit and concurrent owner recovery (40027.7928ms)
+✔ committed membership removal denies card history while projection reconciliation fails (3087.963ms)
+✔ card registration derives ownership and keeps provenance private and unverified for deletion (8243.3399ms)
+✔ card lifecycle serializes credit, balance and invoice writes with state changes (21714.4687ms)
+✔ owner lifecycle serializes credit, balance and invoice writes with state changes (951.3627ms)
+✔ activation uses the same owner and lifecycle barrier without changing financial history (6250.6385ms)
+✔ card details edit is owner-only and participates in the reset barrier (5905.7586ms)
+✔ real card receipt producer solo commits proof and enables item edit (7546.6969ms)
+✔ real card receipt producer shared commits proof and enables item edit (1801.5375ms)
+✔ owner and authorized member can create one credit charge/invoice with distinct card user and payer (263.1917ms)
+✔ private card purchase locators use the actor path and reject an unproven global wallet (618.6206ms)
+✔ card purchase history returns only proved links and rejects stale membership (726.0533ms)
+✔ rejects unapproved or revoked member before a credit purchase is persisted (206.667ms)
+✔ validates owner-defined shares in cents and preserves one balance-card charge without invoice (449.4577ms)
+✔ only owner defines pending responsibilities, with revision and command idempotency (7016.1799ms)
+✔ shared credit purchase recovers a discarded response without a second charge or invoice (660.7319ms)
+ℹ tests 88
+ℹ suites 0
+ℹ pass 88
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 113586.1889

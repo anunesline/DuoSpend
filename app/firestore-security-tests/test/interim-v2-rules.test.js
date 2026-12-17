@@ -14,13 +14,16 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.resolve(here, '..', '..');
 const interimPath = path.join(appRoot, 'firestore.rules.interim');
 const v2Path = path.join(appRoot, 'firestore.rules.interim-v2');
+// ORBIT_INTERIM_V2_RULES runs the V2-01..03 cases against a later variant
+// (e.g. firestore.rules.interim-v3); V2-00 always checks the v2 file itself.
+const rulesUnderTest = path.join(appRoot, process.env.ORBIT_INTERIM_V2_RULES ?? 'firestore.rules.interim-v2');
 let env;
 
 before(async () => {
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST, `${firestoreHost}:${firestorePort}`);
   env = await initializeTestEnvironment({
     projectId: 'demo-orbit-interim-v2',
-    firestore: {host: firestoreHost, port: firestorePort, rules: fs.readFileSync(v2Path, 'utf8')},
+    firestore: {host: firestoreHost, port: firestorePort, rules: fs.readFileSync(rulesUnderTest, 'utf8')},
   });
 });
 beforeEach(async () => {

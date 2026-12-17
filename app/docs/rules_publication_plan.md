@@ -246,3 +246,29 @@ reverter para `71cf27eb` e analisar.
 **GO técnico** no emulador, condicionado a: (1) sua decisão sobre o item 4
 (consumidores `principal`); (2) o checklist nos dois celulares logo após a
 publicação, com reversão pronta. A publicação continua dependendo do seu ok.
+
+## Intermediária v3 (preparada em 2026-12-16, NÃO publicada)
+
+Em produção desde 2026-12-16 15:04 UTC: `firestore.rules.interim-v2`
+(ruleset d61ce134, SHA-256 7c8c745f…). Candidata: `firestore.rules.interim-v3`
+(SHA-256 cbcba1ec23f6700f41097d2a09cdafb66634bd0661bd94ccf919d330f1fcd79f).
+Detalhes e resultados: `rules_review/interim_final_review.md`, seção 12.
+
+Correções da v3 sobre a v2:
+1. Membro removido da casa perde o acesso aos dados dela (rotinas, tarefas,
+   listas, itens e históricos) quando o backend registra a remoção em
+   `households/{scopeId}` (status `closed`); quem continua na carteira mantém.
+2. Itens de lista podem ser lidos por quem participa do escopo da lista:
+   o app instalado busca os itens só por `listId`, e a v2 negava essa consulta
+   (os itens das listas não carregam no app instalado com a v2 publicada).
+
+### Limitações conhecidas para a regra definitiva (decisão de 2026-12-16)
+- a) Um membro da carteira compartilhada consegue alterar diretamente uma
+  transação compartilhada (`wallets/{id}/transactions`); na regra proposta
+  isso só passa pelo backend.
+- b) Um membro consegue alterar diretamente o orçamento criado pelo outro;
+  falta a regra "só o autor altera".
+- c) Na v3, a remoção só vale quando passa pelo backend (que fecha
+  `households/{scopeId}`). Se o `memberIds` da carteira for alterado direto
+  no cliente ou no console, sem esse documento, o ex-membro continua com
+  acesso pelo id da casa, como na v2.

@@ -49,6 +49,9 @@ import 'firebase_emulator_bootstrap.dart';
 // ORBIT_RULES_VARIANT=interim-v2 runs the same flows against the published
 // interim rules. Only the approved read exceptions may differ there:
 // A (creditCards documents), B (consumption events), C (user profile document).
+// Known interim limitations a) and b) (direct member writes to shared
+// transactions and to another member's budget) are logged, not failed, on both
+// interim variants. interim-v3 must deny the removed member like proposed.
 const rulesVariant = String.fromEnvironment('ORBIT_RULES_VARIANT', defaultValue: 'proposed');
 
 void main() {
@@ -248,18 +251,20 @@ void main() {
     final denied = throwsA(isA<FirebaseException>().having(
       (error) => error.code, 'code', 'permission-denied',
     ));
-    final interim = rulesVariant == 'interim-v2';
-    expect(rulesVariant, anyOf('proposed', 'interim-v2'));
+    final interim = rulesVariant.startsWith('interim-');
+    expect(rulesVariant, anyOf('proposed', 'interim-v2', 'interim-v3'));
     final unexpectedAllowed = <String>[];
     // Proposed rules: every call must be denied. Interim v2: an approved
     // exception may be allowed (logged); anything else allowed is collected
     // and fails the test at the end, after the whole flow has run.
-    Future<void> deny(String label, Future<Object?> call, {String? exception}) async {
+    Future<void> deny(String label, Future<Object?> call, {String? exception, String? limitation}) async {
       if (!interim) return expectLater(call, denied);
       try {
         await call;
         if (exception != null) {
           debugPrint('A02_EXPECTED_DIFFERENCE exception=$exception case=$label');
+        } else if (limitation != null) {
+          debugPrint('A02_KNOWN_LIMITATION limitation=$limitation case=$label');
         } else {
           unexpectedAllowed.add(label);
           debugPrint('A02_UNEXPECTED_ALLOWED case=$label');
@@ -309,7 +314,7 @@ void main() {
     ), exception: 'B');
     expect((await transactions.getTransactionsByWallet(walletId, wallet: shared)).single.id, 'shared-tx');
     expect((await purchases.getPurchasesByWallet(walletId)).single.id, 'shared-receipt');
-    await deny('member #21 walletRef.collection(transactions).doc(shared-tx).update({value: 99})', walletRef.collection('transactions').doc('shared-tx').update({'value': 99}));
+    await deny('member #21 walletRef.collection(transactions).doc(shared-tx).update({value: 99})', walletRef.collection('transactions').doc('shared-tx').update({'value': 99}), limitation: 'a');
     final sharedBudget = budget('a02-shared-budget', shared, member);
     await budgets.create(budget: sharedBudget, wallet: shared);
     await budgets.update(budget: sharedBudget.copyWith(limitAmount: 140), wallet: shared);
@@ -336,7 +341,7 @@ void main() {
     await bootstrap('owner', owner);
     expect((await budgets.getByWallet(wallet: shared)).single.limitAmount, 140);
     await expectLater(budgets.update(budget: sharedBudget.copyWith(limitAmount: 999), wallet: shared), throwsStateError);
-    await deny('owner #23 walletRef.collection(budgets).doc(sharedBudget.id).update({limitAmount', walletRef.collection('budgets').doc(sharedBudget.id).update({'limitAmount': 999}));
+    await deny('owner #23 walletRef.collection(budgets).doc(sharedBudget.id).update({limitAmount', walletRef.collection('budgets').doc(sharedBudget.id).update({'limitAmount': 999}), limitation: 'b');
     expect((await invites.getInviteById(invite.id))?.status.value, 'accepted');
     final confirmation = {
       'settlementWalletId': walletId, 'settlementId': settlementId,

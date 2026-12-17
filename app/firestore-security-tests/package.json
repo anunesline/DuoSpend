@@ -5,7 +5,7 @@
   "scripts": {
     "test": "node --test test/security.test.js",
     "test:proposed": "node run-proposed-security-tests.mjs",
-    "test:proposed:unit": "node --test --test-concurrency=1 test/proposed-rules-smoke.test.js test/proposed-rules-matrix.test.js test/transitional-rules.test.js test/interim-rules.test.js test/interim-v2-rules.test.js"
+    "test:proposed:unit": "node --test --test-concurrency=1 test/proposed-rules-smoke.test.js test/proposed-rules-matrix.test.js test/transitional-rules.test.js test/interim-rules.test.js test/interim-v2-rules.test.js test/interim-v3-rules.test.js"
   },
   "dependencies": {
     "@firebase/rules-unit-testing": "^3.0.4",

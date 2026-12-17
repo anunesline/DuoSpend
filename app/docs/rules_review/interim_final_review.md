@@ -331,3 +331,217 @@ AVD `Galaxy` (VIRTUAL) reiniciado com Cold Boot; emuladores do projeto demo.
   - Nenhuma das 4 é regressão em relação à produção anterior (regra aberta,
     em que tudo isso e muito mais era permitido), mas ficam abaixo da regra
     proposta. A de número 3/4 é a mais relevante.
+
+## 12. v3 candidata (2026-12-16, NÃO publicada)
+
+`firestore.rules.interim-v3`, SHA-256
+`cbcba1ec23f6700f41097d2a09cdafb66634bd0661bd94ccf919d330f1fcd79f`.
+Produção continua na v2 (d61ce134, `7c8c745f…`). Diff exato:
+`interim_v3_vs_interim-v2.diff` (= `interim_v3_vs_published.diff`; mesmos
+hunks, +38 linhas alteradas, 4 trechos).
+
+### 12.1 Mudanças
+1. **Membro removido** (itens c/d da seção 11). `scopeMember` de uma casa
+   `household:a|b` passa a exigir `householdStillMember`: se existir
+   `households/{scopeId}` (escrito só pelo backend), `active` → só quem está
+   em `memberIds`; `closed` → só quem ainda está na carteira (`walletId` do
+   documento). Sem o documento (app instalado), igual à v2. O documento
+   `households/{id}` fechado também só é legível por quem ficou na carteira.
+2. **Itens de lista por `listId`** (achado de 2026-12-16 18:20 UTC). O app
+   instalado busca os itens de uma lista só com `where('listId', ==)`; a v2
+   nega essa consulta (provado no emulador: v2 e v3 inicial negavam, a regra
+   antiga 71cf27eb liberava; `listid_query_probe_20261216.txt`). A v3 libera a
+   leitura de um item quando quem lê participa do escopo da lista
+   (`household_lists/{listId}.scopeId`, com a mesma regra de casa acima).
+   Criar, editar e excluir itens continuam pelo escopo do próprio item.
+   Produção (contagem só leitura): 1 lista e 4 itens, todos de escopo Solo
+   (`user:`), ou seja, o caso testado em Solo.
+
+### 12.2 Resultados (emulador, projeto demo)
+- Suíte de regras completa: **87/87** (78 anteriores + 9 da v3, V3-00..08;
+  309 casos registrados na v3). Log: `interim_v3_full_suite_20261216T184035Z.txt`,
+  `interim_v3_rules_tests_20261216T184035Z.txt`.
+- Suíte da v2 contra a v3: 4/4. Pacote de 57 casos contra a v3:
+  **idêntico à v2** (as 57 linhas iguais; a única diferença para a v1 continua
+  sendo os consumidores `principal`, fechados de propósito).
+- **App instalado (006f8aa0) no AVD contra a v3: 65/65 casos.**
+  - Lista Solo com 4 itens e lista Nós com 4 itens carregam pela consulta do
+    app (4/4); criar (5), editar e excluir (4) itens em Solo e em Nós.
+  - Antes da remoção, os dois membros leem, criam e editam rotinas, listas,
+    itens e tarefas da casa; Home Solo e Nós carregam.
+  - Remoção feita pelo próprio app (`WalletRepository.removeMember` →
+    `removeSharedMember` no emulador): casa `closed`, carteira só com a dona.
+  - Dona continua: 14/14 permitidos (ler, criar, editar, excluir); Home ok.
+  - Conta removida: **14/14 negados** (rotinas, listas, itens, tarefas,
+    exclusões e o documento da casa); Solo próprio funciona; Home abre sem
+    erro.
+  - O teste termina marcado como falho por um artefato do próprio teste:
+    desmontar a Home do app instalado enquanto ela ainda carrega gera um
+    erro assíncrono de controlador já descartado (só em modo de teste,
+    antes da remoção). Todos os casos passaram (`V3_SUMMARY cases=65 ok=65`).
+    Logs: `installed_app_v3/`.
+- **Teste completo do app atual contra a v3: aprovado**, 0 acessos
+  inesperados. 27 negados como na proposta, incluindo agora o membro
+  removido em rotinas e listas; 3 diferenças da exceção B; a) e b)
+  registradas como limitações conhecidas. Log:
+  `a02_full_variant_interim-v3_20261216T1847Z.txt`.
+- Teste completo do app atual com a regra proposta (depois da mudança no
+  teste): aprovado. Log: `a02_full_variant_proposed_20261216T1858Z.txt`.
+
+### 12.3 Diferenças de comportamento v2 → v3
+- Membro removido pelo backend: perde leitura e escrita dos dados da casa.
+- Itens de lista: consulta só por `listId` liberada para quem participa do
+  escopo da lista (antes negada para todos).
+- `households/{id}` fechado: ex-membro não lê mais.
+- Nenhuma outra diferença nos 57 casos, na suíte da v2 nem no teste completo.
+
+### 12.4 Riscos restantes
+- a) e b) continuam (seção 11), documentados para a regra definitiva.
+- A remoção só vale quando passa pelo backend. Em produção as funções não
+  estão publicadas, então hoje o app instalado não consegue remover ninguém
+  (o callable não existe); remoções pelo console ou direto no `memberIds`
+  não fecham a casa.
+- Custo: cada leitura ou escrita de casa faz até 3 leituras extras (casa e
+  carteira); leitura de item por `listId` faz mais 1 (a lista). Dentro do
+  limite de 10 por avaliação; aumenta as leituras cobradas.
+- Um item cujo `listId` aponta para a lista de outra pessoa fica legível por
+  quem participa da lista (o dono do item escolheu essa lista; ninguém
+  ganha acesso aos itens dos outros).
+- A confirmação de que os 4 itens reais voltam a carregar em produção só é
+  possível depois de publicar a v3.
+
+## 13. v3 com metas compartilhadas (2026-12-16 23:10 UTC, NÃO publicada)
+
+`firestore.rules.interim-v3`, SHA-256
+`35b01e946d5d12d8dd46c8a8835353a596d7b4d587c498cab45f61727fb3c218`
+(substitui a `cbcba1ec…` da seção 12). Diffs:
+`interim_v3_goals_vs_previous_v3.diff` (só metas),
+`interim_v3_vs_interim-v2.diff` = `interim_v3_vs_published.diff`.
+
+- Uma meta cujo `walletId` é uma carteira compartilhada (documento em
+  `wallets/`) agora também exige que a pessoa ainda seja membro dessa
+  carteira para ler, criar, editar, excluir e mexer nos movimentos. As metas
+  Solo (`walletId` 'principal') não mudam.
+- **Limite:** a consulta do app instalado
+  (`memberIds array-contains uid`) não pode checar a carteira. Testei a
+  regra de lista com essa checagem e ela nega a consulta até para a dona
+  (`goal_list_query_probe_20261216.txt`). Por isso o membro removido ainda
+  **vê a meta na lista** enquanto o `memberIds` da meta tiver o id dele.
+  Abrir, editar, excluir, ver movimentos e aportar são negados. Para fechar
+  isso de vez, a função de remoção também precisa tirar o membro do
+  `memberIds` das metas da carteira (mudança no backend, ainda não feita).
+
+Resultados (emulador, projeto demo):
+- Regras: **88/88** (10 testes da v3, 343 verificações; o V3-09 cobre as
+  metas). Suíte da v2 contra a v3: 4/4. Pacote de 57 casos idêntico à v2.
+- App instalado no AVD: **90/90 casos.** Inclui:
+  - metas Solo e Nós: criar, listar (2), aportar pelo backend, ver,
+    movimentos, editar;
+  - listas com 4 itens e CRUD, rotinas e tarefas;
+  - Home Solo e Nós;
+  - remoção pelo app.
+  - Membro removido nas metas: ver, movimentos, editar, atualizar direto,
+    excluir, adicionar movimento e aportar são **todos negados**. A lista
+    ainda retorna 1 meta (limite acima). A dona continua com tudo.
+  - O teste aparece como falho no fim pelo mesmo artefato do próprio teste
+    da seção 12.
+- Teste completo do app atual contra esta v3: aprovado. 27 negados,
+  3 diferenças da exceção B, a) e b) registradas, 0 acessos inesperados.
+
+## 14. Função de remoção tira o ex-membro das metas (2026-12-16, NÃO publicada)
+
+`functions/membership.js` (diff: `membership_goal_detach.diff`). As regras não
+mudaram: continuam na v3 `35b01e94…`.
+
+- Na **mesma transação** que tira o membro da carteira e fecha a casa, a
+  função remove o id dele do `memberIds` das metas dessa carteira.
+- **O que não muda:**
+  - nada é apagado;
+  - progresso, movimentos, nome, alvo e `createdByUserId` ficam como estão;
+  - metas Solo (`principal`) e metas de outras carteiras não são tocadas.
+- **Repetição e falhas:**
+  - Repetir a chamada não faz nada.
+  - Se a pessoa foi removida antes desta mudança, a próxima chamada de
+    remoção só termina de tirá-la das metas.
+  - Uma falha no meio desfaz tudo (transação).
+- **Limite:** 400 metas por carteira. Acima disso a remoção é recusada
+  inteira (`goal_detach_limit_exceeded`). Hoje não há perto disso.
+- Vale para a remoção feita pela dona e para a saída voluntária.
+
+Testes (emulador):
+- **Função:** `test/membership-goals.test.js`, 7/7.
+  - remoção e saída;
+  - repetir e concorrência;
+  - falha simulada no meio e nova tentativa;
+  - membro removido antes da mudança;
+  - chamadas sem permissão.
+- **Regressão das funções:** `npm test`, 40/40.
+- **App instalado no AVD:** 101/101.
+  - Depois da remoção, a lista do removido não tem nenhuma meta da casa.
+  - Ele não abre a meta que ele mesmo criou, e as metas Solo dele continuam.
+  - A dona vê, abre, vê os movimentos e aporta, inclusive na meta criada
+    pelo removido; o progresso foi mantido.
+  - Rotinas, listas e tarefas continuam negadas para o removido.
+- **App atual contra a v3:** aprovado. 27 negados, 3 diferenças da exceção B,
+  a) e b) registradas como limitações conhecidas, 0 inesperados.
+
+Riscos que ficaram:
+1. **Quem pode editar a meta.** Numa meta criada pelo membro removido, quem
+   fica pode ver, aportar e ver movimentos. Editar, arquivar, compartilhar e
+   retirar dinheiro continuam só para o "responsável" (`createdByUserId`),
+   como já era antes no app e no backend. Mudar o responsável é decisão de
+   produto e não foi feito.
+2. **Consulta por autor.** A regra de lista também aceita
+   `createdByUserId == uid`. Uma consulta feita fora do app por
+   `createdByUserId` ainda listaria a meta para quem a criou e foi removido.
+   O app não faz essa consulta, e abrir a meta direto é negado.
+3. **Exibição no app.** O app instalado sempre mostra o autor entre os
+   membros da meta, mas não grava isso de volta, porque só o autor pode
+   editar.
+
+## 15. Responsabilidade das metas passa para a dona da carteira (2026-12-16, NÃO publicada)
+
+Decisão da Aline (23:36): "passar a responsabilidade para a dona da carteira".
+
+- **Quem é o "responsável":** no app instalado, no app atual, no backend
+  (`owner()` em `savings-goal-access.js`, retirada em
+  `moveSavingsGoalMoney`) e nas regras, o responsável é o campo
+  `createdByUserId`. Não existe outro campo para isso.
+- **O que a remoção ou a saída passa a fazer**, na mesma transação, para cada
+  meta da carteira criada por quem sai:
+  - grava `createdByUserId` = dona da carteira;
+  - grava a auditoria: `originalCreatedByUserId` (o autor original, que não
+    é sobrescrito se já existir), `responsibilityTransferredFrom`,
+    `responsibilityTransferredTo`, `responsibilityTransferredAt` e
+    `responsibilityTransferReason` (`member_removed` ou `member_left`);
+  - garante a dona em `memberIds`.
+- **O que não muda:** valores, aportes, movimentos e o autor de cada
+  movimento. Metas Solo e de outras carteiras não são tocadas.
+- **Repetição e falhas:** uma meta já transferida não é tocada de novo, então
+  repetir não faz nada. Uma falha no meio desfaz tudo. Se não houver dona
+  definida, a remoção é recusada (`wallet_owner_unknown`). A própria dona não
+  pode sair nem ser removida (`owner_cannot_be_removed`).
+- **Regras:** sem mudança, `35b01e94…`.
+- **Diffs:**
+  - `membership_goal_detach.diff`: total contra a função original;
+  - `membership_goal_transfer_vs_detach.diff`: só a transferência.
+
+Testes (emulador):
+- **Função:** `membership-goals.test.js`, 8/8. O teste novo cobre:
+  - a dona edita a meta e o valor 70 fica;
+  - a dona arquiva a meta vazia;
+  - os movimentos mantêm o autor original;
+  - o removido é negado.
+- **Regressão das funções:** 41/41.
+- **App instalado no AVD:** 105/105. Na meta criada pelo removido, a dona:
+  - edita ("Meta herdada");
+  - retira tudo (19);
+  - arquiva.
+  O histórico mostra aporte 15 do autor original, aporte 4 e retirada 19 da
+  dona. O documento fica com `createdBy` = dona,
+  `originalCreatedByUserId` = autor original e `status` = archived.
+- **App atual contra a v3:** aprovado, 0 inesperados.
+
+Riscos que ficaram:
+- Os dois apps não leem `originalCreatedByUserId`. Na tela, a meta aparece
+  como da dona; o autor original fica no documento e em cada movimento.

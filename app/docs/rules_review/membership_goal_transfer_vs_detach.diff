@@ -1,0 +1,67 @@
+--- membership.js-so-retirada
++++ membership.js
+@@ -17,22 +17,41 @@
+   // Shared savings goals of a wallet keep their own memberIds (the installed
+   // app lists goals with memberIds array-contains). A member who leaves or is
+   // removed is taken out of them in the same transaction; goals, movements,
+-  // progress and createdByUserId are kept. Solo goals use walletId 'principal'
++  // progress and history are kept. Solo goals use walletId 'principal'
+   // and are never matched. Stays well inside the 500-writes transaction limit.
++  // Goals the leaving member is responsible for (createdByUserId, the field
++  // the app, the backend and the rules use for edit/archive/withdraw) pass to
++  // the wallet owner; the original author stays in originalCreatedByUserId and
++  // in every movement's createdByUserId.
+   const MAX_GOALS_PER_REMOVAL = 400;
+   async function goalsToDetach(tx, walletId, memberId) {
+     const snapshot = await tx.get(db.collection('savingsGoals').where('walletId', '==', walletId));
+     const goals = snapshot.docs.filter((goal) => {
+       const ids = goal.data().memberIds;
+-      return Array.isArray(ids) && ids.map(String).includes(memberId);
++      return (Array.isArray(ids) && ids.map(String).includes(memberId))
++        || String(goal.data().createdByUserId || '') === memberId;
+     });
+     if (goals.length > MAX_GOALS_PER_REMOVAL) throw new Error('goal_detach_limit_exceeded');
+     return goals;
+   }
+-  function detachGoals(tx, goals, memberId, now) {
++  function detachGoals(tx, goals, memberId, now, {ownerId, voluntary}) {
+     for (const goal of goals) {
+-      const ids = goal.data().memberIds.map(String).filter((id) => id !== memberId);
+-      tx.update(goal.ref, {memberIds: ids, updatedAt: now});
++      const data = goal.data();
++      const ids = (Array.isArray(data.memberIds) ? data.memberIds.map(String) : []).filter((id) => id !== memberId);
++      const change = {memberIds: ids, updatedAt: now};
++      if (String(data.createdByUserId || '') === memberId) {
++        if (!ownerId) throw new Error('wallet_owner_unknown');
++        if (!ids.includes(ownerId)) ids.push(ownerId);
++        Object.assign(change, {
++          createdByUserId: ownerId,
++          originalCreatedByUserId: data.originalCreatedByUserId || memberId,
++          responsibilityTransferredFrom: memberId,
++          responsibilityTransferredTo: ownerId,
++          responsibilityTransferredAt: now,
++          responsibilityTransferReason: voluntary ? 'member_left' : 'member_removed',
++        });
++      }
++      tx.update(goal.ref, change);
+     }
+   }
+ 
+@@ -86,7 +105,7 @@
+       if (!members.includes(target)) {
+         // Already removed (repeat call, or removed before this cleanup
+         // existed): only finish detaching goals that still list the member.
+-        if (staleGoals.length > 0) detachGoals(tx, staleGoals, target, clock());
++        if (staleGoals.length > 0) detachGoals(tx, staleGoals, target, clock(), {ownerId: wallet.ownerId, voluntary});
+         return {walletId: normalizedWalletId, idempotent: staleGoals.length === 0,
+           removedMemberId: target, goalsDetached: staleGoals.length};
+       }
+@@ -94,7 +113,7 @@
+       const nextMembers = members.filter((member) => member !== target);
+       const now = clock();
+       tx.update(reference, {memberIds: nextMembers, updatedAt: now});
+-      detachGoals(tx, staleGoals, target, now);
++      detachGoals(tx, staleGoals, target, now, {ownerId: wallet.ownerId, voluntary});
+       const closedId = `household:${members.slice().sort().join('|')}`;
+       tx.set(db.collection('households').doc(closedId), {id: closedId, walletId: normalizedWalletId, ownerId: wallet.ownerId, memberIds: members, status: 'closed', updatedAt: now}, {merge: true});
+       if (nextMembers.length > 0) {
